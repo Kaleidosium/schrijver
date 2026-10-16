@@ -1,5 +1,5 @@
 <script lang="ts">
-	import WriterWorkspace from '$lib/components/writer/WriterWorkspace.svelte';
+	import WriterWorkspace from '#lib/components/writer/WriterWorkspace.svelte';
 </script>
 
 <svelte:head>

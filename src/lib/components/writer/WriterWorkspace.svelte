@@ -50,7 +50,7 @@
         type DocumentStats,
         type SelectionStats,
         type TextRange,
-    } from "$lib/writing";
+    } from "#lib/writing.js";
     import {
         emptySidecar,
         fallbackFileNames,
@@ -65,10 +65,10 @@
         type RecoveryJournal,
         type WriterNote,
         type WriterSidecar,
-    } from "$lib/writer-document";
+    } from "#lib/writer-document.js";
     import { Dialog } from "bits-ui";
     import { createHotkeys } from "@tanstack/svelte-hotkeys";
-    import { untrack } from "svelte";
+    import { tick, untrack } from "svelte";
     import type { Attachment } from "svelte/attachments";
     import {
         markdownHighlightStyle,
@@ -1041,25 +1041,28 @@
                     guideOpen = !guideOpen;
                 },
             },
-            {
-                hotkey: "Escape",
-                callback: () => {
-                    if (guideOpen) {
-                        guideOpen = false;
-                        editor?.focus();
-                    } else if (readerMode) {
-                        readerMode = false;
-                        editor?.focus();
-                    } else if (searchOpen && editor) {
-                        closeSearchPanel(editor);
-                        searchOpen = false;
-                        editor.focus();
-                    }
-                },
-            },
         ],
         { ignoreInputs: false, preventDefault: true, stopPropagation: true },
     );
+
+    async function handleEscape(event: KeyboardEvent): Promise<void> {
+        // Menus and dialogs handle Escape on the document before this window handler.
+        if (event.key !== "Escape" || event.defaultPrevented) {
+            return;
+        }
+
+        if (readerMode) {
+            event.preventDefault();
+            readerMode = false;
+            await tick();
+            editor?.focus();
+        } else if (searchOpen && editor) {
+            event.preventDefault();
+            closeSearchPanel(editor);
+            searchOpen = false;
+            editor.focus();
+        }
+    }
 
     function setFocusScopeValue(nextFocusScope: string): void {
         if (nextFocusScope === "off") {
@@ -2673,6 +2676,7 @@
 
 <svelte:window
 	onbeforeunload={handleBeforeUnload}
+	onkeydown={handleEscape}
 	onpagehide={handlePageHide}
 	onstorage={handleStorage}
 />

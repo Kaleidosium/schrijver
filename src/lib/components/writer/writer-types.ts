@@ -1,4 +1,4 @@
-import type { WriterNote } from '$lib/writer-document';
+import type { WriterNote } from '#lib/writer-document.js';
 
 export type FocusScope = 'all' | 'paragraph' | 'sentence';
 export type PartOfSpeech = 'Adjective' | 'Noun' | 'Adverb' | 'Verb' | 'Conjunction';

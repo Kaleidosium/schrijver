@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { OutlineItem } from '$lib/writer-document';
+	import type { OutlineItem } from '#lib/writer-document.js';
 	import { NotebookPen } from '@lucide/svelte';
 	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { Dialog } from 'bits-ui';

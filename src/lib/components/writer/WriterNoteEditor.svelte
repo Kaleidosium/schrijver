@@ -16,7 +16,7 @@
 		type Extension
 	} from '@codemirror/state';
 	import { EditorView, drawSelection, keymap, placeholder } from '@codemirror/view';
-	import type { WriterNote } from '$lib/writer-document';
+	import type { WriterNote } from '#lib/writer-document.js';
 	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { insertParagraphBreak, paragraphNavigationKeymap } from './writer-commands';

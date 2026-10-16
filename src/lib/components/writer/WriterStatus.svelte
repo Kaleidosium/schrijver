@@ -18,7 +18,7 @@
 		SquarePen,
 		Strikethrough
 	} from '@lucide/svelte';
-	import type { DocumentStats, SelectionStats } from '$lib/writing';
+	import type { DocumentStats, SelectionStats } from '#lib/writing.js';
 	import { APP_SHORTCUTS } from './writer-commands';
 
 	interface Props {
