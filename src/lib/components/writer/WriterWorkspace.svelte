@@ -52,17 +52,18 @@
         type TextRange,
     } from "#lib/writing.js";
     import {
-        fallbackFileNames,
-        hashText,
-        normalizeMarkdownFileName,
         outlineItems,
-        resolveTextSelector,
         sidecarName,
+        resolveTextSelector,
         type OutlineItem,
     } from "#lib/writer-document.js";
     import { Dialog } from "bits-ui";
     import { createHotkeys } from "@tanstack/svelte-hotkeys";
     import { tick, untrack } from "svelte";
+    import WriterActionDialog from "./WriterActionDialog.svelte";
+    import { createWriterController, type WriterController, type WriterView } from "#lib/writer-controller.js";
+    import { createWriterBrowser, createWriterDialogs, type PendingWriterDialog, type WriterDialogBridge } from "#lib/writer-browser.js";
+    import { prepareWork, type PersistenceIssue } from "#lib/writer-persistence.js";
     import type { Attachment } from "svelte/attachments";
     import {
         markdownHighlightStyle,
@@ -98,10 +99,6 @@
     import { Result } from "effect";
     import {
         createManuscript,
-        decodeSidecarJson,
-        decodeRecovery,
-        encodeSidecar,
-        encodeRecovery,
         addNote as addManuscriptNote,
         updateNoteBody,
         setNoteResolved,
@@ -111,48 +108,19 @@
         type Manuscript,
         type ManuscriptError,
         type WriterNote,
-        type Recovery,
         type MappedAnchor,
-        type OpenedManuscript,
-        type SidecarSnapshot,
+        type RecoveryContext,
     } from "#lib/writer-manuscript.js";
 
     const RECOVERY_KEY = "schrijver:recovery:v1";
     const ACTION_BAR_KEY = "schrijver:action-bar:v1";
     const ZOOM_KEY = "schrijver:zoom:v1";
-    const RECOVERY_DELAY = 600;
     const DEFAULT_FILE_NAME = "draft.md";
     const MIN_ZOOM = 50;
     const MAX_ZOOM = 300;
     const ZOOM_STEP = 10;
     type NlpParser = typeof import("compromise").default;
     type WriteGood = typeof import("write-good").default;
-    interface PickerWindow extends Window {
-        showDirectoryPicker?: (options?: {
-            mode?: "read" | "readwrite";
-        }) => Promise<FileSystemDirectoryHandle>;
-    }
-    interface FileSystemPermissionDescriptor {
-        readonly mode?: "read" | "readwrite";
-    }
-    interface PermissionedFileSystemHandle {
-        queryPermission?: (
-            descriptor?: FileSystemPermissionDescriptor,
-        ) => Promise<PermissionState>;
-        requestPermission?: (
-            descriptor?: FileSystemPermissionDescriptor,
-        ) => Promise<PermissionState>;
-    }
-    interface OpenedFile {
-        readonly file: File;
-    }
-    interface ManuscriptCandidate {
-        readonly name: string;
-        readonly label: string;
-        readonly modifiedAt: number;
-        readonly markdownHandle: FileSystemFileHandle;
-        readonly sidecarHandle?: FileSystemFileHandle;
-    }
     interface CompromiseTerm {
         offset?: { start: number; length: number };
         tags?: string[];
@@ -359,19 +327,41 @@
 
 
     let editor: EditorView | undefined;
-    let manuscript = $state.raw<Manuscript>(createManuscript(""));
-    const draft = $derived(manuscript.text);
-    let fileName = $state(DEFAULT_FILE_NAME);
-    const projectId = $derived(manuscript.id);
-    let baselineHash = $state<string | undefined>();
-    let dirty = $state(false);
-    let journalSaved = $state(false);
-    let saveState = $state<
-        "idle" | "recovered" | "saving" | "saved" | "downloaded" | "error"
-    >("idle");
-    let recoveryAvailable = $state(true);
-    let recoveryRestored = $state(false);
-    let storageConflict = $state(false);
+    let controller: WriterController | undefined;
+    let dialogs: WriterDialogBridge | undefined;
+    let writer = $state.raw<WriterView | null>(null);
+    const manuscript = $derived(writer?.work.manuscript);
+    const draft = $derived(manuscript?.text ?? "");
+    const fileName = $derived(writer?.fileName ?? DEFAULT_FILE_NAME);
+    const dirty = $derived(writer?.dirty ?? false);
+    let pendingDialogs = $state.raw<readonly PendingWriterDialog[]>([]);
+    const pendingDialog = $derived(pendingDialogs[0]);
+    let newerSnapshotEdits = $state(false);
+    const newerEdits = $derived(Boolean(writer && dirty && (
+        newerSnapshotEdits ||
+        writer.work.baseline?.kind === "saved"
+    )));
+    const saveStatus = $derived(newerEdits ? "Newer edits are unsaved" : dirty ? "Unsaved changes" :
+        writer?.work.baseline?.kind === "saved" ? "Saved" : writer?.work.baseline?.kind === "opened" ? "Opened" : "New manuscript");
+    const actionStatus = $derived(writer?.action.kind === "saving" ? "Saving snapshot…" :
+        writer?.outcome?.kind === "downloads-requested" ? "Downloads requested · work remains unsaved" :
+        writer && writer.action.kind !== "idle" ? "Document action in progress…" :
+        writer?.work.recoveredFrom && dirty && !writer.work.location ? "Recovered work · save to files when ready" : "");
+    const actionProblem = $derived.by(() => {
+        const result = writer?.outcome;
+        if (result?.kind === "failed") {
+            return `Could not complete the ${result.stage} step. ${result.issue.message}${result.cleanupIssue ? ` Cleanup also failed: ${result.cleanupIssue.message}` : ""}`;
+        }
+        if (result?.kind === "write-failed") {
+            return `${result.file === "notes" ? "Markdown committed. " : ""}${result.file === "notes" ? "Notes" : "Markdown"} ${result.step} failed. ${result.change === "entry-unconfirmed" ? "An empty file entry may have been created. " : result.change === "unconfirmed" ? "This file may have changed. " : ""}${result.issue.message}${"cleanupIssue" in result && result.cleanupIssue ? ` Cleanup also failed: ${result.cleanupIssue.message}` : ""} Your current work is retained; retry saving when ready.`;
+        }
+        return "";
+    });
+    const recoveryProblem = $derived(writer?.recovery.access === "unavailable" ?
+        `Recovery unavailable. ${writer.recovery.issue?.message ?? "Storage could not be accessed."} Editing and file saving remain available.` :
+        writer?.recovery.observed?.kind === "unreadable" ? `Unreadable recovery is retained. ${writer.recovery.observed.message}` :
+        writer?.recovery.permission === "choice-required" && !(writer.recovery.observed?.kind === "readable" && writer.work.recoveredFrom?.record === writer.recovery.observed.record) ? "The shared recovery copy changed. Choose which work to keep." :
+        writer?.recovery.issue ? `Recovery problem: ${writer.recovery.issue.message}` : "");
     let outlineOpen = $state(false);
     let notesOpen = $state(false);
     let guideOpen = $state(false);
@@ -386,7 +376,7 @@
     let canJumpToEnd = $state(false);
     let canSelectAll = $derived(draft.length > 0);
     let outline = $state.raw<OutlineItem[]>([]);
-    const notes = $derived(manuscript.notes);
+    const notes = $derived(manuscript?.notes ?? []);
     let noteTops = $state<Record<string, number>>({});
     let focusMode = $state(false);
     let focusScope = $state<FocusScope>("sentence");
@@ -415,24 +405,12 @@
     let selectedText = $state("");
     let nlpParser: NlpParser | undefined;
     let writeGoodRunner: WriteGood | undefined;
-    let directoryHandle: FileSystemDirectoryHandle | undefined;
-    let markdownHandle: FileSystemFileHandle | undefined;
-    let sidecarHandle: FileSystemFileHandle | undefined;
-    let pendingOpenDirectory: FileSystemDirectoryHandle | undefined;
-    let manuscriptCandidates = $state.raw<ManuscriptCandidate[]>([]);
-    let manuscriptDialogOpen = $state(false);
-    let unsavedDialogOpen = $state(false);
-    let manuscriptOpening = $state(false);
     let fallbackInput: HTMLInputElement | undefined;
-    let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
-    let recoveryRevision = 0;
-    let lastFallbackSaveTime = 0;
+    let pendingOpenId: string | undefined;
     let actionBarOpen = $state(loadInitialActionBar());
     let zoomLevel = $state(loadInitialZoom());
     let loadingProject = false;
-    let malformedRecovery = false;
     let noteRefreshFrame: number | undefined;
-    let recoveryNoticeFrame: number | undefined;
 
     interface ConfirmModalState {
         readonly title: string;
@@ -444,20 +422,9 @@
         readonly title: string;
         readonly description: string;
     }
-    interface PromptModalState {
-        readonly title: string;
-        readonly description?: string;
-        readonly defaultValue?: string;
-        readonly placeholder?: string;
-        readonly confirmLabel?: string;
-    }
-
     let confirmModal = $state<ConfirmModalState | null>(null);
     let confirmResolver: ((value: boolean) => void) | null = null;
     let alertModal = $state<AlertModalState | null>(null);
-    let promptModal = $state<PromptModalState | null>(null);
-    let promptValue = $state("");
-    let promptResolver: ((value: string | null) => void) | null = null;
 
     function showConfirm(options: ConfirmModalState): Promise<boolean> {
         return new Promise((resolve) => {
@@ -483,26 +450,6 @@
     function handleAlertClose(): void {
         alertModal = null;
         editor?.focus();
-    }
-
-    function showPrompt(options: PromptModalState): Promise<string | null> {
-        return new Promise((resolve) => {
-            promptResolver = resolve;
-            promptValue = options.defaultValue ?? "";
-            promptModal = options;
-        });
-    }
-
-    function handlePromptResult(confirmed: boolean): void {
-        const resolver = promptResolver;
-        const value = confirmed ? promptValue.trim() : null;
-        promptResolver = null;
-        promptModal = null;
-        promptValue = "";
-        resolver?.(value || null);
-        if (!confirmed) {
-            editor?.focus();
-        }
     }
 
     function loadInitialActionBar(): boolean {
@@ -668,17 +615,25 @@
 
         const onPointerOver = (event: PointerEvent) => {
             const refLink = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>("a[data-footnote-ref]");
-            if (!refLink) {return;}
+            if (!refLink) {
+                return;
+            }
 
             clearHideTimer();
-            if (activeTrigger === refLink) {return;}
+            if (activeTrigger === refLink) {
+                return;
+            }
 
             const href = refLink.getAttribute("href");
-            if (!href?.startsWith("#")) {return;}
+            if (!href?.startsWith("#")) {
+                return;
+            }
 
             const id = href.slice(1);
             const targetElement = document.getElementById(id);
-            if (!targetElement) {return;}
+            if (!targetElement) {
+                return;
+            }
 
             activeTrigger = refLink;
             const cleanHtml = targetElement.innerHTML
@@ -713,10 +668,14 @@
 
         const onClick = (event: MouseEvent) => {
             const link = (event.target as HTMLElement | null)?.closest("a");
-            if (!link) {return;}
+            if (!link) {
+                return;
+            }
 
             const href = link.getAttribute("href");
-            if (!href?.startsWith("#")) {return;}
+            if (!href?.startsWith("#")) {
+                return;
+            }
 
             event.preventDefault();
             footnotePopover = null;
@@ -754,36 +713,12 @@
     );
     const noteViews = $derived.by(buildNoteViews);
     const renderedHtml = $derived(renderMarkdown(draft));
-    const attachEditor: Attachment<HTMLDivElement> = (editorElement) =>
-        untrack(() => {
-        const recovery = loadInitialRecovery();
-        const initialDraft = recovery?.manuscript.text ?? "";
-        const initialContext = recovery?.context;
-
-        manuscript = recovery?.manuscript ?? createManuscript(crypto.randomUUID());
-        fileName = recovery?.fileName ?? DEFAULT_FILE_NAME;
-        baselineHash = recovery?.baselineHash;
-        recoveryRevision = recovery?.revision ?? 0;
-        recoveryRestored = Boolean(recovery);
-        dirty = Boolean(recovery);
-        journalSaved = Boolean(recovery);
-        saveState = recovery ? "recovered" : "idle";
-        outlineOpen = initialContext?.outlineOpen ?? false;
-        notesOpen = initialContext?.notesOpen ?? false;
-        activeNoteId = initialContext?.activeNoteId;
-        editor = new EditorView({
-            parent: editorElement,
-            state: EditorState.create({
-                doc: initialDraft,
+    function createEditorState(text: string, context: RecoveryContext): EditorState {
+        const state = EditorState.create({
+                doc: text,
                 selection: {
-                    anchor: clampPosition(
-                        initialContext?.anchor ?? 0,
-                        initialDraft.length,
-                    ),
-                    head: clampPosition(
-                        initialContext?.head ?? 0,
-                        initialDraft.length,
-                    ),
+                    anchor: context.anchor,
+                    head: context.head,
                 },
                 extensions: [
                     history(),
@@ -809,6 +744,7 @@
                     notePlugin,
                     notePositionPlugin,
                     EditorView.lineWrapping,
+                    EditorView.domEventHandlers({ scroll: () => { scheduleRecovery(); return false; } }),
                     EditorView.contentAttributes.of({
                         "aria-label": "Markdown manuscript",
                         autocapitalize: "sentences",
@@ -829,9 +765,6 @@
                             }
                             outline = outlineItems(update.state);
 
-                            if (!loadingProject) {
-                                markDirty();
-                            }
                         }
 
                         if (update.selectionSet || update.docChanged) {
@@ -847,9 +780,7 @@
                             canJumpToTop = update.state.selection.main.anchor > 0;
                             canJumpToEnd = update.state.selection.main.anchor < update.state.doc.length;
 
-                            if (update.selectionSet) {
-                                scheduleRecovery();
-                            }
+                            if (!loadingProject) {scheduleRecovery();}
                         }
                     }),
                     Prec.highest(
@@ -957,44 +888,130 @@
                         ...historyKeymap,
                     ]),
                 ],
-            }),
-        });
+            });
+        return state.update({ effects: [
+            setFocusScope.of(focusMode ? focusScope : "all"),
+            setTypewriterMode.of(typewriterMode),
+            setHemingwayMode.of(hemingwayMode),
+            setSyntaxMode.of(syntaxMode),
+        ], filter: false }).state;
+    }
+
+    function refreshEditorState(): void {
+        if (!editor) {
+            return;
+        }
         outline = outlineItems(editor.state);
         searchOpen = searchPanelOpen(editor.state);
-        hasTextSelection = !editor.state.selection.main.empty;
-        selectedText = hasTextSelection
-            ? editor.state.doc.sliceString(
-                  editor.state.selection.main.from,
-                  editor.state.selection.main.to,
-              )
-            : "";
+        const selection = editor.state.selection.main;
+        hasTextSelection = !selection.empty;
+        selectedText = hasTextSelection ? editor.state.sliceDoc(selection.from, selection.to) : "";
         canUndo = undoDepth(editor.state) > 0;
         canRedo = redoDepth(editor.state) > 0;
-        canJumpToTop = editor.state.selection.main.anchor > 0;
-        canJumpToEnd = editor.state.selection.main.anchor < editor.state.doc.length;
-        requestAnimationFrame(() => {
-            const scroller = editor?.scrollDOM;
+        canJumpToTop = selection.anchor > 0;
+        canJumpToEnd = selection.anchor < editor.state.doc.length;
+    }
 
-            if (scroller && initialContext) {
-                scroller.scrollTop = initialContext.scrollTop;
+    const attachEditor: Attachment<HTMLDivElement> = (editorElement) => untrack(() => {
+        let mounted = true;
+        let sessionSerial = 0;
+        let initialFrame: number | undefined;
+        const lateIssues: PersistenceIssue[] = [];
+        const reportIssue = (issue: PersistenceIssue): void => {
+            lateIssues.push(issue);
+            console.error("Writer workspace cleanup issue", issue);
+        };
+        const work = prepareWork(createManuscript(crypto.randomUUID()), crypto.randomUUID(), 0, { kind: "new" });
+        if (Result.isFailure(work)) {
+            throw new Error(work.failure.message);
+        }
+        dialogs = createWriterDialogs();
+        const owner = createWriterController({ work: work.success, fileName: DEFAULT_FILE_NAME }, {
+            ...createWriterBrowser(window, document, RECOVERY_KEY), dialogs, lateIssue: reportIssue,
+        });
+        controller = owner;
+        const stopDialogs = dialogs.subscribe((requests) => { pendingDialogs = requests; });
+        const stopView = owner.subscribe((view) => {
+            writer = view;
+            if (!view.dirty) {
+                newerSnapshotEdits = false;
             }
-
-            updateNotePositions();
+            else if (view.action.kind === "saving" && view.work.revision > view.action.snapshot.revision) {
+                newerSnapshotEdits = true;
+            }
+            const change = view.sessionChange;
+            if (!editor || !change || change.serial === sessionSerial) {
+                return;
+            }
+            sessionSerial = change.serial;
+            if (change.kind === "retain-history-and-selection") {
+                return;
+            }
+            loadingProject = true;
+            newerSnapshotEdits = false;
+            activeNoteId = undefined;
+            autofocusNoteId = undefined;
+            hasTextSelection = false;
+            selectedText = "";
+            noteTops = {};
+            outlineOpen = view.navigation.outlineOpen;
+            notesOpen = view.navigation.notesOpen;
+            editor.setState(createEditorState(view.work.manuscript.text, view.navigation));
+            editor.scrollDOM.scrollTop = view.navigation.scrollTop;
+            loadingProject = false;
+            refreshEditorState();
+            if (!readerMode) { editor.focus(); }
+            requestAnimationFrame(updateNotePositions);
         });
-        editor.focus();
-
-            return () => {
-                flushRecovery();
-                if (noteRefreshFrame !== undefined) {
-                    cancelAnimationFrame(noteRefreshFrame);
+        const installInitial = (): void => {
+            if (!mounted) {
+                return;
+            }
+            const view = owner.getView();
+            sessionSerial = view.sessionChange?.serial ?? 0;
+            outlineOpen = view.navigation.outlineOpen;
+            notesOpen = view.navigation.notesOpen;
+            activeNoteId = view.navigation.activeNoteId;
+            editor = new EditorView({ parent: editorElement, state: createEditorState(view.work.manuscript.text, view.navigation) });
+            refreshEditorState();
+            initialFrame = requestAnimationFrame(() => {
+                if (!mounted || !editor) {
+                    return;
                 }
-                if (recoveryNoticeFrame !== undefined) {
-                    cancelAnimationFrame(recoveryNoticeFrame);
-                }
-                editor?.destroy();
-                editor = undefined;
-            };
-        });
+                editor.scrollDOM.scrollTop = view.navigation.scrollTop;
+                updateNotePositions();
+            });
+            editor.focus();
+        };
+        if (owner.getView().recovery.observed?.kind === "readable") {
+            void owner.restoreRecovery().then(installInitial);
+        } else {
+            installInitial();
+        }
+        return () => {
+            mounted = false;
+            scheduleRecovery();
+            owner.flushRecovery();
+            stopView();
+            stopDialogs();
+            pendingOpenId = undefined;
+            controller = undefined;
+            dialogs = undefined;
+            void owner.dispose().then((result) => { result.issues.forEach(reportIssue); }, (error: unknown) => {
+                reportIssue({ kind: "defect", reason: "io", message: String(error) });
+            });
+            confirmResolver?.(false);
+            confirmResolver = null;
+            if (initialFrame !== undefined) {
+                cancelAnimationFrame(initialFrame);
+            }
+            if (noteRefreshFrame !== undefined) {
+                cancelAnimationFrame(noteRefreshFrame);
+            }
+            editor?.destroy();
+            editor = undefined;
+        };
+    });
     const attachFallbackInput: Attachment<HTMLInputElement> = (input) => {
         fallbackInput = input;
 
@@ -1331,507 +1348,47 @@
         requestAnimationFrame(updateNotePositions);
     }
 
-    async function openProject(): Promise<void> {
-        const picker = window as PickerWindow;
-
-        if (!picker.showDirectoryPicker) {
+    function openProject(): void {
+        const entry = controller?.open();
+        if (entry?.kind === "input-required") {
+            pendingOpenId = entry.id;
             fallbackInput?.click();
-            return;
-        }
-
-        try {
-            const nextDirectory = await picker.showDirectoryPicker({
-                mode: "read",
-            });
-            const candidates = await manuscriptCandidatesIn(nextDirectory);
-
-            if (candidates.length === 0) {
-                showAlert("No Markdown files found in this folder.", "No files found");
-                return;
-            }
-
-            if (candidates.length === 1) {
-                const candidate = candidates[0];
-                if (candidate) {
-                    await openManuscriptCandidate(nextDirectory, candidate);
-                }
-                return;
-            }
-
-            pendingOpenDirectory = nextDirectory;
-            manuscriptCandidates = candidates;
-            manuscriptDialogOpen = true;
-        } catch (error) {
-            if (!isAbortError(error)) {
-                saveState = "error";
-                showAlert(error instanceof Error ? error.message : "Could not open the folder.", "Could not open folder");
-            }
         }
     }
 
-    async function openFallbackFiles(event: Event): Promise<void> {
-        const input = event.currentTarget as HTMLInputElement;
-        const openedFiles = [...(input.files ?? [])].map((file) => ({ file }));
-
+    function openFallbackFiles(event: Event): void {
+        const input = event.currentTarget;
+        if (!(input instanceof HTMLInputElement)) {
+            return;
+        }
+        const files = Array.from(input.files ?? []);
+        const markdown = files.find((file) => /\.(?:md|markdown|txt)$/i.test(file.name)) ?? files[0];
+        const notes = markdown ? files.find((file) => file.name === sidecarName(markdown.name)) : undefined;
+        const id = pendingOpenId;
+        pendingOpenId = undefined;
+        if (id) {
+            void controller?.completeOpen(id, markdown ?? null, notes);
+        }
+        else if (markdown) {
+            void controller?.importFiles(markdown, notes);
+        }
         input.value = "";
-        await openFiles(openedFiles);
     }
 
-    async function openFiles(openedFiles: readonly OpenedFile[]): Promise<void> {
-        const markdownFile = openedFiles.find((openedFile) =>
-            /\.(?:md|markdown|txt)$/i.test(openedFile.file.name),
-        );
-
-        if (!markdownFile) {
-            showAlert("Select a Markdown file to open.", "Select a file");
-            return;
+    function cancelFallbackOpen(): void {
+        if (pendingOpenId) {
+            void controller?.completeOpen(pendingOpenId, null);
         }
-
-        try {
-            const notesFile = openedFiles.find(
-                (openedFile) =>
-                    openedFile.file.name === sidecarName(markdownFile.file.name),
-            );
-            const text = await markdownFile.file.text();
-            const decoded = notesFile
-                ? decodeSidecarJson(await notesFile.file.text(), text, markdownFile.file.name)
-                : Result.succeed({
-                      manuscript: createManuscript(crypto.randomUUID(), text),
-                      fileName: markdownFile.file.name,
-                  });
-            if (Result.isFailure(decoded)) {
-                saveState = "error";
-                showAlert(decoded.failure.message, "Could not open file");
-                return;
-            }
-            if (!(await loadDiskProject(decoded.success))) {
-                return;
-            }
-
-            directoryHandle = undefined;
-            markdownHandle = undefined;
-            sidecarHandle = undefined;
-        } catch (error) {
-            saveState = "error";
-            showAlert(error instanceof Error ? error.message : "Could not open the file.", "Could not open file");
-        }
+        pendingOpenId = undefined;
     }
 
-    async function manuscriptCandidatesIn(
-        directory: FileSystemDirectoryHandle,
-    ): Promise<ManuscriptCandidate[]> {
-        const candidates: ManuscriptCandidate[] = [];
-
-        for await (const [name, handle] of directory.entries()) {
-            if (
-                handle.kind !== "file" ||
-                !/\.(?:md|markdown|txt)$/i.test(name)
-            ) {
-                continue;
-            }
-
-            const file = await handle.getFile();
-            const sidecarHandle = await existingFileHandle(
-                directory,
-                sidecarName(name),
-            );
-
-            candidates.push({
-                name,
-                label: manuscriptLabel(name),
-                modifiedAt: file.lastModified,
-                markdownHandle: handle,
-                ...(sidecarHandle ? { sidecarHandle } : {}),
-            });
-        }
-
-        return candidates.sort(
-            (left, right) =>
-                right.modifiedAt - left.modifiedAt ||
-                left.name.localeCompare(right.name),
-        );
-    }
-
-    async function chooseManuscriptCandidate(
-        candidate: ManuscriptCandidate,
-    ): Promise<void> {
-        if (!pendingOpenDirectory || manuscriptOpening) {
-            return;
-        }
-
-        manuscriptOpening = true;
-
-        try {
-            if (await openManuscriptCandidate(pendingOpenDirectory, candidate)) {
-                closeManuscriptDialog();
-            }
-        } catch (error) {
-            saveState = "error";
-            showAlert(error instanceof Error ? error.message : "Could not open the file.", "Could not open file");
-        } finally {
-            manuscriptOpening = false;
-        }
-    }
-
-    async function openManuscriptCandidate(
-        nextDirectory: FileSystemDirectoryHandle,
-        candidate: ManuscriptCandidate,
-    ): Promise<boolean> {
-        const markdownText = await (await candidate.markdownHandle.getFile()).text();
-        const decoded = candidate.sidecarHandle
-            ? decodeSidecarJson(await (await candidate.sidecarHandle.getFile()).text(), markdownText, candidate.name)
-            : Result.succeed({
-                  manuscript: createManuscript(crypto.randomUUID(), markdownText),
-                  fileName: candidate.name,
-              });
-        if (Result.isFailure(decoded)) {
-            saveState = "error";
-            showAlert(decoded.failure.message, "Could not open file");
-            return false;
-        }
-        if (!(await loadDiskProject(decoded.success))) {
-            return false;
-        }
-
-        directoryHandle = nextDirectory;
-        markdownHandle = candidate.markdownHandle;
-        sidecarHandle = candidate.sidecarHandle;
-        return true;
-    }
-
-    function handleManuscriptDialogOpenChange(open: boolean): void {
-        manuscriptDialogOpen = open;
-
-        if (!open && !manuscriptOpening) {
-            closeManuscriptDialog();
-        }
-    }
-
-    function closeManuscriptDialog(): void {
-        manuscriptDialogOpen = false;
-        manuscriptCandidates = [];
-        pendingOpenDirectory = undefined;
-    }
-
-    async function loadDiskProject(
-        opened: OpenedManuscript,
-    ): Promise<boolean> {
-        const { manuscript: nextManuscript, fileName: nextFileName } = opened;
-        const markdownText = nextManuscript.text;
-        const diskHash = hashText(markdownText);
-        const reconnectingRecovery =
-            dirty &&
-            baselineHash === diskHash &&
-            (projectId === nextManuscript.id || fileName === nextFileName);
-
-        if (reconnectingRecovery) {
-            fileName = nextFileName;
-            saveState = "recovered";
-            recoveryRestored = false;
-            return true;
-        }
-
-        if (dirty && draft.trim()) {
-            const confirmed = await showConfirm({
-                title: "Discard unsaved changes?",
-                description: "Opening another manuscript will discard your unsaved changes.",
-                confirmLabel: "Discard",
-                destructive: true,
-            });
-            if (!confirmed) {
-                return false;
-            }
-        }
-
-        loadingProject = true;
-        replaceDraft(markdownText);
-        loadingProject = false;
-        fileName = nextFileName;
-        manuscript = nextManuscript;
-        baselineHash = diskHash;
-        dirty = false;
-        journalSaved = false;
-        recoveryRestored = false;
-        storageConflict = false;
-        saveState = "saved";
-        clearRecovery();
-        refreshNoteDisplay();
-        return true;
-    }
-
-    function createBlankDocument(): void {
-        loadingProject = true;
-        replaceDraft("", 0);
-        loadingProject = false;
-        fileName = DEFAULT_FILE_NAME;
-        manuscript = createManuscript(crypto.randomUUID());
-        noteTops = {};
-        baselineHash = undefined;
-        directoryHandle = undefined;
-        markdownHandle = undefined;
-        sidecarHandle = undefined;
-        dirty = false;
-        journalSaved = false;
-        recoveryRestored = false;
-        storageConflict = false;
-        saveState = "idle";
-        activeNoteId = undefined;
-        autofocusNoteId = undefined;
-        readerMode = false;
-        clearRecovery();
-        refreshNoteDisplay();
-        if (editor) {
-            outline = outlineItems(editor.state);
-            editor.focus();
-        }
-    }
-
-    function handleNew(): void {
-        if (dirty) {
-            unsavedDialogOpen = true;
-        } else {
-            createBlankDocument();
-        }
-    }
-
-    function handleDiscardAndNew(): void {
-        unsavedDialogOpen = false;
-        createBlankDocument();
-    }
-
-    function handleCancelNew(): void {
-        unsavedDialogOpen = false;
-        editor?.focus();
-    }
-
-    async function handleSaveAndNew(): Promise<void> {
-        unsavedDialogOpen = false;
-        const saved = await saveProject();
-        if (saved) {
-            createBlankDocument();
-        } else {
-            editor?.focus();
-        }
-    }
-
-    async function saveProject(): Promise<boolean> {
-        const picker = window as PickerWindow;
-
-        if (!markdownHandle && picker.showDirectoryPicker) {
-            try {
-                const nextDirectory = await picker.showDirectoryPicker({
-                    mode: "readwrite",
-                });
-                const requestedName = await showPrompt({
-                    title: "Save manuscript",
-                    description: "Enter a file name for your manuscript.",
-                    defaultValue: manuscriptLabel(fileName),
-                    confirmLabel: "Save",
-                });
-
-                if (!requestedName) {
-                    return false;
-                }
-
-                const nextFileName = normalizeMarkdownFileName(requestedName);
-
-                directoryHandle = nextDirectory;
-                fileName = nextFileName;
-                markdownHandle = await nextDirectory.getFileHandle(nextFileName, {
-                    create: true,
-                });
-                sidecarHandle = await nextDirectory.getFileHandle(
-                    sidecarName(nextFileName),
-                    { create: true },
-                );
-            } catch (error) {
-                if (!isAbortError(error)) {
-                    saveState = "error";
-                }
-                return false;
-            }
-        }
-
-        if (!markdownHandle) {
-            return await downloadProject();
-        }
-
-        if (!(await ensureReadWritePermission(directoryHandle ?? markdownHandle))) {
-            markDirty();
-            saveState = "error";
-            showAlert("Grant folder edit permissions to save the manuscript and notes.", "Permission required");
-            return false;
-        }
-
-        saveState = "saving";
-
-        try {
-            sidecarHandle ??= await directoryHandle?.getFileHandle(
-                sidecarName(fileName),
-                { create: true },
-            );
-
-            if (!sidecarHandle) {
-                throw new Error("Could not create the notes file.");
-            }
-
-            await writeFile(markdownHandle, draft);
-            await writeFile(
-                sidecarHandle,
-                `${JSON.stringify(currentSidecar(), null, 2)}\n`,
-            );
-
-            baselineHash = hashText(draft);
-            dirty = false;
-            journalSaved = false;
-            recoveryRestored = false;
-            saveState = "saved";
-            clearRecovery();
-            return true;
-        } catch {
-            markDirty();
-            saveState = "error";
-            return false;
-        }
-    }
-
-    async function saveAsProject(): Promise<void> {
-        const picker = window as PickerWindow;
-
-        if (picker.showDirectoryPicker) {
-            try {
-                const nextDirectory = await picker.showDirectoryPicker({
-                    mode: "readwrite",
-                });
-                const requestedName = await showPrompt({
-                    title: "Save copy",
-                    description: "Enter a file name for the new copy.",
-                    defaultValue: manuscriptLabel(fileName),
-                    confirmLabel: "Save copy",
-                });
-
-                if (!requestedName) {
-                    return;
-                }
-
-                const nextFileName = normalizeMarkdownFileName(requestedName);
-
-                directoryHandle = nextDirectory;
-                fileName = nextFileName;
-                markdownHandle = await nextDirectory.getFileHandle(nextFileName, {
-                    create: true,
-                });
-                sidecarHandle = await nextDirectory.getFileHandle(
-                    sidecarName(nextFileName),
-                    { create: true },
-                );
-
-                await writeFile(markdownHandle, draft);
-                await writeFile(
-                    sidecarHandle,
-                    `${JSON.stringify(currentSidecar(), null, 2)}\n`,
-                );
-
-                baselineHash = hashText(draft);
-                dirty = false;
-                journalSaved = false;
-                recoveryRestored = false;
-                saveState = "saved";
-                clearRecovery();
-            } catch (error) {
-                if (!isAbortError(error)) {
-                    saveState = "error";
-                    showAlert(error instanceof Error ? error.message : "Could not save the file.", "Save error");
-                }
-            }
-            return;
-        }
-
-        await downloadProject();
-    }
-
-    async function downloadProject(): Promise<boolean> {
-        const requestedName = await showPrompt({
-            title: "Download manuscript",
-            description: "Enter a file name for the download.",
-            defaultValue: manuscriptLabel(fileName),
-            confirmLabel: "Download",
-        });
-
-        if (!requestedName) {
-            return false;
-        }
-
-        try {
-            lastFallbackSaveTime = Math.max(Date.now(), lastFallbackSaveTime + 1);
-            const names = fallbackFileNames(
-                requestedName,
-                new Date(lastFallbackSaveTime),
-            );
-
-            downloadFile(names.markdown, draft, "text/markdown;charset=utf-8");
-            downloadFile(
-                names.sidecar,
-                `${JSON.stringify(currentSidecar(names.markdown), null, 2)}\n`,
-                "application/json;charset=utf-8",
-            );
-            saveState = "downloaded";
-            dirty = true;
-            journalSaved = false;
-            flushRecovery();
-            return true;
-        } catch (error) {
-            saveState = "error";
-            showAlert(error instanceof Error ? error.message : "Could not prepare the download.", "Download error");
-            return false;
-        }
-    }
-
-    function downloadFile(name: string, content: string, type: string): void {
-        const url = URL.createObjectURL(new Blob([content], { type }));
-        const link = document.createElement("a");
-
-        link.href = url;
-        link.download = name;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-    }
-
-    function manuscriptLabel(name: string): string {
-        return name.replace(/\.(?:md|markdown|txt)$/i, "");
-    }
-
-    function formatModified(timestamp: number): string {
-        return new Intl.DateTimeFormat(undefined, {
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-        }).format(timestamp);
-    }
-
-    function replaceDraft(text: string, selectionAnchor = 0): void {
-        if (!editor) {
-            acceptManuscript(editText(manuscript, text, []));
-            return;
-        }
-
-        const anchor = Math.max(0, Math.min(selectionAnchor, text.length));
-        editor.dispatch({
-            changes: { from: 0, to: editor.state.doc.length, insert: text },
-            filter: false,
-            selection: { anchor },
-        });
-
-        if (anchor === 0 && editor.scrollDOM) {
-            editor.scrollDOM.scrollTop = 0;
-        }
-    }
+    function handleNew(): void { void controller?.newManuscript(); }
+    function saveProject(): void { void controller?.save(); }
+    function saveAsProject(): void { void controller?.saveAs(); }
+    function manuscriptLabel(name: string): string { return name.replace(/\.(?:md|markdown|txt)$/i, ""); }
 
     function addNote(forceDocument = false): void {
-        if (!editor) {
+        if (!editor || !manuscript) {
             return;
         }
 
@@ -1869,23 +1426,39 @@
             showAlert(result.failure.message, "Could not update manuscript");
             return false;
         }
-        manuscript = result.success;
+        if (!controller || !writer) {
+            return false;
+        }
+        const edited = controller.edit(result.success, writer.work.revision + 1);
+        if (Result.isFailure(edited)) {
+            showAlert(edited.failure.message, "Could not update manuscript");
+            return false;
+        }
         return true;
     }
 
     function updateNote(id: string, body: string): void {
+        if (!manuscript) {
+            return;
+        }
         if (acceptManuscript(updateNoteBody(manuscript, id, body, new Date().toISOString()))) {
             notesChanged();
         }
     }
 
     function resolveNote(id: string, resolved: boolean): void {
+        if (!manuscript) {
+            return;
+        }
         if (acceptManuscript(setNoteResolved(manuscript, id, resolved, new Date().toISOString()))) {
             notesChanged();
         }
     }
 
     async function deleteNote(id: string): Promise<void> {
+        if (!manuscript) {
+            return;
+        }
         const note = notes.find((candidate) => candidate.id === id);
         const isAnnotation = Boolean(note?.selection);
         const quoteSnippet = note?.selection?.quote?.trim();
@@ -1916,6 +1489,9 @@
     }
 
     function reattachNote(id: string): void {
+        if (!manuscript) {
+            return;
+        }
         const note = notes.find((candidate) => candidate.id === id);
         const selection = editor?.state.selection.main;
 
@@ -1982,7 +1558,7 @@
 
     function notesChanged(): void {
         refreshNoteDisplay();
-        markDirty();
+        scheduleRecovery();
     }
 
     function refreshNoteDisplay(): void {
@@ -1995,6 +1571,9 @@
         newState: EditorState,
         mapPosition: (position: number, association: -1 | 1) => number,
     ): void {
+        if (!manuscript) {
+            return;
+        }
         const mappings: MappedAnchor[] = [];
         for (const note of notes) {
             if (note.kind !== "annotation") {
@@ -2125,219 +1704,15 @@
         noteTops = next;
     }
 
-    function markDirty(): void {
-        dirty = true;
-        journalSaved = false;
-
-        if (saveState !== "downloaded") {
-            saveState = "recovered";
-        }
-
-        scheduleRecovery();
-    }
-
     function scheduleRecovery(): void {
-        if (!dirty || storageConflict) {
+        if (!editor || loadingProject) {
             return;
         }
-
-        if (recoveryTimer) {
-            clearTimeout(recoveryTimer);
-        }
-
-        recoveryTimer = setTimeout(writeRecovery, RECOVERY_DELAY);
-    }
-
-    function flushRecovery(): void {
-        if (recoveryTimer) {
-            clearTimeout(recoveryTimer);
-            recoveryTimer = undefined;
-        }
-
-        if (dirty && !storageConflict) {
-            writeRecovery();
-        }
-    }
-
-    function writeRecovery(): void {
-        if (!editor || !dirty || storageConflict || malformedRecovery) {
-            return;
-        }
-
-        recoveryRevision += 1;
         const selection = editor.state.selection.main;
-        const encoded = encodeRecovery(manuscript, {
-            fileName,
-            ...(baselineHash ? { baselineHash } : {}),
-            context: {
-                anchor: selection.anchor,
-                head: selection.head,
-                scrollTop: editor.scrollDOM.scrollTop,
-                ...(activeNoteId !== undefined ? { activeNoteId } : {}),
-                outlineOpen,
-                notesOpen,
-            },
-            updatedAt: new Date().toISOString(),
-            revision: recoveryRevision,
+        controller?.navigate({
+            anchor: selection.anchor, head: selection.head, scrollTop: editor.scrollDOM.scrollTop,
+            ...(activeNoteId !== undefined ? { activeNoteId } : {}), outlineOpen, notesOpen,
         });
-        if (Result.isFailure(encoded)) {
-            recoveryAvailable = false;
-            journalSaved = false;
-            return;
-        }
-        try {
-            localStorage.setItem(RECOVERY_KEY, encoded.success);
-            recoveryAvailable = true;
-            journalSaved = true;
-        } catch {
-            recoveryAvailable = false;
-            journalSaved = false;
-        }
-    }
-
-    function clearRecovery(): void {
-        if (recoveryTimer) {
-            clearTimeout(recoveryTimer);
-            recoveryTimer = undefined;
-        }
-        if (malformedRecovery) {
-            return;
-        }
-        try {
-            localStorage.removeItem(RECOVERY_KEY);
-        } catch {
-            // The file save still succeeded; local recovery is secondary.
-        }
-    }
-
-    // Temporary orchestration facade: ticket 04 removes this with the old workspace engine.
-    function currentSidecar(markdownFile = fileName): SidecarSnapshot {
-        return encodeSidecar(manuscript, markdownFile);
-    }
-
-    function scheduleInitialRecoveryNotice(description: string, title: string): void {
-        // Dialog primitives must finish mounting before opening an initial failure notice.
-        recoveryNoticeFrame = requestAnimationFrame(() => {
-            recoveryNoticeFrame = undefined;
-            if (editor) {
-                showAlert(description, title);
-            }
-        });
-    }
-
-    function loadInitialRecovery(): Recovery | undefined {
-        try {
-            const result = decodeRecovery(localStorage.getItem(RECOVERY_KEY));
-            if (Result.isSuccess(result)) {
-                return result.success;
-            }
-            malformedRecovery = true;
-            recoveryAvailable = false;
-            scheduleInitialRecoveryNotice(`${result.failure.message} The original recovery copy is retained.`, "Could not restore recovery");
-        } catch {
-            recoveryAvailable = false;
-            scheduleInitialRecoveryNotice("Local recovery storage is unavailable. Your manuscript is still editable.", "Recovery unavailable");
-        }
-        return undefined;
-    }
-
-    function handleVisibilityChange(): void {
-        if (document.visibilityState === "hidden") {
-            flushRecovery();
-        }
-    }
-
-    function handlePageHide(): void {
-        flushRecovery();
-    }
-
-    function handleBeforeUnload(event: BeforeUnloadEvent): void {
-        flushRecovery();
-
-        if (dirty && !recoveryAvailable) {
-            event.preventDefault();
-        }
-    }
-
-    function handleStorage(event: StorageEvent): void {
-        if (event.key !== RECOVERY_KEY) {
-            return;
-        }
-
-        const decoded = decodeRecovery(event.newValue);
-        if (Result.isFailure(decoded)) {
-            malformedRecovery = true;
-            recoveryAvailable = false;
-            storageConflict = true;
-            showAlert(`${decoded.failure.message} The original recovery copy is retained.`, "Recovery unavailable");
-            return;
-        }
-        const other = decoded.success;
-        if (other && other.revision > recoveryRevision) {
-            storageConflict = true;
-        }
-    }
-
-    function keepThisTab(): void {
-        storageConflict = false;
-        markDirty();
-        flushRecovery();
-    }
-
-    function reloadOtherRecovery(): void {
-        location.reload();
-    }
-
-    async function existingFileHandle(
-        directory: FileSystemDirectoryHandle,
-        name: string,
-    ): Promise<FileSystemFileHandle | undefined> {
-        try {
-            return await directory.getFileHandle(name);
-        } catch (error) {
-            if (error instanceof DOMException && error.name === "NotFoundError") {
-                return undefined;
-            }
-
-            throw error;
-        }
-    }
-
-    async function writeFile(
-        handle: FileSystemFileHandle,
-        content: string,
-    ): Promise<void> {
-        const writable = await handle.createWritable();
-
-        await writable.write(content);
-        await writable.close();
-    }
-
-    async function ensureReadWritePermission(
-        handle: FileSystemHandle,
-    ): Promise<boolean> {
-        const permissioned = handle as FileSystemHandle &
-            PermissionedFileSystemHandle;
-
-        if (!permissioned.queryPermission || !permissioned.requestPermission) {
-            return true;
-        }
-
-        const descriptor = { mode: "readwrite" } as const;
-
-        if ((await permissioned.queryPermission(descriptor)) === "granted") {
-            return true;
-        }
-
-        return (await permissioned.requestPermission(descriptor)) === "granted";
-    }
-
-    function clampPosition(position: number, length: number): number {
-        return Math.min(Math.max(position, 0), length);
-    }
-
-    function isAbortError(error: unknown): boolean {
-        return error instanceof DOMException && error.name === "AbortError";
     }
 
     async function writeGoodDiagnostics(
@@ -2675,13 +2050,7 @@
 	<title>{dirty ? '• ' : ''}{fileName && fileName !== DEFAULT_FILE_NAME ? manuscriptLabel(fileName) : 'draft'} - schrijver</title>
 </svelte:head>
 
-<svelte:window
-	onbeforeunload={handleBeforeUnload}
-	onkeydown={handleEscape}
-	onpagehide={handlePageHide}
-	onstorage={handleStorage}
-/>
-<svelte:document onvisibilitychange={handleVisibilityChange} />
+<svelte:window onkeydown={handleEscape} />
 
 <a
 	href="#writing-surface"
@@ -2691,10 +2060,11 @@
 </a>
 
 <main
-	class="group grid h-screen min-h-screen grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-page font-mono text-ink"
+	class="group grid grid-cols-[minmax(0,1fr)] h-screen min-h-screen grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-page font-mono text-ink"
 	data-focused={focusMode && focusScope !== "all"}
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
+    <div class="min-w-0">
     <WriterToolbar
         {actionBarOpen}
         {canJumpToEnd}
@@ -2748,46 +2118,30 @@
         {typewriterMode}
     />
 
+    <div class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-rule px-3 py-1 font-sans text-[0.75rem]" aria-label="Manuscript header">
+        <span class="truncate text-muted" title={fileName}>{fileName}</span>
+        <strong class={dirty ? "text-accent-ink" : "text-muted"} data-testid="save-status">{saveStatus}</strong>
+        <span class="col-span-2 min-h-4 text-muted" role="status">{actionStatus || "\u00a0"}</span>
+    </div>
+    {#if actionProblem || recoveryProblem}
+        <aside class="border-b border-rule bg-paper px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
+            {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>Retry Save</button> · <button class="underline" onclick={saveAsProject}>Save As</button> · <button class="underline" onclick={openProject}>Try Open</button>{/if}
+            {#if recoveryProblem}
+                <p>{recoveryProblem}</p>
+                {#if writer?.recovery.observed?.kind === "readable"}
+                    <button class="underline" onclick={() => void controller?.restoreRecovery()}>Restore other copy</button> ·
+                {/if}
+                {#if writer?.recovery.observed?.kind === "unreadable"}
+                    <button class="underline" onclick={() => controller?.discardUnreadable()}>Discard unreadable recovery</button>
+                {:else}
+                    <button class="underline" onclick={() => controller?.keepThisTab()}>Keep this tab</button>
+                {/if}
+                · <button class="underline" onclick={() => controller?.flushRecovery()}>Retry recovery</button>
+            {/if}
+        </aside>
+    {/if}
+    </div>
     <section id="writing-surface" class="relative min-h-0 flex-1 overflow-hidden p-0" aria-label="Writing surface">
-        {#if recoveryRestored}
-            <div
-                class="absolute top-xs left-1/2 z-30 flex max-w-[min(42rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2xs rounded-md border border-rule bg-paper/98 px-3 py-2 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06)] backdrop-blur-md max-[42rem]:right-2xs max-[42rem]:left-2xs max-[42rem]:translate-x-0 max-[42rem]:flex-wrap"
-                role="status"
-                aria-live="polite"
-            >
-                <span class="flex-1">Restored unsaved changes from local storage.</span>
-                <button
-                    class="cursor-pointer rounded border border-rule bg-paper px-2.5 py-1 text-[0.76rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-                    type="button"
-                    onclick={() => (recoveryRestored = false)}
-                >
-                    Dismiss
-                </button>
-            </div>
-        {/if}
-        {#if storageConflict}
-            <div
-                class="absolute top-xs left-1/2 z-30 flex max-w-[min(42rem,calc(100vw-2rem))] -translate-x-1/2 items-center gap-2xs rounded-md border border-[color-mix(in_srgb,var(--color-mark)_45%,var(--color-rule))] bg-paper/98 px-3 py-2 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06)] backdrop-blur-md max-[42rem]:right-2xs max-[42rem]:left-2xs max-[42rem]:translate-x-0 max-[42rem]:flex-wrap"
-                role="alert"
-                aria-live="assertive"
-            >
-                <span class="flex-1">Another tab updated this manuscript with newer changes.</span>
-                <button
-                    class="cursor-pointer rounded border border-rule bg-paper px-2.5 py-1 text-[0.76rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-                    type="button"
-                    onclick={reloadOtherRecovery}
-                >
-                    Load latest
-                </button>
-                <button
-                    class="cursor-pointer rounded border border-rule bg-paper px-2.5 py-1 text-[0.76rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-                    type="button"
-                    onclick={keepThisTab}
-                >
-                    Keep this tab
-                </button>
-            </div>
-        {/if}
         <WriterPanels
             {activeNoteId}
             {autofocusNoteId}
@@ -2868,115 +2222,7 @@
         ></div>
     </section>
 
-    <Dialog.Root
-        open={manuscriptDialogOpen}
-        onOpenChange={handleManuscriptDialogOpenChange}
-    >
-        {#if manuscriptCandidates.length > 0}
-            <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-                <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 grid max-h-[min(36rem,calc(100svh-2rem))] w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 grid-rows-[auto_minmax(0,1fr)] overscroll-contain rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
-                >
-                    <header class="flex items-start justify-between gap-s">
-                        <div>
-                            <Dialog.Title class="text-[1.1rem] font-bold text-pretty">
-                                Open manuscript
-                            </Dialog.Title>
-                            <Dialog.Description class="mt-3xs text-[0.82rem] leading-relaxed text-muted">
-                                Select a manuscript to open. Matching notes load automatically.
-                            </Dialog.Description>
-                        </div>
-                        <Dialog.Close
-                            class="shrink-0 cursor-pointer rounded border border-rule bg-paper px-2.5 py-1 text-[0.76rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-50 transition-colors"
-                            disabled={manuscriptOpening}
-                            type="button"
-                        >
-                            Cancel
-                        </Dialog.Close>
-                    </header>
-                    <div class="mt-s grid min-h-0 gap-2 overflow-y-auto overscroll-y-contain">
-                        {#each manuscriptCandidates as candidate (candidate.name)}
-                            <button
-                                aria-label={`Open ${candidate.name}`}
-                                class="grid w-full cursor-pointer gap-1.5 rounded border border-rule bg-page/60 p-3 text-left text-ink transition-all hover:border-accent hover:bg-paper hover:shadow-[0_2px_8px_rgba(0,0,0,0.04)] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 disabled:cursor-default disabled:opacity-50"
-                                disabled={manuscriptOpening}
-                                type="button"
-                                onclick={() => void chooseManuscriptCandidate(candidate)}
-                            >
-                                <span class="flex items-baseline justify-between gap-s">
-                                    <span class="truncate font-semibold text-[0.88rem]">{candidate.label}</span>
-                                    <span
-                                        class={[
-                                            "shrink-0 text-[0.72rem] font-medium",
-                                            candidate.sidecarHandle ? "text-accent-ink" : "text-muted",
-                                        ]}
-                                    >
-                                        {candidate.sidecarHandle ? "Notes found" : "No notes"}
-                                    </span>
-                                </span>
-                                <span class="flex items-baseline justify-between gap-s text-[0.72rem] text-muted font-mono">
-                                    <span>{candidate.name}</span>
-                                    <span>Modified {formatModified(candidate.modifiedAt)}</span>
-                                </span>
-                            </button>
-                        {/each}
-                    </div>
-                </Dialog.Content>
-            </Dialog.Portal>
-        {/if}
-    </Dialog.Root>
-
-    <Dialog.Root
-        open={unsavedDialogOpen}
-        onOpenChange={(open) => {
-            unsavedDialogOpen = open;
-            if (!open) {
-                editor?.focus();
-            }
-        }}
-    >
-        <Dialog.Portal>
-            <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-            <Dialog.Content
-                class="fixed top-1/2 left-1/2 z-51 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
-            >
-                <header class="flex items-start justify-between gap-s">
-                    <div>
-                        <Dialog.Title class="text-[1.1rem] font-bold text-pretty">
-                            Unsaved changes
-                        </Dialog.Title>
-                        <Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
-                            Save changes to "{manuscriptLabel(fileName)}" before creating a new manuscript?
-                        </Dialog.Description>
-                    </div>
-                </header>
-                <div class="mt-6 flex items-center justify-end gap-2">
-                    <button
-                        class="cursor-pointer rounded border border-rule bg-paper px-3 py-1.5 text-[0.78rem] font-medium text-muted hover:border-mark hover:text-mark focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-                        type="button"
-                        onclick={handleDiscardAndNew}
-                    >
-                        Discard
-                    </button>
-                    <button
-                        class="cursor-pointer rounded border border-rule bg-paper px-3 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-                        type="button"
-                        onclick={handleCancelNew}
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        class="cursor-pointer rounded border border-accent bg-accent px-3.5 py-1.5 text-[0.78rem] font-medium text-paper hover:bg-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-                        type="button"
-                        onclick={() => void handleSaveAndNew()}
-                    >
-                        Save
-                    </button>
-                </div>
-            </Dialog.Content>
-        </Dialog.Portal>
-    </Dialog.Root>
+    <WriterActionDialog pending={pendingDialog} onAnswer={(id, answer) => { dialogs?.answer(id, answer); }} onClose={() => { if (!readerMode) { editor?.focus(); } }} />
 
     <Dialog.Root
         open={confirmModal !== null}
@@ -3066,68 +2312,6 @@
         {/if}
     </Dialog.Root>
 
-    <Dialog.Root
-        open={promptModal !== null}
-        onOpenChange={(open) => {
-            if (!open) {
-                handlePromptResult(false);
-            }
-        }}
-    >
-        {#if promptModal}
-            <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-                <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
-                >
-                    <form
-                        onsubmit={(event) => {
-                            event.preventDefault();
-                            handlePromptResult(true);
-                        }}
-                    >
-                        <header class="flex items-start justify-between gap-s">
-                            <div>
-                                <Dialog.Title class="text-[1.1rem] font-bold text-pretty">
-                                    {promptModal.title}
-                                </Dialog.Title>
-                                {#if promptModal.description}
-                                    <Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
-                                        {promptModal.description}
-                                    </Dialog.Description>
-                                {/if}
-                            </div>
-                        </header>
-                        <div class="mt-4">
-                            <input
-                                class="w-full rounded border border-rule bg-page px-3 py-2 text-[0.88rem] text-ink outline-none transition-colors placeholder:text-muted/60 focus:border-accent focus:bg-paper focus:ring-1 focus:ring-accent"
-                                placeholder={promptModal.placeholder ?? "File name"}
-                                type="text"
-                                bind:value={promptValue}
-                            />
-                        </div>
-                        <div class="mt-6 flex items-center justify-end gap-2">
-                            <button
-                                class="cursor-pointer rounded border border-rule bg-paper px-3 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-                                type="button"
-                                onclick={() => handlePromptResult(false)}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                class="cursor-pointer rounded border border-accent bg-accent px-3.5 py-1.5 text-[0.78rem] font-medium text-paper hover:bg-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors disabled:cursor-default disabled:opacity-50"
-                                disabled={!promptValue.trim()}
-                                type="submit"
-                            >
-                                {promptModal.confirmLabel ?? "OK"}
-                            </button>
-                        </div>
-                    </form>
-                </Dialog.Content>
-            </Dialog.Portal>
-        {/if}
-    </Dialog.Root>
-
     {#if actionBarOpen}
         <WriterStatus
             disabled={readerMode}
@@ -3152,6 +2336,7 @@
         class="sr-only"
         multiple
         type="file"
-        onchange={(event) => void openFallbackFiles(event)}
+        onchange={openFallbackFiles}
+        oncancel={cancelFallbackOpen}
     />
 </main>

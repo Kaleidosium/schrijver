@@ -1,12 +1,39 @@
-import { beforeEach, expect, test } from 'vite-plus/test';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
+import { Result } from 'effect';
+import { decodeRecovery } from '#lib/writer-manuscript.js';
+import { hashText } from '#lib/writer-document.js';
 import '../../../routes/layout.css';
 
-beforeEach(() => {
+const scratch = vi.hoisted(() => ({ key: '' }));
+vi.mock('#lib/writer-browser.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/writer-browser.js')>();
+	return {
+		...actual,
+		createWriterBrowser: (
+			host: Parameters<typeof actual.createWriterBrowser>[0],
+			document: Document
+		) => actual.createWriterBrowser(host, document, scratch.key)
+	};
+});
+const scratchFolders: string[] = [];
+beforeEach(async () => {
+	await page.viewport(1280, 800);
+	scratch.key = `schrijver-ticket04-${crypto.randomUUID()}`;
+	vi.stubGlobal('showDirectoryPicker', undefined);
+});
+afterEach(async () => {
 	cleanup();
-	localStorage.clear();
+	await page.viewport(1280, 800);
+	localStorage.removeItem(scratch.key);
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+	const root = await navigator.storage.getDirectory();
+	for (const name of scratchFolders.splice(0)) {
+		await root.removeEntry(name, { recursive: true });
+	}
 });
 
 test('Escape dismisses a dropdown and restores editor interaction', async () => {
@@ -63,11 +90,10 @@ test('Escape still closes manuscript search', async () => {
 	await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toHaveFocus();
 });
 
-const recoveryKey = 'schrijver:recovery:v1';
 const selectAll = navigator.platform.includes('Mac') ? '{Meta>}a{/Meta}' : '{Control>}a{/Control}';
 
 function recoveryText(): string {
-	return localStorage.getItem(recoveryKey) ?? '';
+	return localStorage.getItem(scratch.key) ?? '';
 }
 
 async function importFiles(text: string, notes: unknown): Promise<void> {
@@ -198,11 +224,12 @@ test('malformed notes imports retain the current draft, notes, recovery, and ori
 		markdownFile: 'old.md',
 		notes: [wireNote, wireNote]
 	});
-	await expect.element(page.getByRole('dialog', { name: 'Could not open file' })).toBeVisible();
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('Could not complete the parse step');
 	await expect.element(editor).toHaveTextContent('Keep my draft');
 	await expect.element(note).toHaveTextContent('Keep my note');
 	expect(recoveryText()).toBe(before);
-	await page.getByRole('button', { name: 'OK', exact: true }).click();
 	await editor.click();
 	await userEvent.keyboard('{End} continues');
 	await expect.element(editor).toHaveTextContent('Keep my draft continues');
@@ -210,16 +237,633 @@ test('malformed notes imports retain the current draft, notes, recovery, and ori
 
 test('malformed recovery bytes stay intact while a new draft remains editable', async () => {
 	const bytes = '{"broken recovery';
-	localStorage.setItem(recoveryKey, bytes);
+	localStorage.setItem(scratch.key, bytes);
 	await render(WriterWorkspace);
 	await expect
-		.element(page.getByRole('dialog', { name: 'Could not restore recovery' }))
-		.toBeVisible();
-	await page.getByRole('button', { name: 'OK', exact: true }).click();
+		.poll(() => notices().element().textContent)
+		.toContain('Unreadable recovery is retained');
 	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
 	await userEvent.type(editor, 'Still editable');
 	await expect.element(editor).toHaveTextContent('Still editable');
 	// Final lifecycle flushing also leaves the rejected bytes intact.
 	window.dispatchEvent(new Event('pagehide'));
 	expect(recoveryText()).toBe(bytes);
+});
+
+async function fileAction(name: RegExp): Promise<void> {
+	await page.getByRole('button', { name: 'File', exact: true }).click();
+	await page.getByRole('menuitem', { name }).click();
+}
+const editorBox = () => page.getByRole('textbox', { name: 'Markdown manuscript' });
+const saveStatus = () => page.getByTestId('save-status');
+const notices = () => page.getByLabelText('Save and recovery notices');
+const replacementDialog = () => page.getByRole('dialog', { name: 'Unsaved changes' });
+
+async function scratchDirectory(
+	files: Readonly<Record<string, string>> = {}
+): Promise<FileSystemDirectoryHandle> {
+	const root = await navigator.storage.getDirectory();
+	const name = `ticket04-${crypto.randomUUID()}`;
+	scratchFolders.push(name);
+	const folder = await root.getDirectoryHandle(name, { create: true });
+	for (const [name, text] of Object.entries(files)) {
+		const stream = await (await folder.getFileHandle(name, { create: true })).createWritable();
+		await stream.write(text);
+		await stream.close();
+	}
+	return folder;
+}
+async function readFile(folder: FileSystemDirectoryHandle, name: string): Promise<string> {
+	return (await (await folder.getFileHandle(name)).getFile()).text();
+}
+function deferred() {
+	let resolve = (): void => {};
+	const promise = new Promise<void>((complete) => {
+		resolve = complete;
+	});
+	return { promise, resolve };
+}
+async function enterSaveName(name = 'scratch'): Promise<void> {
+	const dialog = page.getByRole('dialog', { name: 'Save manuscript', exact: true });
+	await dialog.getByRole('textbox', { name: 'File name' }).fill(name);
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+}
+function recoveryWire(text: string, extra: Readonly<Record<string, unknown>> = {}): string {
+	const { projectId = 'recovered-id', ...rest } = extra;
+	return JSON.stringify({
+		version: 1,
+		markdown: text,
+		fileName: 'scratch.md',
+		sidecar: { version: 1, projectId, markdownFile: 'scratch.md', notes: [] },
+		context: { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: false },
+		updatedAt: '',
+		revision: 5,
+		...rest
+	});
+}
+function publishOther(raw: string): void {
+	localStorage.setItem(scratch.key, raw);
+	window.dispatchEvent(new StorageEvent('storage', { key: scratch.key, newValue: raw }));
+}
+
+// Picker handoffs, permissions, delays, and faults below are injected. File streams/readback are real OPFS.
+test('actual workspace saves one captured pair, keeps newer text and note edits, and then saves the latest pair', async () => {
+	const folder = await scratchDirectory();
+	const pause = deferred();
+	const entered = deferred();
+	let delay = true;
+	const picker = vi.fn(async () => ({
+		getFileHandle: async (name: string, options?: FileSystemGetFileOptions) => {
+			const handle = await folder.getFileHandle(name, options);
+			return {
+				kind: 'file',
+				name,
+				getFile: () => handle.getFile(),
+				createWritable: async () => {
+					const stream = await handle.createWritable();
+					return {
+						write: (text: string) => stream.write(text),
+						abort: () => stream.abort(),
+						close: async () => {
+							if (delay && name.endsWith('.md')) {
+								entered.resolve();
+								await pause.promise;
+							}
+							await stream.close();
+						}
+					};
+				}
+			};
+		}
+	}));
+	vi.stubGlobal('showDirectoryPicker', picker);
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Snapshot');
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	await userEvent.type(note, 'Snapshot note');
+	const wideTop = document.getElementById('writing-surface')?.getBoundingClientRect().top;
+	await fileAction(/^Save manuscript/);
+	await enterSaveName();
+	await entered.promise;
+	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(wideTop);
+	await expect.element(page.getByRole('status')).toHaveTextContent('Saving snapshot…');
+	await note.click();
+	await userEvent.keyboard('{End} newer note');
+	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
+	await expect.element(note).toHaveFocus();
+	await editorBox().click();
+	await userEvent.keyboard('{End} newer text');
+	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
+	await expect.element(editorBox()).toHaveFocus();
+	await fileAction(/^Open /); // ignored while saving
+	expect(picker).toHaveBeenCalledTimes(1);
+	window.dispatchEvent(new Event('pagehide'));
+	const recoveryBeforeCommit = recoveryText();
+	expect(recoveryBeforeCommit).toContain('newer text');
+	expect(recoveryBeforeCommit).toContain('newer note');
+	await page.viewport(360, 800);
+	const narrowTop = document.getElementById('writing-surface')?.getBoundingClientRect().top;
+	const warning = saveStatus().element().getBoundingClientRect();
+	expect(warning.right).toBeLessThanOrEqual(window.innerWidth);
+	expect(getComputedStyle(saveStatus().element()).animationName).toBe('none');
+	pause.resolve();
+	delay = false;
+	await expect.element(page.getByRole('status')).not.toHaveTextContent('Saving snapshot…');
+	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
+	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(narrowTop);
+	await page.viewport(1280, 800);
+	expect(await readFile(folder, 'scratch.md')).toBe('Snapshot');
+	expect(await readFile(folder, 'scratch.schrijver.json')).toContain('Snapshot note');
+	expect(await readFile(folder, 'scratch.schrijver.json')).not.toContain('newer note');
+	expect(recoveryText()).toContain('newer note');
+	await fileAction(/^Save manuscript/);
+	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	expect(await readFile(folder, 'scratch.md')).toBe('Snapshot newer text');
+	expect(await readFile(folder, 'scratch.schrijver.json')).toContain('Snapshot note newer note');
+	expect(recoveryText()).toBe('');
+});
+
+test('note-only New uses Cancel, then Save in the same choice gesture before replacement', async () => {
+	const folder = await scratchDirectory();
+	let choiceEvent: Event | undefined;
+	const picker = vi.fn(async () => {
+		expect(navigator.userActivation.isActive).toBe(true);
+		expect(choiceEvent?.type).toBe('click');
+		expect(choiceEvent?.eventPhase).not.toBe(Event.NONE);
+		return folder;
+	});
+	vi.stubGlobal('showDirectoryPicker', picker);
+	await render(WriterWorkspace);
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	await userEvent.type(
+		page.getByRole('textbox', { name: "Writer's note", exact: true }),
+		'Only notes'
+	);
+	await fileAction(/^New /);
+	await replacementDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.toHaveTextContent('Only notes');
+	expect(picker).not.toHaveBeenCalled();
+	await fileAction(/^New /);
+	const choice = replacementDialog().getByRole('button', { name: 'Save', exact: true });
+	choice.element().addEventListener(
+		'click',
+		(event) => {
+			choiceEvent = event;
+		},
+		{ capture: true, once: true }
+	);
+	await choice.click();
+	await enterSaveName('notes-only');
+	await expect.element(saveStatus()).toHaveTextContent('New manuscript');
+	await expect.element(editorBox()).toHaveFocus();
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.not.toBeInTheDocument();
+	expect(picker).toHaveBeenCalledTimes(1);
+	expect(await readFile(folder, 'notes-only.md')).toBe('');
+	expect(await readFile(folder, 'notes-only.schrijver.json')).toContain('Only notes');
+	expect(recoveryText()).toBe('');
+});
+
+test('injected download-only Save before New retains notes and recovery until explicit Discard', async () => {
+	const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+	await render(WriterWorkspace);
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	await userEvent.type(
+		page.getByRole('textbox', { name: "Writer's note", exact: true }),
+		'Keep after download'
+	);
+	window.dispatchEvent(new Event('pagehide'));
+	await fileAction(/^New /);
+	await replacementDialog().getByRole('button', { name: 'Save', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Download manuscript' })
+		.getByRole('button', { name: 'Download', exact: true })
+		.click();
+	await expect
+		.poll(() => document.querySelector('[role=status]')?.textContent)
+		.toContain('Downloads requested');
+	await replacementDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect.element(saveStatus()).toHaveTextContent('Unsaved changes');
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.toHaveTextContent('Keep after download');
+	expect(download).toHaveBeenCalledTimes(2);
+	expect(recoveryText()).toContain('Keep after download');
+	await fileAction(/^New /);
+	await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect.element(saveStatus()).toHaveTextContent('New manuscript');
+	expect(recoveryText()).toBe('');
+});
+
+test('injected second-file Save As failure reports partial changes and retains the original target', async () => {
+	const original = await scratchDirectory({ 'original.md': 'Original' });
+	const candidate = await scratchDirectory();
+	const picker = vi
+		.fn()
+		.mockResolvedValueOnce(original)
+		.mockResolvedValueOnce({
+			getFileHandle: async (name: string, options?: FileSystemGetFileOptions) => {
+				const handle = await candidate.getFileHandle(name, options);
+				return {
+					kind: 'file',
+					name,
+					getFile: () => handle.getFile(),
+					createWritable: async () => {
+						if (name.endsWith('.json')) {
+							throw new DOMException('Injected notes acquisition denied', 'NotAllowedError');
+						}
+						return handle.createWritable();
+					}
+				};
+			}
+		});
+	vi.stubGlobal('showDirectoryPicker', picker);
+	await render(WriterWorkspace);
+	await fileAction(/^Open /);
+	await expect.element(editorBox()).toHaveTextContent('Original');
+	await editorBox().click();
+	await userEvent.keyboard('{End} changed');
+	window.dispatchEvent(new Event('pagehide'));
+	await fileAction(/^Save as/);
+	await enterSaveName('candidate');
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('Markdown committed. Notes open failed. An empty file entry may have been created.');
+	await expect
+		.poll(() => page.getByLabelText('Manuscript header').element().textContent)
+		.toContain('original.md');
+	await expect.element(saveStatus()).toHaveTextContent('Unsaved changes');
+	expect(await readFile(candidate, 'candidate.md')).toBe('Original changed');
+	expect(await readFile(candidate, 'candidate.schrijver.json')).toBe('');
+	expect(await readFile(original, 'original.md')).toBe('Original');
+	expect(recoveryText()).toContain('Original changed');
+	await page.getByRole('button', { name: 'Retry Save', exact: true }).click();
+	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	expect(await readFile(original, 'original.md')).toBe('Original changed');
+	expect(picker).toHaveBeenCalledTimes(2);
+});
+
+test('fallback Open holds its action through cancel/selection and resets history while retaining preferences', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Old session');
+	await page.getByRole('button', { name: 'Outline', exact: true }).click();
+	await page.getByRole('button', { name: 'Hemingway', exact: true }).click();
+	const input = document.querySelector<HTMLInputElement>('input[type=file]');
+	if (!input) {
+		throw new Error('Missing fallback input');
+	}
+	const click = vi.spyOn(input, 'click').mockImplementation(() => {});
+	await fileAction(/^Open /);
+	expect(click).toHaveBeenCalledTimes(1);
+	await fileAction(/^New /);
+	await expect.element(replacementDialog()).not.toBeInTheDocument();
+	input.dispatchEvent(new Event('cancel'));
+	await fileAction(/^Open /);
+	expect(click).toHaveBeenCalledTimes(2);
+	await page
+		.getByLabelText('Open file', { exact: true })
+		.upload(new File(['New session'], 'new.markdown'));
+	await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect.element(editorBox()).toHaveTextContent('New session');
+	await expect
+		.element(page.getByRole('button', { name: 'Outline', exact: true }))
+		.toHaveAttribute('aria-pressed', 'true');
+	await expect
+		.element(page.getByRole('button', { name: 'Hemingway', exact: true }))
+		.toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: 'Hemingway', exact: true }).click();
+	await editorBox().click();
+	await userEvent.keyboard(
+		navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
+	);
+	await expect.element(editorBox()).toHaveTextContent('New session');
+});
+
+test('startup restores the controller-decoded normalized recovery before editor installation and flushes on unmount', async () => {
+	localStorage.setItem(
+		scratch.key,
+		recoveryWire('Recovered text', {
+			context: {
+				anchor: 999,
+				head: -2,
+				scrollTop: -50,
+				outlineOpen: true,
+				notesOpen: true,
+				activeNoteId: 'missing'
+			}
+		})
+	);
+	const component = await render(WriterWorkspace);
+	await expect.element(editorBox()).toHaveTextContent('Recovered text');
+	await expect.element(saveStatus()).toHaveTextContent('Unsaved changes');
+	await expect.element(notices()).not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole('button', { name: 'Outline', exact: true }))
+		.toHaveAttribute('aria-pressed', 'true');
+	await editorBox().click();
+	await userEvent.keyboard('{End} latest');
+	await component.unmount();
+	const stored = currentRecovery();
+	expect(stored.manuscript.text).toBe('Recovered text latest');
+	expect(stored.context.activeNoteId).toBeUndefined();
+	expect(stored.context.anchor).toBe(stored.manuscript.text.length);
+	const bytes = recoveryText();
+	window.dispatchEvent(new Event('pagehide'));
+	expect(recoveryText()).toBe(bytes);
+	await render(WriterWorkspace);
+	await expect.element(editorBox()).toHaveTextContent('Recovered text latest');
+});
+
+test('equal-counter foreign recovery pauses writes and Restore rechecks bytes after Discard', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'This tab');
+	window.dispatchEvent(new Event('pagehide'));
+	const counter = currentRecovery().revision;
+	const other = recoveryWire('Other work', { revision: counter });
+	publishOther(other);
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('shared recovery copy changed');
+	await editorBox().click();
+	await userEvent.keyboard('{End} retained');
+	window.dispatchEvent(new Event('pagehide'));
+	expect(recoveryText()).toBe(other);
+	await page.getByRole('button', { name: 'Restore other copy' }).click();
+	await expect.element(replacementDialog()).toBeVisible();
+	const newest = recoveryWire('Newest work', { projectId: 'newest-id', revision: counter });
+	// No notification: the awaited choice must still re-read actual storage.
+	localStorage.setItem(scratch.key, newest);
+	await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect.element(editorBox()).toHaveTextContent('This tab retained');
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('Could not complete the parse step');
+	expect(recoveryText()).toBe(newest);
+	await page.getByRole('button', { name: 'Restore other copy' }).click();
+	await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect.element(editorBox()).toHaveTextContent('Newest work');
+});
+
+test('injected unavailable storage stays explicit while edits and manual file saves work', async () => {
+	const folder = await scratchDirectory();
+	vi.stubGlobal(
+		'showDirectoryPicker',
+		vi.fn(async () => folder)
+	);
+	const get = Storage.prototype.getItem.bind(localStorage);
+	vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+		if (key === scratch.key) {
+			throw new DOMException('Injected storage denial', 'SecurityError');
+		}
+		return get(key);
+	});
+	await render(WriterWorkspace);
+	await expect.poll(() => notices().element().textContent).toContain('Recovery unavailable');
+	await userEvent.type(editorBox(), 'Still editable');
+	await fileAction(/^Save manuscript/);
+	await enterSaveName();
+	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	expect(await readFile(folder, 'scratch.md')).toBe('Still editable');
+	await expect.poll(() => notices().element().textContent).toContain('Recovery unavailable');
+});
+
+function currentRecovery() {
+	const decoded = decodeRecovery(recoveryText());
+	if (Result.isFailure(decoded) || !decoded.success) {
+		throw new Error('Missing valid test recovery');
+	}
+	return decoded.success;
+}
+
+test('injected read-only picker preserves empty-folder, direct sole-file, matching-companion, and multiple-choice Open workflows', async () => {
+	const empty = await scratchDirectory({ 'ignore.json': '{}' });
+	const sole = await scratchDirectory({
+		'sole.txt': 'Sole text',
+		'unrelated.schrijver.json': '{invalid'
+	});
+	const multiple = await scratchDirectory({
+		'one.md': 'One',
+		'two.markdown': 'Two',
+		'ignore.json': '{}'
+	});
+	const picker = vi
+		.fn()
+		.mockResolvedValueOnce(empty)
+		.mockResolvedValueOnce(sole)
+		.mockResolvedValueOnce(multiple);
+	vi.stubGlobal('showDirectoryPicker', picker);
+	await render(WriterWorkspace);
+	await fileAction(/^Open /);
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('No manuscripts found in this folder');
+	await expect.element(saveStatus()).toHaveTextContent('New manuscript');
+	await fileAction(/^Open /);
+	await expect.element(editorBox()).toHaveTextContent('Sole text');
+	await expect
+		.element(page.getByRole('dialog', { name: 'Open manuscript' }))
+		.not.toBeInTheDocument();
+	await fileAction(/^Open /);
+	await page
+		.getByRole('dialog', { name: 'Open manuscript' })
+		.getByRole('button', { name: /^two.markdown/ })
+		.click();
+	await expect.element(editorBox()).toHaveTextContent('Two');
+	expect(picker.mock.calls.map(([options]) => options)).toEqual([
+		{ mode: 'read' },
+		{ mode: 'read' },
+		{ mode: 'read' }
+	]);
+});
+
+test('injected picker cancellation and write permission denial leave files, recovery, and the active draft intact', async () => {
+	const folder = await scratchDirectory({ 'scratch.md': 'Disk bytes' });
+	const picker = vi
+		.fn()
+		.mockRejectedValueOnce(new DOMException('Cancelled chooser', 'AbortError'))
+		.mockResolvedValueOnce({
+			getFileHandle: (name: string, options?: FileSystemGetFileOptions) =>
+				folder.getFileHandle(name, options),
+			queryPermission: async () => 'denied',
+			requestPermission: async () => 'denied'
+		});
+	vi.stubGlobal('showDirectoryPicker', picker);
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Keep current draft');
+	window.dispatchEvent(new Event('pagehide'));
+	const before = recoveryText();
+	await fileAction(/^Save manuscript/);
+	await expect
+		.element(page.getByRole('status'))
+		.not.toHaveTextContent('Document action in progress…');
+	await expect.element(editorBox()).toHaveTextContent('Keep current draft');
+	expect(recoveryText()).toBe(before);
+	await fileAction(/^Save manuscript/);
+	await enterSaveName();
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('Folder edit permission denied');
+	expect(await readFile(folder, 'scratch.md')).toBe('Disk bytes');
+	await expect.element(editorBox()).toHaveTextContent('Keep current draft');
+	expect(recoveryText()).toContain('Keep current draft');
+});
+
+test('reconnecting recovered work asks for incomplete v1 evidence, retains history, then later Open is ordinary replacement', async () => {
+	const folder = await scratchDirectory({
+		'scratch.md': 'Disk original',
+		'scratch.schrijver.json': JSON.stringify({
+			version: 1,
+			projectId: 'recovered-id',
+			markdownFile: 'scratch.md',
+			notes: []
+		})
+	});
+	localStorage.setItem(
+		scratch.key,
+		recoveryWire('Recovered edits', { baselineHash: hashText('Disk original') })
+	);
+	const picker = vi.fn(async () => folder);
+	vi.stubGlobal('showDirectoryPicker', picker);
+	await render(WriterWorkspace);
+	await expect.element(editorBox()).toHaveTextContent('Recovered edits');
+	await editorBox().click();
+	await userEvent.keyboard('{End} more');
+	await fileAction(/^Open /);
+	await page
+		.getByRole('dialog', { name: 'Reconnect recovered work' })
+		.getByRole('button', { name: 'Keep recovered work', exact: true })
+		.click();
+	await expect.element(editorBox()).toHaveTextContent('Recovered edits more');
+	await editorBox().click();
+	await userEvent.keyboard(
+		navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
+	);
+	await expect.element(editorBox()).toHaveTextContent('Recovered edits');
+	await fileAction(/^Save manuscript/);
+	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	expect(await readFile(folder, 'scratch.md')).toBe('Recovered edits');
+	await fileAction(/^Open /);
+	await expect
+		.element(page.getByRole('dialog', { name: 'Reconnect recovered work' }))
+		.not.toBeInTheDocument();
+	await expect.element(saveStatus()).toHaveTextContent('Opened');
+	await editorBox().click();
+	await userEvent.keyboard(
+		navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
+	);
+	await expect.element(editorBox()).toHaveTextContent('Recovered edits');
+});
+
+test('unmount flushes final work synchronously and aborts an injected paused save without replacing either scratch file', async () => {
+	const folder = await scratchDirectory({
+		'scratch.md': 'Baseline',
+		'scratch.schrijver.json': 'Original notes bytes'
+	});
+	const pause = deferred();
+	let entered = false;
+	const picker = vi.fn(async () => ({
+		getFileHandle: async (name: string, options?: FileSystemGetFileOptions) => {
+			const file = await folder.getFileHandle(name, options);
+			return {
+				kind: 'file',
+				name,
+				getFile: () => file.getFile(),
+				createWritable: async () => {
+					const stream = await file.createWritable();
+					return {
+						write: async (text: string) => {
+							entered = true;
+							await pause.promise;
+							await stream.write(text);
+						},
+						close: () => stream.close(),
+						abort: () => stream.abort()
+					};
+				}
+			};
+		}
+	}));
+	vi.stubGlobal('showDirectoryPicker', picker);
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+	const component = await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Captured text');
+	await fileAction(/^Save manuscript/);
+	await enterSaveName();
+	await expect.poll(() => entered).toBe(true);
+	await editorBox().click();
+	await userEvent.keyboard('{End} latest');
+	await component.unmount();
+	expect(recoveryText()).toContain('Captured text latest');
+	const bytes = recoveryText();
+	pause.resolve();
+	await expect.poll(() => readFile(folder, 'scratch.md')).toBe('Baseline');
+	expect(await readFile(folder, 'scratch.schrijver.json')).toBe('Original notes bytes');
+	window.dispatchEvent(new Event('pagehide'));
+	expect(recoveryText()).toBe(bytes);
+	await render(WriterWorkspace);
+	await expect.element(editorBox()).toHaveTextContent('Captured text latest');
+});
+
+test('fallback file selection consumes the matching companion even when an unrelated malformed sidecar comes first', async () => {
+	await render(WriterWorkspace);
+	await page.getByLabelText('Open file', { exact: true }).upload([
+		new File(['Matched manuscript'], 'matched.md'),
+		new File(['{malformed unrelated'], 'unrelated.schrijver.json'),
+		new File(
+			[
+				JSON.stringify({
+					version: 1,
+					projectId: 'matched',
+					markdownFile: 'old.md',
+					notes: [
+						{
+							id: 'matched-note',
+							body: 'Matching note',
+							createdAt: '',
+							updatedAt: '',
+							resolved: false
+						}
+					]
+				})
+			],
+			'matched.schrijver.json'
+		)
+	]);
+	await expect.element(editorBox()).toHaveTextContent('Matched manuscript');
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.toHaveTextContent('Matching note');
+});
+
+test('mounted workspace installs one lifecycle/recovery listener set and removes it on teardown', async () => {
+	const addWindow = vi.spyOn(window, 'addEventListener');
+	const removeWindow = vi.spyOn(window, 'removeEventListener');
+	const addDocument = vi.spyOn(document, 'addEventListener');
+	const removeDocument = vi.spyOn(document, 'removeEventListener');
+	const component = await render(WriterWorkspace);
+	for (const name of ['storage', 'pagehide', 'beforeunload']) {
+		expect(addWindow.mock.calls.filter(([event]) => event === name)).toHaveLength(1);
+	}
+	expect(addDocument.mock.calls.filter(([event]) => event === 'visibilitychange')).toHaveLength(1);
+	await userEvent.type(editorBox(), 'Latest lifecycle work');
+	// Injected lifecycle event, real synchronous storage write.
+	const event = new Event('beforeunload', { cancelable: true });
+	window.dispatchEvent(event);
+	expect(recoveryText()).toContain('Latest lifecycle work');
+	expect(event.defaultPrevented).toBe(false);
+	await component.unmount();
+	for (const name of ['storage', 'pagehide', 'beforeunload']) {
+		expect(removeWindow.mock.calls.filter(([event]) => event === name)).toHaveLength(1);
+	}
+	expect(removeDocument.mock.calls.filter(([event]) => event === 'visibilitychange')).toHaveLength(
+		1
+	);
 });

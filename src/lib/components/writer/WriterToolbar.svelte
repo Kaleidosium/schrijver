@@ -30,7 +30,7 @@
 		readonly onJumpToTop: () => void;
 		readonly onNotesOpenChange: (enabled: boolean) => void;
 		readonly onNew: () => void;
-		readonly onOpen: () => Promise<void>;
+		readonly onOpen: () => Promise<void> | void;
 		readonly onOutlineOpenChange: (enabled: boolean) => void;
 		readonly onPaste: () => void;
 		readonly onReaderModeToggle: () => void;
