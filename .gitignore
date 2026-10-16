@@ -26,3 +26,8 @@ vite.config.ts.timestamp-*
 !.vscode/settings.json
 !.vscode/extensions.json
 .vitest/
+
+# Skills
+.agents/
+skills-lock.json
+.scratch/

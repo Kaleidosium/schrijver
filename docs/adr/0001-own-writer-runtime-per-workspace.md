@@ -1,0 +1,3 @@
+# Own the writer runtime per workspace
+
+Each mounted writer workspace owns its controller and Effect runtime, with a synchronous pure manuscript model and small explicit browser adapters; use Context/Layer services only where shared provisioning and resource ownership warrant them. Keep picker invocation in the user handler and final recovery flushing synchronous because browser activation and lifecycle timing cannot be delegated to arbitrary asynchronous startup or disposal. This bounds resources to the mounted workspace, preserves synchronous editor interaction and prerendering, and avoids an application-global runtime or a service for every helper.
