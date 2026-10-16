@@ -84,12 +84,14 @@ export type SaveOutcome =
 			readonly kind: 'failed';
 			readonly stage: 'prepare' | 'permission' | 'read' | 'parse';
 			readonly issue: PersistenceIssue;
+			readonly cleanupIssue?: PersistenceIssue;
 	  }
 	| {
 			readonly kind: 'write-failed';
 			readonly file: 'markdown' | 'notes';
 			readonly step: 'open';
-			readonly change: 'none';
+			// Creating a handle may leave an empty entry before stream acquisition fails.
+			readonly change: 'none' | 'entry-unconfirmed';
 			readonly issue: PersistenceIssue;
 	  }
 	| {
