@@ -16,7 +16,7 @@
 		type Extension
 	} from '@codemirror/state';
 	import { EditorView, drawSelection, keymap, placeholder } from '@codemirror/view';
-	import type { WriterNote } from '#lib/writer-document.js';
+	import type { WriterNote } from '#lib/writer-manuscript.js';
 	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { insertParagraphBreak, paragraphNavigationKeymap } from './writer-commands';
@@ -44,7 +44,7 @@
 		];
 	}
 
-	const attachEditor: Attachment<HTMLDivElement> = (element) => {
+	const attachEditor: Attachment<HTMLDivElement> = (element) => untrack(() => {
 		let syncing = false;
 		let focused = false;
 		let focusFrame: number | undefined;
@@ -69,7 +69,7 @@
 						autocapitalize: 'sentences',
 						spellcheck: 'true'
 					}),
-					placeholder(note.selection ? 'Write an annotation…' : 'Write a note…'),
+					placeholder(note.kind === 'annotation' ? 'Write an annotation…' : 'Write a note…'),
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged && !syncing) {
 							onUpdate(note.id, update.state.doc.toString());
@@ -155,7 +155,7 @@
 
 			editor.destroy();
 		};
-	};
+	});
 </script>
 
 <div class="min-h-18 w-full min-w-0" {@attach attachEditor}></div>

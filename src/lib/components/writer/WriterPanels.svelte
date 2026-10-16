@@ -127,7 +127,7 @@
 						style:--note-top={`${view.top}px`}
 						onfocusin={() => onActivateNote(view.note.id)}
 					>
-						{#if view.note.selection}
+						{#if view.note.kind === 'annotation'}
 							<button
 								aria-label={`Jump to annotation: ${view.orphaned ? 'Missing anchor' : view.anchorLabel}`}
 								class={[
@@ -163,7 +163,7 @@
 								</button>
 							{:else}
 								<button
-									aria-label={`${view.note.resolved ? 'Reopen' : 'Resolve'} ${view.note.selection ? 'annotation' : 'note'}: ${view.anchorLabel}`}
+									aria-label={`${view.note.resolved ? 'Reopen' : 'Resolve'} ${view.note.kind === 'annotation' ? 'annotation' : 'note'}: ${view.anchorLabel}`}
 									class="cursor-pointer rounded border border-rule bg-paper px-2 py-1 text-[0.74rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 									type="button"
 									onclick={() => onResolveNote(view.note.id, !view.note.resolved)}
@@ -172,7 +172,7 @@
 								</button>
 							{/if}
 							<button
-								aria-label={`Delete ${view.note.selection ? 'annotation' : 'note'}: ${view.anchorLabel}`}
+								aria-label={`Delete ${view.note.kind === 'annotation' ? 'annotation' : 'note'}: ${view.anchorLabel}`}
 								class="cursor-pointer rounded border border-rule bg-paper px-2 py-1 text-[0.74rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 								type="button"
 								onclick={() => onDeleteNote(view.note.id)}

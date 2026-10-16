@@ -1,0 +1,31 @@
+{
+	"version": 1,
+	"projectId": "old identity",
+	"markdownFile": "old.markdown",
+	"notes": [
+		{
+			"id": "note",
+			"body": "General",
+			"createdAt": "yesterday",
+			"updatedAt": "",
+			"resolved": false,
+			"selection": null
+		},
+		{
+			"id": "historical",
+			"body": "Passage",
+			"createdAt": "then",
+			"updatedAt": "now",
+			"resolved": true,
+			"selection": { "from": 35, "to": 50, "quote": "repeated phrase", "prefix": 7, "suffix": null }
+		},
+		{
+			"id": "collapsed",
+			"body": "Deleted",
+			"createdAt": "",
+			"updatedAt": "",
+			"resolved": false,
+			"selection": { "from": 5, "to": 5, "quote": "deleted", "prefix": "old", "suffix": "context" }
+		}
+	]
+}

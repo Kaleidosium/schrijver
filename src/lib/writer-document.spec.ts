@@ -1,3 +1,5 @@
+import { Result } from 'effect';
+import { decodeSidecar, decodeRecovery, encodeSidecar } from './writer-manuscript';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vite-plus/test';
@@ -6,8 +8,6 @@ import {
 	hashText,
 	normalizeMarkdownFileName,
 	outlineItems,
-	parseRecovery,
-	parseSidecar,
 	resolveTextSelector,
 	sidecarName
 } from './writer-document';
@@ -62,20 +62,26 @@ describe('writer document helpers', () => {
 			revision: 2
 		};
 
-		expect(parseSidecar(sidecar, 'draft.md').markdownFile).toBe('draft.md');
-		expect(parseSidecar(sidecar, 'draft.md').notes[0]?.selection?.quote).toBe('Draft');
-		expect(parseRecovery(JSON.stringify(journal))?.markdown).toBe('Draft');
-		expect(parseRecovery('{bad json')).toBeUndefined();
+		const accepted = Result.getOrThrow(decodeSidecar(sidecar, 'Draft', 'draft.md')).manuscript;
+		expect(encodeSidecar(accepted, 'draft.md').markdownFile).toBe('draft.md');
+		expect(accepted.notes[0]?.selection?.quote).toBe('Draft');
+		expect(Result.getOrThrow(decodeRecovery(JSON.stringify(journal)))?.manuscript.text).toBe(
+			'Draft'
+		);
+		expect(Result.isFailure(decodeRecovery('{bad json'))).toBe(true);
 		expect(sidecarName('essay.md')).toBe('essay.schrijver.json');
-		expect(() =>
-			parseSidecar(
-				{
-					...sidecar,
-					notes: [{ ...sidecar.notes[0], selection: { from: 0, to: 10, quote: 'mismatch' } }]
-				},
-				'draft.md'
+		expect(
+			Result.isFailure(
+				decodeSidecar(
+					{
+						...sidecar,
+						notes: [{ ...sidecar.notes[0], selection: { from: 0, to: 10, quote: 'mismatch' } }]
+					},
+					'Draft',
+					'draft.md'
+				)
 			)
-		).toThrow('Invalid note text selection');
+		).toBe(true);
 	});
 
 	it('supports anchor-less notes in sidecar files', () => {
@@ -94,7 +100,7 @@ describe('writer document helpers', () => {
 			]
 		};
 
-		const parsed = parseSidecar(sidecar, 'notes.md');
+		const parsed = Result.getOrThrow(decodeSidecar(sidecar, '', 'notes.md')).manuscript;
 		expect(parsed.notes).toHaveLength(1);
 		expect(parsed.notes[0]?.body).toBe('General document thought.');
 		expect(parsed.notes[0]?.selection).toBeUndefined();
@@ -153,6 +159,8 @@ describe('writer document helpers', () => {
 		});
 		expect(second.markdown).not.toBe(first.markdown);
 		expect(normalizeMarkdownFileName('notes')).toBe('notes.md');
+		expect(normalizeMarkdownFileName(' essay.markdown ')).toBe('essay.markdown');
+		expect(normalizeMarkdownFileName('draft.TXT')).toBe('draft.TXT');
 		expect(() => normalizeMarkdownFileName('../notes')).toThrow('valid file name');
 	});
 });

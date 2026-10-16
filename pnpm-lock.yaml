@@ -74,6 +74,9 @@ importers:
       compromise:
         specifier: ^14.18.0
         version: 14.18.0
+      effect:
+        specifier: 4.0.5
+        version: 4.0.5
       lesetid:
         specifier: ^2.1.1
         version: 2.1.1
@@ -1155,6 +1158,9 @@ packages:
 
   e-prime@0.10.4:
     resolution: {integrity: sha512-tzBmM2mFSnAq5BuxPSyin6qXb3yMe1wufJN7L7ZPcEWS5S+jI2dhKQEoqHVEcSMMXo/j5lcWpX5jzA6wLSmX6w==}
+
+  effect@4.0.5:
+    resolution: {integrity: sha512-BY4/28NlpOd99yzmV741xbVGmp+1U7tks4oB7F/Png64bTa5tm5eCA6W0RiXsnuLDDoJpjfVSo4Dnq4BZb/89Q==}
 
   efrt@2.9.0:
     resolution: {integrity: sha512-ZMAvlcu4AfmtJ4K/0hs0uofVUZPSeLG/w4yOyZawQLl9YEy8iDKIxIIPsUAlS907clC7bgD17e73vi5unwNE/g==}
@@ -2782,6 +2788,8 @@ snapshots:
   dom-accessibility-api@0.5.16: {}
 
   e-prime@0.10.4(patch_hash=e12529ee6cc940f1123fc01588f2882cbc2cc9237f3326ae829feb7de029dc9c): {}
+
+  effect@4.0.5: {}
 
   efrt@2.9.0: {}
 

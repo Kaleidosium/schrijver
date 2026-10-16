@@ -55,6 +55,7 @@
 		"@vitest/browser-playwright": "catalog:",
 		"bits-ui": "^2.19.5",
 		"compromise": "^14.18.0",
+		"effect": "4.0.5",
 		"lesetid": "^2.1.1",
 		"marked": "^18.1.1",
 		"marked-footnote": "^1.4.0",

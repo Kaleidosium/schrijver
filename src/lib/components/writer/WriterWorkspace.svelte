@@ -52,19 +52,13 @@
         type TextRange,
     } from "#lib/writing.js";
     import {
-        emptySidecar,
         fallbackFileNames,
         hashText,
         normalizeMarkdownFileName,
         outlineItems,
-        parseRecovery,
-        parseSidecar,
         resolveTextSelector,
         sidecarName,
         type OutlineItem,
-        type RecoveryJournal,
-        type WriterNote,
-        type WriterSidecar,
     } from "#lib/writer-document.js";
     import { Dialog } from "bits-ui";
     import { createHotkeys } from "@tanstack/svelte-hotkeys";
@@ -100,6 +94,28 @@
         PartOfSpeech,
         ReviewCheck,
     } from "./writer-types";
+
+    import { Result } from "effect";
+    import {
+        createManuscript,
+        decodeSidecarJson,
+        decodeRecovery,
+        encodeSidecar,
+        encodeRecovery,
+        addNote as addManuscriptNote,
+        updateNoteBody,
+        setNoteResolved,
+        deleteNote as deleteManuscriptNote,
+        attachNote,
+        editText,
+        type Manuscript,
+        type ManuscriptError,
+        type WriterNote,
+        type Recovery,
+        type MappedAnchor,
+        type OpenedManuscript,
+        type SidecarSnapshot,
+    } from "#lib/writer-manuscript.js";
 
     const RECOVERY_KEY = "schrijver:recovery:v1";
     const ACTION_BAR_KEY = "schrijver:action-bar:v1";
@@ -343,9 +359,10 @@
 
 
     let editor: EditorView | undefined;
-    let draft = $state("");
+    let manuscript = $state.raw<Manuscript>(createManuscript(""));
+    const draft = $derived(manuscript.text);
     let fileName = $state(DEFAULT_FILE_NAME);
-    let projectId = $state("");
+    const projectId = $derived(manuscript.id);
     let baselineHash = $state<string | undefined>();
     let dirty = $state(false);
     let journalSaved = $state(false);
@@ -369,7 +386,7 @@
     let canJumpToEnd = $state(false);
     let canSelectAll = $derived(draft.length > 0);
     let outline = $state.raw<OutlineItem[]>([]);
-    let notes = $state<WriterNote[]>([]);
+    const notes = $derived(manuscript.notes);
     let noteTops = $state<Record<string, number>>({});
     let focusMode = $state(false);
     let focusScope = $state<FocusScope>("sentence");
@@ -413,6 +430,9 @@
     let actionBarOpen = $state(loadInitialActionBar());
     let zoomLevel = $state(loadInitialZoom());
     let loadingProject = false;
+    let malformedRecovery = false;
+    let noteRefreshFrame: number | undefined;
+    let recoveryNoticeFrame: number | undefined;
 
     interface ConfirmModalState {
         readonly title: string;
@@ -737,14 +757,11 @@
     const attachEditor: Attachment<HTMLDivElement> = (editorElement) =>
         untrack(() => {
         const recovery = loadInitialRecovery();
-        const initialDraft = recovery?.markdown ?? "";
+        const initialDraft = recovery?.manuscript.text ?? "";
         const initialContext = recovery?.context;
 
-        draft = initialDraft;
+        manuscript = recovery?.manuscript ?? createManuscript(crypto.randomUUID());
         fileName = recovery?.fileName ?? DEFAULT_FILE_NAME;
-        projectId =
-            recovery?.sidecar.projectId ?? emptySidecar(fileName).projectId;
-        notes = recovery?.sidecar.notes.map((note) => ({ ...note })) ?? [];
         baselineHash = recovery?.baselineHash;
         recoveryRevision = recovery?.revision ?? 0;
         recoveryRestored = Boolean(recovery);
@@ -805,10 +822,11 @@
                         }
 
                         if (update.docChanged) {
-                            draft = update.state.doc.toString();
-                            remapNotes(update.startState, update.state, (position, association) =>
-                                update.changes.mapPos(position, association),
-                            );
+                            if (!loadingProject) {
+                                remapNotes(update.startState, update.state, (position, association) =>
+                                    update.changes.mapPos(position, association),
+                                );
+                            }
                             outline = outlineItems(update.state);
 
                             if (!loadingProject) {
@@ -967,6 +985,12 @@
 
             return () => {
                 flushRecovery();
+                if (noteRefreshFrame !== undefined) {
+                    cancelAnimationFrame(noteRefreshFrame);
+                }
+                if (recoveryNoticeFrame !== undefined) {
+                    cancelAnimationFrame(recoveryNoticeFrame);
+                }
                 editor?.destroy();
                 editor = undefined;
             };
@@ -1368,20 +1392,19 @@
                 (openedFile) =>
                     openedFile.file.name === sidecarName(markdownFile.file.name),
             );
-            const nextSidecar = notesFile
-                ? parseSidecar(
-                      JSON.parse(await notesFile.file.text()) as unknown,
-                      markdownFile.file.name,
-                  )
-                : emptySidecar(markdownFile.file.name);
-
-            if (
-                !(await loadDiskProject(
-                    await markdownFile.file.text(),
-                    markdownFile.file.name,
-                    nextSidecar,
-                ))
-            ) {
+            const text = await markdownFile.file.text();
+            const decoded = notesFile
+                ? decodeSidecarJson(await notesFile.file.text(), text, markdownFile.file.name)
+                : Result.succeed({
+                      manuscript: createManuscript(crypto.randomUUID(), text),
+                      fileName: markdownFile.file.name,
+                  });
+            if (Result.isFailure(decoded)) {
+                saveState = "error";
+                showAlert(decoded.failure.message, "Could not open file");
+                return;
+            }
+            if (!(await loadDiskProject(decoded.success))) {
                 return;
             }
 
@@ -1455,16 +1478,18 @@
         candidate: ManuscriptCandidate,
     ): Promise<boolean> {
         const markdownText = await (await candidate.markdownHandle.getFile()).text();
-        const nextSidecar = candidate.sidecarHandle
-            ? parseSidecar(
-                  JSON.parse(
-                      await (await candidate.sidecarHandle.getFile()).text(),
-                  ) as unknown,
-                  candidate.name,
-              )
-            : emptySidecar(candidate.name);
-
-        if (!(await loadDiskProject(markdownText, candidate.name, nextSidecar))) {
+        const decoded = candidate.sidecarHandle
+            ? decodeSidecarJson(await (await candidate.sidecarHandle.getFile()).text(), markdownText, candidate.name)
+            : Result.succeed({
+                  manuscript: createManuscript(crypto.randomUUID(), markdownText),
+                  fileName: candidate.name,
+              });
+        if (Result.isFailure(decoded)) {
+            saveState = "error";
+            showAlert(decoded.failure.message, "Could not open file");
+            return false;
+        }
+        if (!(await loadDiskProject(decoded.success))) {
             return false;
         }
 
@@ -1489,15 +1514,15 @@
     }
 
     async function loadDiskProject(
-        markdownText: string,
-        nextFileName: string,
-        nextSidecar: WriterSidecar,
+        opened: OpenedManuscript,
     ): Promise<boolean> {
+        const { manuscript: nextManuscript, fileName: nextFileName } = opened;
+        const markdownText = nextManuscript.text;
         const diskHash = hashText(markdownText);
         const reconnectingRecovery =
             dirty &&
             baselineHash === diskHash &&
-            (projectId === nextSidecar.projectId || fileName === nextFileName);
+            (projectId === nextManuscript.id || fileName === nextFileName);
 
         if (reconnectingRecovery) {
             fileName = nextFileName;
@@ -1522,8 +1547,7 @@
         replaceDraft(markdownText);
         loadingProject = false;
         fileName = nextFileName;
-        projectId = nextSidecar.projectId;
-        notes = nextSidecar.notes.map((note) => ({ ...note }));
+        manuscript = nextManuscript;
         baselineHash = diskHash;
         dirty = false;
         journalSaved = false;
@@ -1540,8 +1564,7 @@
         replaceDraft("", 0);
         loadingProject = false;
         fileName = DEFAULT_FILE_NAME;
-        projectId = emptySidecar(DEFAULT_FILE_NAME).projectId;
-        notes = [];
+        manuscript = createManuscript(crypto.randomUUID());
         noteTops = {};
         baselineHash = undefined;
         directoryHandle = undefined;
@@ -1791,7 +1814,7 @@
 
     function replaceDraft(text: string, selectionAnchor = 0): void {
         if (!editor) {
-            draft = text;
+            acceptManuscript(editText(manuscript, text, []));
             return;
         }
 
@@ -1814,39 +1837,17 @@
 
         const selection = editor.state.selection.main;
         const hasSelection = forceDocument !== true && !selection.empty;
-        const now = new Date().toISOString();
-        const docText = editor.state.doc.toString();
-        const note: WriterNote = {
-            id: crypto.randomUUID(),
-            body: "",
-            createdAt: now,
-            updatedAt: now,
-            resolved: false,
-            ...(hasSelection
-                ? {
-                      selection: {
-                          from: selection.from,
-                          to: selection.to,
-                          quote: editor.state.doc.sliceString(
-                              selection.from,
-                              selection.to,
-                          ),
-                          prefix: docText.slice(
-                              Math.max(0, selection.from - 32),
-                              selection.from,
-                          ),
-                          suffix: docText.slice(
-                              selection.to,
-                              Math.min(docText.length, selection.to + 32),
-                          ),
-                      },
-                  }
-                : {}),
-        };
-
-        notes.push(note);
-        activeNoteId = note.id;
-        autofocusNoteId = note.id;
+        const id = crypto.randomUUID();
+        const added = addManuscriptNote(manuscript, {
+            id,
+            now: new Date().toISOString(),
+            ...(hasSelection ? { selection: { from: selection.from, to: selection.to } } : {}),
+        });
+        if (!acceptManuscript(added)) {
+            return;
+        }
+        activeNoteId = id;
+        autofocusNoteId = id;
         notesOpen = true;
         notesChanged();
     }
@@ -1863,28 +1864,25 @@
         addNote(true);
     }
 
-    function updateNote(id: string, body: string): void {
-        const note = notes.find((candidate) => candidate.id === id);
-
-        if (!note) {
-            return;
+    function acceptManuscript(result: Result.Result<Manuscript, ManuscriptError>): boolean {
+        if (Result.isFailure(result)) {
+            showAlert(result.failure.message, "Could not update manuscript");
+            return false;
         }
+        manuscript = result.success;
+        return true;
+    }
 
-        note.body = body;
-        note.updatedAt = new Date().toISOString();
-        notesChanged();
+    function updateNote(id: string, body: string): void {
+        if (acceptManuscript(updateNoteBody(manuscript, id, body, new Date().toISOString()))) {
+            notesChanged();
+        }
     }
 
     function resolveNote(id: string, resolved: boolean): void {
-        const note = notes.find((candidate) => candidate.id === id);
-
-        if (!note) {
-            return;
+        if (acceptManuscript(setNoteResolved(manuscript, id, resolved, new Date().toISOString()))) {
+            notesChanged();
         }
-
-        note.resolved = resolved;
-        note.updatedAt = new Date().toISOString();
-        notesChanged();
     }
 
     async function deleteNote(id: string): Promise<void> {
@@ -1906,7 +1904,9 @@
             return;
         }
 
-        notes = notes.filter((candidate) => candidate.id !== id);
+        if (!acceptManuscript(deleteManuscriptNote(manuscript, id))) {
+            return;
+        }
 
         if (activeNoteId === id) {
             activeNoteId = undefined;
@@ -1924,22 +1924,15 @@
             return;
         }
 
-        const docText = editor.state.doc.toString();
-        note.selection = {
-            from: selection.from,
-            to: selection.to,
-            quote: editor.state.doc.sliceString(selection.from, selection.to),
-            prefix: docText.slice(
-                Math.max(0, selection.from - 32),
-                selection.from,
-            ),
-            suffix: docText.slice(
-                selection.to,
-                Math.min(docText.length, selection.to + 32),
-            ),
-        };
-        note.updatedAt = new Date().toISOString();
-        notesChanged();
+        const attached = attachNote(
+            manuscript,
+            id,
+            { from: selection.from, to: selection.to },
+            new Date().toISOString(),
+        );
+        if (acceptManuscript(attached)) {
+            notesChanged();
+        }
     }
 
     function focusNote(id: string): void {
@@ -2002,47 +1995,27 @@
         newState: EditorState,
         mapPosition: (position: number, association: -1 | 1) => number,
     ): void {
-        let changed = false;
-
+        const mappings: MappedAnchor[] = [];
         for (const note of notes) {
-            if (!note.selection) {
+            if (note.kind !== "annotation") {
                 continue;
             }
-
-            const from = mapPosition(note.selection.from, 1);
-            const to = mapPosition(note.selection.to, -1);
-
-            if (from < to) {
-                const quote = newState.doc.sliceString(from, to);
-                const prefix = newState.doc.sliceString(
-                    Math.max(0, from - 32),
-                    from,
-                );
-                const suffix = newState.doc.sliceString(
-                    to,
-                    Math.min(newState.doc.length, to + 32),
-                );
-                note.selection = {
-                    from,
-                    to,
-                    quote,
-                    prefix,
-                    suffix,
-                };
-            } else {
-                note.selection = {
-                    from,
-                    to: from,
-                    quote: note.selection.quote,
-                    ...(note.selection.prefix !== undefined ? { prefix: note.selection.prefix } : {}),
-                    ...(note.selection.suffix !== undefined ? { suffix: note.selection.suffix } : {}),
-                };
+            const range = resolveTextSelector(note.selection, oldState.doc.toString());
+            if (!range) {
+                continue;
             }
-            changed = true;
+            const from = mapPosition(range.from, 1);
+            const to = Math.max(from, mapPosition(range.to, -1));
+            mappings.push({ id: note.id, from, to });
         }
-
-        if (changed) {
-            refreshNoteDisplay();
+        acceptManuscript(editText(manuscript, newState.doc.toString(), mappings));
+        // View plugins ran before this listener accepted the new anchors. Refresh after
+        // the transaction completes; coalesce typing frames and cancel on teardown.
+        if (noteRefreshFrame === undefined) {
+            noteRefreshFrame = requestAnimationFrame(() => {
+                noteRefreshFrame = undefined;
+                refreshNoteDisplay();
+            });
         }
     }
 
@@ -2187,32 +2160,33 @@
     }
 
     function writeRecovery(): void {
-        if (!editor || !dirty || storageConflict) {
+        if (!editor || !dirty || storageConflict || malformedRecovery) {
             return;
         }
 
         recoveryRevision += 1;
         const selection = editor.state.selection.main;
-        const journal: RecoveryJournal = {
-            version: 1,
-            markdown: draft,
+        const encoded = encodeRecovery(manuscript, {
             fileName,
             ...(baselineHash ? { baselineHash } : {}),
-            sidecar: currentSidecar(),
             context: {
                 anchor: selection.anchor,
                 head: selection.head,
                 scrollTop: editor.scrollDOM.scrollTop,
-                ...(activeNoteId ? { activeNoteId } : {}),
+                ...(activeNoteId !== undefined ? { activeNoteId } : {}),
                 outlineOpen,
                 notesOpen,
             },
             updatedAt: new Date().toISOString(),
             revision: recoveryRevision,
-        };
-
+        });
+        if (Result.isFailure(encoded)) {
+            recoveryAvailable = false;
+            journalSaved = false;
+            return;
+        }
         try {
-            localStorage.setItem(RECOVERY_KEY, JSON.stringify(journal));
+            localStorage.setItem(RECOVERY_KEY, encoded.success);
             recoveryAvailable = true;
             journalSaved = true;
         } catch {
@@ -2226,7 +2200,9 @@
             clearTimeout(recoveryTimer);
             recoveryTimer = undefined;
         }
-
+        if (malformedRecovery) {
+            return;
+        }
         try {
             localStorage.removeItem(RECOVERY_KEY);
         } catch {
@@ -2234,17 +2210,35 @@
         }
     }
 
-    function currentSidecar(markdownFile = fileName): WriterSidecar {
-        return {
-            version: 1,
-            projectId,
-            markdownFile,
-            notes: $state.snapshot(notes),
-        };
+    // Temporary orchestration facade: ticket 04 removes this with the old workspace engine.
+    function currentSidecar(markdownFile = fileName): SidecarSnapshot {
+        return encodeSidecar(manuscript, markdownFile);
     }
 
-    function loadInitialRecovery(): RecoveryJournal | undefined {
-        return parseRecovery(localStorage.getItem(RECOVERY_KEY));
+    function scheduleInitialRecoveryNotice(description: string, title: string): void {
+        // Dialog primitives must finish mounting before opening an initial failure notice.
+        recoveryNoticeFrame = requestAnimationFrame(() => {
+            recoveryNoticeFrame = undefined;
+            if (editor) {
+                showAlert(description, title);
+            }
+        });
+    }
+
+    function loadInitialRecovery(): Recovery | undefined {
+        try {
+            const result = decodeRecovery(localStorage.getItem(RECOVERY_KEY));
+            if (Result.isSuccess(result)) {
+                return result.success;
+            }
+            malformedRecovery = true;
+            recoveryAvailable = false;
+            scheduleInitialRecoveryNotice(`${result.failure.message} The original recovery copy is retained.`, "Could not restore recovery");
+        } catch {
+            recoveryAvailable = false;
+            scheduleInitialRecoveryNotice("Local recovery storage is unavailable. Your manuscript is still editable.", "Recovery unavailable");
+        }
+        return undefined;
     }
 
     function handleVisibilityChange(): void {
@@ -2270,8 +2264,15 @@
             return;
         }
 
-        const other = parseRecovery(event.newValue);
-
+        const decoded = decodeRecovery(event.newValue);
+        if (Result.isFailure(decoded)) {
+            malformedRecovery = true;
+            recoveryAvailable = false;
+            storageConflict = true;
+            showAlert(`${decoded.failure.message} The original recovery copy is retained.`, "Recovery unavailable");
+            return;
+        }
+        const other = decoded.success;
         if (other && other.revision > recoveryRevision) {
             storageConflict = true;
         }
@@ -2636,7 +2637,7 @@
                             : null;
                     const id = target?.dataset.writerNoteId;
 
-                    if (!id) {
+                    if (id === undefined) {
                         return false;
                     }
 
