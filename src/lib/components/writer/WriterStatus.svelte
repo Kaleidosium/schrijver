@@ -19,7 +19,7 @@
 		Strikethrough
 	} from '@lucide/svelte';
 	import type { DocumentStats, SelectionStats } from '#lib/writing.js';
-	import { APP_SHORTCUTS } from './writer-commands';
+	import { APP_SHORTCUTS, type HeadingLevel, type InlineFormat } from './writer-commands';
 
 	interface Props {
 		readonly addNoteDisabled?: boolean | undefined;
@@ -28,8 +28,8 @@
 		readonly selectionStats?: SelectionStats | undefined;
 		readonly onAddAnnotation?: (() => void) | undefined;
 		readonly onAddNote?: (() => void) | undefined;
-		readonly onToggleFormat: (open: string, close?: string | undefined) => void;
-		readonly onToggleHeading: (level: number) => void;
+		readonly onToggleFormat: (format: InlineFormat) => void;
+		readonly onToggleHeading: (level: HeadingLevel) => void;
 		readonly onToggleBlockquote: () => void;
 		readonly onToggleBulletList: () => void;
 		readonly onToggleNumberedList: () => void;

@@ -28,10 +28,29 @@ import {
 	type MarkdownEditorContext
 } from './writer-commands';
 
+import {
+	planClearFormatting,
+	planDeleteSelection,
+	planInsertCodeBlock,
+	planInsertFootnote,
+	planInsertHorizontalRule,
+	planInsertLink,
+	planInsertParagraphBreak,
+	planParagraphNavigation,
+	planToggleBlockquote,
+	planToggleBulletList,
+	planToggleHeading,
+	planToggleInlineFormat,
+	planToggleNumberedList,
+	planToggleTaskList
+} from './writer-command-plans';
+
 function runCommand(
 	document: string,
 	command: StateCommand,
-	selection: { readonly anchor: number; readonly head?: number } = { anchor: document.length }
+	selection: EditorSelection | { readonly anchor: number; readonly head?: number } = {
+		anchor: document.length
+	}
 ): {
 	readonly applied: boolean;
 	readonly document: string;
@@ -40,7 +59,7 @@ function runCommand(
 	let state = EditorState.create({
 		doc: document,
 		selection,
-		extensions: [markdown({ base: markdownLanguage })]
+		extensions: [EditorState.allowMultipleSelections.of(true), markdown({ base: markdownLanguage })]
 	});
 	const applied = command({
 		state,
@@ -54,17 +73,35 @@ function runCommand(
 
 function createEditorContext(
 	initialDoc: string,
-	selection: { readonly anchor: number; readonly head?: number } = { anchor: 0 }
-): MarkdownEditorContext & { doc: string; selection: EditorSelection } {
+	selection: EditorSelection | { readonly anchor: number; readonly head?: number } = { anchor: 0 },
+	readOnly = false
+): MarkdownEditorContext & {
+	doc: string;
+	selection: EditorSelection;
+	focusCalls: number;
+	dispatchCalls: number;
+} {
+	let focusCalls = 0;
+	let dispatchCalls = 0;
 	let state = EditorState.create({
 		doc: initialDoc,
 		selection,
-		extensions: [markdown({ base: markdownLanguage })]
+		extensions: [
+			EditorState.allowMultipleSelections.of(true),
+			EditorState.readOnly.of(readOnly),
+			markdown({ base: markdownLanguage })
+		]
 	});
 
 	return {
 		get state() {
 			return state;
+		},
+		get focusCalls() {
+			return focusCalls;
+		},
+		get dispatchCalls() {
+			return dispatchCalls;
 		},
 		get doc() {
 			return state.doc.toString();
@@ -73,10 +110,13 @@ function createEditorContext(
 			return state.selection;
 		},
 		dispatch(tr: Transaction | TransactionSpec) {
+			dispatchCalls += 1;
 			const transaction = 'state' in tr ? tr : state.update(tr);
 			state = transaction.state;
 		},
-		focus() {}
+		focus() {
+			focusCalls += 1;
+		}
 	};
 }
 
@@ -125,7 +165,10 @@ describe('writer commands', () => {
 		let state = EditorState.create({
 			doc: 'Paragraph',
 			selection: { anchor: 9 },
-			extensions: [markdown({ base: markdownLanguage })]
+			extensions: [
+				EditorState.allowMultipleSelections.of(true),
+				markdown({ base: markdownLanguage })
+			]
 		});
 
 		for (const command of [insertParagraphBreak, paragraphNavigation('left', false)]) {
@@ -433,5 +476,136 @@ describe('formatting commands', () => {
 		const unindented = runCommand('  Hello world', indentLess, { anchor: 7 });
 		expect(unindented.document).toBe('Hello world');
 		expect(unindented.selection.main.head).toBe(5);
+	});
+});
+
+describe('synchronous editor command plans', () => {
+	it('plans without running transaction extension callbacks', () => {
+		let filterCalls = 0;
+		const state = EditorState.create({
+			doc: 'One\n\nTwo',
+			selection: { anchor: 0, head: 3 },
+			extensions: [
+				EditorState.transactionFilter.of((transaction) => {
+					filterCalls += 1;
+					return transaction;
+				})
+			]
+		});
+		const plans = [
+			planToggleInlineFormat(state, '**'),
+			planToggleHeading(state, 2),
+			planToggleBlockquote(state),
+			planToggleBulletList(state),
+			planToggleNumberedList(state),
+			planToggleTaskList(state),
+			planInsertLink(state),
+			planInsertCodeBlock(state),
+			planInsertHorizontalRule(state),
+			planInsertFootnote(state),
+			planClearFormatting(state),
+			planDeleteSelection(state),
+			planInsertParagraphBreak(state, [true]),
+			planParagraphNavigation(state, [{ from: 0, to: 3, eligible: true }], 'right', true)
+		];
+
+		expect(plans.every((plan) => plan.handled)).toBe(true);
+		expect(state.doc.toString()).toBe('One\n\nTwo');
+		expect(filterCalls).toBe(0);
+		const plan = plans[0];
+		if (!plan?.handled || !plan.transaction) {
+			throw new Error('Expected inline formatting transaction');
+		}
+		expect(state.update(plan.transaction).state.doc.toString()).toBe('**One**\n\nTwo');
+		expect(filterCalls).toBe(1);
+	});
+
+	it('distinguishes fallback from a handled navigation boundary without dispatch', () => {
+		const state = EditorState.create({ doc: 'One', selection: { anchor: 1 } });
+		expect(planInsertParagraphBreak(state, [false])).toEqual({ handled: false });
+		expect(
+			planParagraphNavigation(state, [{ from: 0, to: 3, eligible: true }], 'up', false)
+		).toEqual({ handled: true });
+		expect(planClearFormatting(state)).toEqual({ handled: false });
+		expect(
+			planDeleteSelection(EditorState.create({ doc: 'One', selection: { anchor: 3 } }))
+		).toEqual({ handled: false });
+	});
+
+	it('declines read-only mutations without dispatch or focus while navigation stays available', () => {
+		const view = createEditorContext('One\n\nTwo', { anchor: 3 }, true);
+		for (const command of [
+			(context: MarkdownEditorContext) => toggleInlineFormat(context, '**'),
+			(context: MarkdownEditorContext) => toggleHeading(context, 1),
+			toggleBlockquote,
+			toggleBulletList,
+			toggleNumberedList,
+			toggleTaskList,
+			insertLink,
+			insertCodeBlock,
+			insertHorizontalRule,
+			insertFootnote,
+			clearFormatting,
+			deleteSelection
+		]) {
+			expect(command(view)).toBe(false);
+		}
+		expect(insertParagraphBreak(view)).toBe(false);
+		expect(view.doc).toBe('One\n\nTwo');
+		expect(view.dispatchCalls).toBe(0);
+		expect(view.focusCalls).toBe(0);
+		expect(paragraphNavigation('right', false)(view)).toBe(true);
+		expect(view.selection.main.head).toBe(5);
+		expect(view.dispatchCalls).toBe(1);
+		expect(view.focusCalls).toBe(0);
+	});
+
+	it('formats each selection and maps all selections across line-prefix edits', () => {
+		const view = createEditorContext(
+			'One Two',
+			EditorSelection.create([EditorSelection.range(0, 3), EditorSelection.range(4, 7)], 1)
+		);
+		expect(toggleInlineFormat(view, '**')).toBe(true);
+		expect(view.doc).toBe('**One** **Two**');
+		expect(view.selection.ranges.map((range) => [range.from, range.to])).toEqual([
+			[2, 5],
+			[10, 13]
+		]);
+		expect(view.selection.mainIndex).toBe(1);
+		expect(view.dispatchCalls).toBe(1);
+		expect(view.focusCalls).toBe(1);
+		expect(toggleInlineFormat(view, '**')).toBe(true);
+		expect(view.doc).toBe('One Two');
+
+		const lines = createEditorContext(
+			'One\nTwo\nThree',
+			EditorSelection.create([EditorSelection.range(0, 5), EditorSelection.cursor(6)], 1)
+		);
+		expect(toggleHeading(lines, 2)).toBe(true);
+		expect(lines.doc).toBe('## One\n## Two\nThree');
+		expect(lines.selection.ranges.map((range) => [range.anchor, range.head])).toEqual([
+			[3, 11],
+			[12, 12]
+		]);
+	});
+
+	it('handles paragraph insertion and navigation for all selections or falls back for all', () => {
+		const selection = EditorSelection.create(
+			[EditorSelection.cursor(3), EditorSelection.cursor(8)],
+			1
+		);
+		const moved = runCommand('One\n\nTwo\n\nThree', paragraphNavigation('right', false), selection);
+		expect(moved.applied).toBe(true);
+		expect(moved.selection.ranges.map((range) => range.head)).toEqual([5, 10]);
+		expect(moved.selection.mainIndex).toBe(1);
+
+		const inserted = runCommand('One\n\nTwo', insertParagraphBreak, selection);
+		expect(inserted.applied).toBe(true);
+		expect(inserted.document).toBe('One\n\n\n\nTwo\n\n');
+		expect(inserted.selection.ranges.map((range) => range.head)).toEqual([5, 12]);
+
+		const fallback = runCommand('One\n\n- Two', insertParagraphBreak, selection);
+		expect(fallback.applied).toBe(false);
+		expect(fallback.document).toBe('One\n\n- Two');
 	});
 });

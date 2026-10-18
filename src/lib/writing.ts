@@ -7,6 +7,17 @@ export interface TextRange {
 	to: number;
 }
 
+export interface SentenceSegmentation {
+	readonly locale: string;
+	readonly granularity: 'sentence';
+}
+
+// Resolve the existing runtime locale once at the adapter's analysis seam.
+export function resolveSentenceSegmentation(): SentenceSegmentation {
+	const { locale } = new Intl.Segmenter(undefined, { granularity: 'sentence' }).resolvedOptions();
+	return { locale, granularity: 'sentence' };
+}
+
 export interface TaskStats {
 	readonly total: number;
 	readonly completed: number;
@@ -180,7 +191,11 @@ export function activeParagraphRange(markdown: string, cursor: number): TextRang
 	return { from: lines[first]?.from ?? 0, to: lines[last]?.to ?? markdown.length };
 }
 
-export function activeSentenceRange(markdown: string, cursor: number): TextRange {
+export function activeSentenceRange(
+	markdown: string,
+	cursor: number,
+	segmentation: SentenceSegmentation
+): TextRange {
 	if (markdown.length === 0) {
 		return { from: 0, to: 0 };
 	}
@@ -190,7 +205,7 @@ export function activeSentenceRange(markdown: string, cursor: number): TextRange
 	const position = Math.min(Math.max(cursor, paragraph.from), paragraph.to);
 	let lastSentence = paragraph;
 
-	for (const segment of new Intl.Segmenter(undefined, { granularity: 'sentence' }).segment(
+	for (const segment of new Intl.Segmenter(segmentation.locale, segmentation).segment(
 		prose.slice(paragraph.from, paragraph.to)
 	)) {
 		const segmentFrom = paragraph.from + segment.index;
@@ -243,11 +258,11 @@ export const countCharacters = (markdown: string): number => markdown.length;
 export const countCharactersWithoutSpaces = (markdown: string): number =>
 	markdown.replace(/\s/g, '').length;
 
-export function countSentences(markdown: string): number {
+export function countSentences(markdown: string, segmentation: SentenceSegmentation): number {
 	const prose = maskMarkdownForProse(markdown);
 	const paragraphs = prose.split(/\n\s*\n/);
 	let count = 0;
-	const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+	const segmenter = new Intl.Segmenter(segmentation.locale, segmentation);
 
 	for (const paragraph of paragraphs) {
 		const trimmed = paragraph.trim();
@@ -310,11 +325,14 @@ export function estimateReadingTime(markdown: string): {
 	};
 }
 
-export function calculateDocumentStats(markdown: string): DocumentStats {
+export function calculateDocumentStats(
+	markdown: string,
+	segmentation: SentenceSegmentation
+): DocumentStats {
 	const words = countWords(markdown);
 	const characters = countCharacters(markdown);
 	const charactersWithoutSpaces = countCharactersWithoutSpaces(markdown);
-	const sentences = countSentences(markdown);
+	const sentences = countSentences(markdown, segmentation);
 	const paragraphs = countParagraphs(markdown);
 	const reading = estimateReadingTime(markdown);
 	const tasks = countTasks(markdown);
@@ -331,11 +349,14 @@ export function calculateDocumentStats(markdown: string): DocumentStats {
 	};
 }
 
-export function calculateSelectionStats(selectedText: string): SelectionStats {
+export function calculateSelectionStats(
+	selectedText: string,
+	segmentation: SentenceSegmentation
+): SelectionStats {
 	const words = countWords(selectedText);
 	const characters = countCharacters(selectedText);
 	const charactersWithoutSpaces = countCharactersWithoutSpaces(selectedText);
-	const sentences = countSentences(selectedText);
+	const sentences = countSentences(selectedText, segmentation);
 
 	return {
 		words,

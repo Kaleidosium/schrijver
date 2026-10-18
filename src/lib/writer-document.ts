@@ -1,6 +1,4 @@
 export { resolveTextSelector } from './writer-anchor';
-import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import type { EditorState } from '@codemirror/state';
 
 export interface OutlineItem {
 	readonly id: string;
@@ -46,10 +44,18 @@ export function hashText(text: string): string {
 	return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-export function outlineItems(state: EditorState): OutlineItem[] {
+export interface OutlineSyntaxSnapshot {
+	cursor(): {
+		readonly name: string;
+		readonly from: number;
+		readonly to: number;
+		next(): boolean;
+	};
+}
+
+export function outlineItems(text: string, snapshot: OutlineSyntaxSnapshot): OutlineItem[] {
 	const items: OutlineItem[] = [];
-	const tree = ensureSyntaxTree(state, state.doc.length, 5000) ?? syntaxTree(state);
-	const cursor = tree.cursor();
+	const cursor = snapshot.cursor();
 
 	do {
 		const match = /^(?:ATX|Setext)Heading([1-6])$/.exec(cursor.name);
@@ -59,7 +65,7 @@ export function outlineItems(state: EditorState): OutlineItem[] {
 		}
 
 		const level = Number(match[1]);
-		const source = state.doc.sliceString(cursor.from, cursor.to);
+		const source = text.slice(cursor.from, cursor.to);
 		const label = source
 			.replace(/^ {0,3}#{1,6}\s+/, '')
 			.replace(/\s+#+\s*$/, '')

@@ -1,7 +1,6 @@
 import { Result } from 'effect';
 import { decodeSidecar, decodeRecovery, encodeSidecar } from './writer-manuscript';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { EditorState } from '@codemirror/state';
+import { markdownLanguage } from '@codemirror/lang-markdown';
 import { describe, expect, it } from 'vite-plus/test';
 import {
 	fallbackFileNames,
@@ -12,21 +11,26 @@ import {
 	sidecarName
 } from './writer-document';
 
-function markdownState(document: string): EditorState {
-	return EditorState.create({
-		doc: document,
-		extensions: [markdown({ base: markdownLanguage })]
-	});
-}
-
 describe('writer document helpers', () => {
 	it('extracts headings from extended Markdown', () => {
-		const state = markdownState('# One\n\nParagraph.\n\n## Two *words*\n\n> Quoted paragraph');
+		const text = '# One\n\nParagraph.\n\n## Two *words*\n\n> Quoted paragraph';
 
-		expect(outlineItems(state)).toEqual([
+		expect(outlineItems(text, markdownLanguage.parser.parse(text))).toEqual([
 			{ id: '0:1', level: 1, from: 0, label: 'One' },
 			{ id: '19:2', level: 2, from: 19, label: 'Two words' }
 		]);
+	});
+
+	it('traverses the supplied snapshot and labels setext, marked-up, and empty headings', () => {
+		const text = 'Setext *one*\n===\n\n### **Three** ###\n\n## ';
+		const snapshot = markdownLanguage.parser.parse(text);
+		const expected = [
+			{ id: '0:1', level: 1, from: 0, label: 'Setext one' },
+			{ id: '18:3', level: 3, from: 18, label: 'Three' },
+			{ id: '37:2', level: 2, from: 37, label: 'Untitled heading' }
+		];
+		expect(outlineItems(text, snapshot)).toEqual(expected);
+		expect(outlineItems(text, snapshot)).toEqual(expected);
 	});
 
 	it('validates sidecars and recovery journals', () => {

@@ -1,9 +1,33 @@
 import { SearchQuery } from '@codemirror/search';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vite-plus/test';
-import { calculateMatchStats } from './writer-search-panel';
+import { calculateMatchStats, calculateSearchResult } from './writer-search-panel';
 
 describe('writer-search-panel', () => {
+	it('keeps empty, invalid, successful and unexpected counting outcomes distinct', () => {
+		const state = EditorState.create({ doc: 'word '.repeat(1100) });
+		expect(calculateSearchResult(state, new SearchQuery({ search: '' }))).toEqual({
+			kind: 'empty'
+		});
+		expect(calculateSearchResult(state, new SearchQuery({ search: '[', regexp: true }))).toEqual({
+			kind: 'invalid'
+		});
+		expect(calculateSearchResult(state, new SearchQuery({ search: 'word' }))).toEqual({
+			kind: 'matches',
+			stats: { current: 0, total: 1000 }
+		});
+		class BrokenQuery extends SearchQuery {
+			override getCursor(): never {
+				throw new Error('injected cursor failure');
+			}
+		}
+		const broken = new BrokenQuery({ search: 'word' });
+		expect(calculateSearchResult(state, broken)).toEqual({
+			kind: 'failed',
+			message: 'injected cursor failure'
+		});
+		expect(calculateMatchStats(state, broken)).toEqual({ current: 0, total: 0 });
+	});
 	describe('calculateMatchStats', () => {
 		it('returns 0/0 for empty query', () => {
 			const state = EditorState.create({ doc: 'Hello world! Hello again.' });

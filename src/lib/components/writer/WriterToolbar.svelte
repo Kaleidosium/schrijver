@@ -35,13 +35,13 @@
 		readonly onPaste: () => void;
 		readonly onReaderModeToggle: () => void;
 		readonly onRedo: () => void;
-		readonly onReviewCheckChange: (check: ReviewCheck, enabled: boolean) => Promise<void>;
-		readonly onReviewModeChange: (enabled: boolean) => Promise<void>;
+		readonly onReviewCheckChange: (check: ReviewCheck, enabled: boolean) => Promise<void> | void;
+		readonly onReviewModeChange: (enabled: boolean) => Promise<void> | void;
 		readonly onSave: () => Promise<unknown> | void;
 		readonly onSaveAs: () => Promise<unknown> | void;
 		readonly onSearch: () => void;
 		readonly onSelectAll: () => void;
-		readonly onSyntaxModeChange: (enabled: boolean) => Promise<void>;
+		readonly onSyntaxModeChange: (enabled: boolean) => Promise<void> | void;
 		readonly onSyntaxPartChange: (part: PartOfSpeech, enabled: boolean) => void;
 		readonly onTypewriterModeChange: (enabled: boolean) => void;
 		readonly onUndo: () => void;

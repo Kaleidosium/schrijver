@@ -1,0 +1,457 @@
+import { EditorSelection, EditorState, StateEffect } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
+import { page, userEvent } from 'vite-plus/test/browser/context';
+import { cleanup, render } from 'vitest-browser-svelte';
+import { analyzeStyle, analyzeSyntax } from './writer-editor-tools';
+import WriterWorkspace from './WriterWorkspace.svelte';
+import '../../../routes/layout.css';
+
+const scratch = vi.hoisted(() => ({ key: '' }));
+vi.mock('#lib/writer-browser.js', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/writer-browser.js')>();
+	return {
+		...actual,
+		createWriterBrowser: (
+			host: Parameters<typeof actual.createWriterBrowser>[0],
+			document: Document
+		) => actual.createWriterBrowser(host, document, scratch.key)
+	};
+});
+vi.mock('./writer-editor-tools', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('./writer-editor-tools')>();
+	return {
+		...actual,
+		analyzeSyntax: vi.fn(actual.analyzeSyntax),
+		analyzeStyle: vi.fn(actual.analyzeStyle)
+	};
+});
+
+beforeEach(async () => {
+	vi.resetAllMocks();
+	await page.viewport(1280, 800);
+	scratch.key = `schrijver-ticket05-${crypto.randomUUID()}`;
+	vi.stubGlobal('showDirectoryPicker', undefined);
+});
+afterEach(() => {
+	cleanup();
+	localStorage.removeItem(scratch.key);
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
+
+const editorBox = () => page.getByRole('textbox', { name: 'Markdown manuscript' });
+const clipboardStatus = () => page.getByLabelText('Clipboard status');
+const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
+const shortcut = (key: string) => `{${modifier}>}${key}{/${modifier}}`;
+
+function editorView(element: HTMLElement | SVGElement = editorBox().element()): EditorView {
+	if (!(element instanceof HTMLElement)) {
+		throw new Error('Expected an HTML editor');
+	}
+	const view = EditorView.findFromDOM(element);
+	if (!view) {
+		throw new Error('Missing live CodeMirror editor');
+	}
+	return view;
+}
+function deferred<T>() {
+	let resolve: (value: T) => void = () => {};
+	let reject: (reason: Error) => void = () => {};
+	const promise = new Promise<T>((complete, fail) => {
+		resolve = complete;
+		reject = fail;
+	});
+	return { promise, resolve, reject };
+}
+function injectedClipboard() {
+	// Clipboard permissions, failures and delays are injected; editor/menu dispatch is real.
+	const clipboard = Object.assign(new EventTarget(), {
+		read: vi.fn(async () => []),
+		write: vi.fn(async () => {}),
+		readText: vi.fn(async () => ''),
+		writeText: vi.fn(async (_text: string) => {})
+	}) satisfies Clipboard;
+	vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(clipboard);
+	return clipboard;
+}
+async function editAction(name: 'Cut' | 'Copy' | 'Paste'): Promise<void> {
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await page.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click();
+}
+async function newManuscript(): Promise<void> {
+	await page.getByRole('button', { name: 'File', exact: true }).click();
+	await page.getByRole('menuitem', { name: /^New manuscript/ }).click();
+	await page
+		.getByRole('dialog', { name: 'Unsaved changes' })
+		.getByRole('button', { name: 'Discard', exact: true })
+		.click();
+	await expect.element(page.getByTestId('save-status')).toHaveTextContent('New manuscript');
+}
+async function readerMode(): Promise<void> {
+	await page.getByRole('button', { name: 'View', exact: true }).click();
+	await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('article')).toBeVisible();
+}
+async function toggleTool(tool: 'Syntax' | 'Style', enabled = true): Promise<void> {
+	await page.getByRole('button', { name: tool, exact: true }).click();
+	await page
+		.getByRole('menuitem', {
+			name:
+				tool === 'Syntax'
+					? enabled
+						? 'Show syntax'
+						: 'Hide syntax'
+					: enabled
+						? 'Enable style checks'
+						: 'Disable style checks'
+		})
+		.click();
+	await userEvent.keyboard('{Escape}');
+}
+async function settleBrowser(): Promise<void> {
+	await new Promise<void>((resolve) =>
+		requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+	);
+}
+
+test('injected failed Cut keeps text; failed Paste is distinct from an empty clipboard', async () => {
+	const clipboard = injectedClipboard();
+	clipboard.writeText.mockRejectedValueOnce(new Error('Injected copy denial'));
+	clipboard.readText
+		.mockRejectedValueOnce(new Error('Injected paste denial'))
+		.mockResolvedValueOnce('');
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Keep this draft');
+	await userEvent.keyboard(shortcut('a'));
+	await editAction('Cut');
+	await expect.element(clipboardStatus()).toHaveTextContent('Cut failed: Injected copy denial');
+	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
+	expect(clipboard.writeText).toHaveBeenCalledWith('Keep this draft');
+	await editAction('Paste');
+	await expect.element(clipboardStatus()).toHaveTextContent('Paste failed: Injected paste denial');
+	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
+	await editAction('Paste');
+	await expect.element(clipboardStatus()).toHaveTextContent('Clipboard is empty.');
+	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
+});
+
+test('injected successful copy never lets stale Cut delete after selection or revision changes', async () => {
+	const clipboard = injectedClipboard();
+	const selectionPause = deferred<void>();
+	const revisionPause = deferred<void>();
+	clipboard.writeText
+		.mockImplementationOnce(() => selectionPause.promise)
+		.mockImplementationOnce(() => revisionPause.promise);
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Keep this draft');
+	const view = editorView();
+	view.dispatch({ selection: EditorSelection.range(0, 4) });
+	await editAction('Cut');
+	await expect.poll(() => clipboard.writeText.mock.calls.length).toBe(1);
+	view.dispatch({ selection: EditorSelection.cursor(6) });
+	const focus = vi.spyOn(view, 'focus');
+	selectionPause.resolve();
+	await expect
+		.element(clipboardStatus())
+		.toHaveTextContent('Copied; deletion cancelled because the editing context changed.');
+	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
+	expect(focus).not.toHaveBeenCalled();
+
+	view.dispatch({ selection: EditorSelection.range(1, 3) });
+	await editAction('Cut');
+	await expect.poll(() => clipboard.writeText.mock.calls.length).toBe(2);
+	view.dispatch({ changes: { from: view.state.doc.length, insert: '!' } });
+	focus.mockClear();
+	revisionPause.resolve();
+	await expect
+		.element(clipboardStatus())
+		.toHaveTextContent('Copied; deletion cancelled because the editing context changed.');
+	await expect.element(editorBox()).toHaveTextContent('Keep this draft!');
+	expect(clipboard.writeText).toHaveBeenNthCalledWith(2, 'ee');
+	expect(focus).not.toHaveBeenCalled();
+});
+
+for (const change of ['selection', 'permission', 'replacement', 'closed'] as const) {
+	test(`injected delayed Paste cannot mutate or focus after ${change} changes`, async () => {
+		const clipboard = injectedClipboard();
+		const pause = deferred<string>();
+		clipboard.readText.mockImplementationOnce(() => pause.promise);
+		const component = await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'Original draft');
+		const view = editorView();
+		view.dispatch({ selection: EditorSelection.cursor(0) });
+		await editAction('Paste');
+		await expect.poll(() => clipboard.readText.mock.calls.length).toBe(1);
+		if (change === 'selection') {
+			view.dispatch({ selection: EditorSelection.cursor(3) });
+		} else if (change === 'permission') {
+			await readerMode();
+		} else if (change === 'replacement') {
+			await newManuscript();
+		} else {
+			await component.unmount();
+		}
+		const focus = vi.spyOn(view, 'focus');
+		pause.resolve('Injected late paste');
+		await settleBrowser();
+		expect(focus).not.toHaveBeenCalled();
+		if (change === 'closed') {
+			await expect.element(editorBox()).not.toBeInTheDocument();
+		} else if (change === 'replacement') {
+			expect(editorView().state.doc.toString()).toBe('');
+			await expect.element(clipboardStatus()).toHaveTextContent('');
+		} else {
+			expect(view.state.doc.toString()).toBe('Original draft');
+			await expect
+				.element(clipboardStatus())
+				.toHaveTextContent('Clipboard action cancelled because the editing context changed.');
+		}
+	});
+}
+
+test('injected delayed Copy still copies captured text in reader mode without focusing the hidden editor', async () => {
+	const clipboard = injectedClipboard();
+	const pause = deferred<void>();
+	clipboard.writeText.mockImplementationOnce(() => pause.promise);
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Copy this draft');
+	await userEvent.keyboard(shortcut('a'));
+	const view = editorView();
+	await editAction('Copy');
+	await expect.poll(() => clipboard.writeText.mock.calls.length).toBe(1);
+	await readerMode();
+	const focus = vi.spyOn(view, 'focus');
+	pause.resolve();
+	await expect.element(clipboardStatus()).toHaveTextContent('Copied.');
+	expect(clipboard.writeText).toHaveBeenCalledWith('Copy this draft');
+	expect(view.state.doc.toString()).toBe('Copy this draft');
+	expect(focus).not.toHaveBeenCalled();
+});
+
+test('actual workspace and note editor share formatting commands and retain keyboard and toolbar focus', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Main');
+	await userEvent.keyboard(shortcut('a'));
+	await userEvent.keyboard(shortcut('b'));
+	await expect.element(editorBox()).toHaveTextContent('**Main**');
+	await expect.element(editorBox()).toHaveFocus();
+	await page.getByRole('button', { name: 'Italic', exact: true }).click();
+	await expect.element(editorBox()).toHaveTextContent('*Main*');
+	await expect.element(editorBox()).toHaveFocus();
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	await expect.element(note).toHaveFocus();
+	await userEvent.type(note, 'Note');
+	await userEvent.keyboard(shortcut('a'));
+	await userEvent.keyboard(shortcut('b'));
+	await expect.element(note).toHaveTextContent('**Note**');
+	await expect.element(note).toHaveFocus();
+	await userEvent.keyboard(`{${modifier}>}{Alt>}2{/Alt}{/${modifier}}`);
+	await expect.element(note).toHaveTextContent('## **Note**');
+	await expect.element(note).toHaveFocus();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(editorBox()).toHaveFocus();
+	await expect.poll(() => localStorage.getItem(scratch.key)).toContain('"body":"## **Note**"');
+});
+
+test('simulated composition uses actual Hemingway dispatch while append, selection, deletion and undo rules remain synchronous', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Draft');
+	await page.getByRole('button', { name: 'Hemingway', exact: true }).click();
+	const view = editorView();
+	view.dispatch({ changes: { from: 5, insert: 'x' }, userEvent: 'input.type' });
+	// This simulates CodeMirror's composition transaction; it does not claim a native IME session.
+	view.dispatch({ changes: { from: 5, to: 6, insert: '文' }, userEvent: 'input.type.compose' });
+	expect(view.state.doc.toString()).toBe('Draft文');
+	expect(view.state.selection.main.head).toBe(6);
+	view.dispatch({ changes: { from: 5, to: 6, insert: 'X' }, userEvent: 'input.type' });
+	view.dispatch({ changes: { from: 0, to: 1 }, userEvent: 'delete.backward' });
+	view.dispatch({ selection: EditorSelection.range(0, 3) });
+	expect(view.state.doc.toString()).toBe('Draft文');
+	expect(view.state.selection.ranges).toHaveLength(1);
+	expect(view.state.selection.main.head).toBe(6);
+	await editorBox().click();
+	await userEvent.keyboard(shortcut('z'));
+	await userEvent.keyboard(`{${modifier}>}{Shift>}z{/Shift}{/${modifier}}`);
+	expect(view.state.doc.toString()).toBe('Draft文');
+	expect(view.state.selection.main.head).toBe(6);
+});
+
+test('optional tools remain off until enabled and actual lazy analyzers produce ready results', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'The writer quickly wrote a very good sentence.');
+	expect(analyzeSyntax).not.toHaveBeenCalled();
+	expect(analyzeStyle).not.toHaveBeenCalled();
+	await expect.element(page.getByText('Syntax:', { exact: false })).not.toBeInTheDocument();
+	await toggleTool('Syntax');
+	await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+	await expect.poll(() => document.querySelectorAll('.cm-pos').length).toBeGreaterThan(0);
+	await toggleTool('Style');
+	await expect.element(page.getByText('Style: ready', { exact: true })).toBeVisible();
+	await expect.poll(() => document.querySelectorAll('.cm-lintRange').length).toBeGreaterThan(0);
+});
+
+test('injected analysis-boundary failure exposes retry and does not retry automatically while typing', async () => {
+	vi.mocked(analyzeStyle).mockRejectedValueOnce(new Error('Injected style analysis failure'));
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'A very good draft.');
+	await toggleTool('Style');
+	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
+	await expect
+		.element(page.getByRole('button', { name: 'Retry style', exact: true }))
+		.toBeVisible();
+	await userEvent.type(editorBox(), ' More writing.');
+	// Longer than the editor's 900ms quiet period: failed state is not an automatic retry loop.
+	await new Promise((resolve) => setTimeout(resolve, 1000));
+	expect(analyzeStyle).toHaveBeenCalledTimes(1);
+	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
+	await page.getByRole('button', { name: 'Retry style', exact: true }).click();
+	await expect.element(page.getByText('Style: ready', { exact: true })).toBeVisible();
+	expect(analyzeStyle).toHaveBeenCalledTimes(2);
+	expect(vi.mocked(analyzeStyle).mock.calls[1]?.[0]).toBe('A very good draft. More writing.');
+});
+
+for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] as const) {
+	test(`injected obsolete syntax failure is ignored after ${change} changes`, async () => {
+		const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
+		vi.mocked(analyzeSyntax)
+			.mockImplementationOnce(() => pause.promise)
+			.mockResolvedValue([]);
+		const component = await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'An initial draft.');
+		await toggleTool('Syntax');
+		await expect.poll(() => vi.mocked(analyzeSyntax).mock.calls.length).toBe(1);
+		await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+		if (change === 'settings') {
+			await page.getByRole('button', { name: 'Syntax', exact: true }).click();
+			await page.getByRole('menuitemcheckbox', { name: 'Nouns', exact: true }).click();
+			await userEvent.keyboard('{Escape}');
+		} else if (change === 'disabled') {
+			await toggleTool('Syntax', false);
+		} else if (change === 'text') {
+			await userEvent.type(editorBox(), ' New text.');
+		} else if (change === 'replacement') {
+			await newManuscript();
+		} else {
+			await component.unmount();
+		}
+		if (change !== 'disabled' && change !== 'closed') {
+			await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+		}
+		pause.reject(new Error('Injected obsolete syntax analysis failure'));
+		await settleBrowser();
+		await expect
+			.element(page.getByRole('button', { name: 'Retry syntax', exact: true }))
+			.not.toBeInTheDocument();
+		if (change === 'disabled' || change === 'closed') {
+			await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
+		} else {
+			await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+		}
+	});
+}
+
+test('injected confirmed Cut/Paste dispatch once and Copy remains available for a read-only manuscript', async () => {
+	const clipboard = injectedClipboard();
+	clipboard.readText.mockResolvedValue('Replacement');
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Original');
+	const view = editorView();
+	view.dispatch({ selection: EditorSelection.range(0, 8) });
+	await editAction('Cut');
+	await expect.element(clipboardStatus()).toHaveTextContent('Cut.');
+	expect(view.state.doc.toString()).toBe('');
+	expect(clipboard.writeText).toHaveBeenCalledWith('Original');
+	await expect.element(editorBox()).toHaveFocus();
+	await editAction('Paste');
+	await expect.element(clipboardStatus()).toHaveTextContent('Pasted.');
+	expect(view.state.doc.toString()).toBe('Replacement');
+	await expect.element(editorBox()).toHaveFocus();
+	view.dispatch({
+		selection: EditorSelection.range(0, 11),
+		effects: StateEffect.appendConfig.of(EditorState.readOnly.of(true))
+	});
+	await editAction('Copy');
+	await expect.element(clipboardStatus()).toHaveTextContent('Copied.');
+	expect(clipboard.writeText).toHaveBeenLastCalledWith('Replacement');
+	await editAction('Cut');
+	await expect
+		.element(clipboardStatus())
+		.toHaveTextContent('Cut unavailable while editing is restricted.');
+	expect(clipboard.writeText).toHaveBeenCalledTimes(2);
+	expect(view.state.doc.toString()).toBe('Replacement');
+});
+
+test('injected unavailable clipboard and synchronous read exceptions remain failures', async () => {
+	const clipboard = injectedClipboard();
+	clipboard.readText.mockImplementationOnce(() => {
+		throw new DOMException('Injected synchronous denial', 'NotAllowedError');
+	});
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Kept');
+	await editAction('Paste');
+	await expect
+		.element(clipboardStatus())
+		.toHaveTextContent('Paste failed: Injected synchronous denial');
+	vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as unknown as Clipboard);
+	await editAction('Paste');
+	await expect
+		.element(clipboardStatus())
+		.toHaveTextContent('Paste failed: Clipboard access is unavailable.');
+	expect(editorView().state.doc.toString()).toBe('Kept');
+});
+
+test('injected obsolete successful syntax projection cannot render after disable', async () => {
+	const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
+	vi.mocked(analyzeSyntax).mockImplementationOnce(() => pause.promise);
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Draft');
+	await toggleTool('Syntax');
+	await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+	await toggleTool('Syntax', false);
+	pause.resolve([{ from: 0, to: 5, part: 'Noun' }]);
+	await settleBrowser();
+	expect(document.querySelectorAll('.cm-pos')).toHaveLength(0);
+	await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
+});
+
+for (const width of [1280, 360]) {
+	test(`injected tool loading/failure/retry keeps header and editor geometry fixed at ${width}px`, async () => {
+		const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
+		vi.mocked(analyzeSyntax)
+			.mockImplementationOnce(() => pause.promise)
+			.mockResolvedValue([]);
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'A draft.');
+		const geometry = () => {
+			const header = document.querySelector('[aria-label="Manuscript header"]');
+			const surface = document.getElementById('writing-surface');
+			if (!header || !surface) {
+				throw new Error('Missing workspace layout');
+			}
+			const rect = header.getBoundingClientRect();
+			return {
+				headerHeight: rect.height,
+				headerRight: rect.right,
+				editorTop: surface.getBoundingClientRect().top
+			};
+		};
+		const before = geometry();
+		await toggleTool('Syntax');
+		await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+		expect(geometry()).toEqual(before);
+		pause.reject(new Error('Injected compact tool failure'));
+		await expect
+			.element(page.getByRole('button', { name: 'Retry syntax', exact: true }))
+			.toBeVisible();
+		expect(geometry()).toEqual(before);
+		await page.getByRole('button', { name: 'Retry syntax', exact: true }).click();
+		await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+		expect(geometry()).toEqual(before);
+		expect(before.headerRight).toBeLessThanOrEqual(width);
+	});
+}

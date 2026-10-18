@@ -12,8 +12,11 @@ import {
 	countWords,
 	estimateReadingTime,
 	maskMarkdownForProse,
-	renderMarkdown
+	renderMarkdown,
+	resolveSentenceSegmentation
 } from './writing';
+
+const sentenceSegmentation = resolveSentenceSegmentation();
 
 describe('maskMarkdownForProse', () => {
 	it('keeps length while masking heading and emphasis markers', () => {
@@ -107,19 +110,29 @@ describe('countCharactersWithoutSpaces', () => {
 });
 
 describe('countSentences', () => {
+	it('makes the current runtime-selected sentence configuration explicit', () => {
+		const ambient = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+		const text = 'First sentence. Second sentence!';
+		expect(sentenceSegmentation).toEqual({
+			locale: ambient.resolvedOptions().locale,
+			granularity: 'sentence'
+		});
+		expect(countSentences(text, sentenceSegmentation)).toBe([...ambient.segment(text)].length);
+	});
+
 	it('counts sentences in prose', () => {
 		const draft = 'First sentence. Second sentence! Is this the third?';
-		expect(countSentences(draft)).toBe(3);
+		expect(countSentences(draft, sentenceSegmentation)).toBe(3);
 	});
 
 	it('ignores markdown noise and code fences', () => {
 		const draft = '# Heading One\n\nFirst sentence.\n```\ncode here.\n```\nSecond sentence.';
-		expect(countSentences(draft)).toBe(3);
+		expect(countSentences(draft, sentenceSegmentation)).toBe(3);
 	});
 
 	it('returns 0 for empty or whitespace text', () => {
-		expect(countSentences('')).toBe(0);
-		expect(countSentences('   \n\n  ')).toBe(0);
+		expect(countSentences('', sentenceSegmentation)).toBe(0);
+		expect(countSentences('   \n\n  ', sentenceSegmentation)).toBe(0);
 	});
 });
 
@@ -173,7 +186,7 @@ describe('calculateDocumentStats', () => {
 	it('calculates full document statistics accurately', () => {
 		const draft =
 			'# Project Title\n\nFirst paragraph with some words.\n\n- [ ] Task 1\n- [x] Task 2';
-		const stats = calculateDocumentStats(draft);
+		const stats = calculateDocumentStats(draft, sentenceSegmentation);
 
 		expect(stats.words).toBe(11);
 		expect(stats.characters).toBe(draft.length);
@@ -189,7 +202,7 @@ describe('calculateDocumentStats', () => {
 describe('calculateSelectionStats', () => {
 	it('calculates statistics for highlighted selection', () => {
 		const selected = 'Selected words for testing.';
-		const stats = calculateSelectionStats(selected);
+		const stats = calculateSelectionStats(selected, sentenceSegmentation);
 
 		expect(stats.words).toBe(4);
 		expect(stats.characters).toBe(selected.length);
@@ -226,23 +239,36 @@ describe('activeSentenceRange', () => {
 	it('finds the sentence containing the cursor', () => {
 		const draft = 'First sentence. Second sentence!';
 
-		expect(activeSentenceRange(draft, 20)).toEqual({ from: 16, to: 32 });
+		expect(activeSentenceRange(draft, 20, sentenceSegmentation)).toEqual({ from: 16, to: 32 });
 	});
 
 	it('keeps markdown markers outside the active prose', () => {
 		const draft = '# A linked [sentence](https://example.com). Another one.';
 
-		expect(activeSentenceRange(draft, 8)).toEqual({ from: 2, to: 43 });
+		expect(activeSentenceRange(draft, 8, sentenceSegmentation)).toEqual({ from: 2, to: 43 });
 	});
 
 	it('uses the blank line between paragraphs', () => {
 		const draft = 'First sentence.\n\nSecond sentence.';
 
-		expect(activeSentenceRange(draft, 16)).toEqual({ from: 16, to: 16 });
+		expect(activeSentenceRange(draft, 16, sentenceSegmentation)).toEqual({ from: 16, to: 16 });
 	});
 });
 
 describe('renderMarkdown', () => {
+	it('retains identical GFM and footnote output after rendering another manuscript', () => {
+		const markdown =
+			'| Name | Done |\n| --- | --- |\n| Draft | ~~almost~~ |\n\n- [x] Revise[^note]\n\n[^note]: Footnote **detail**.';
+		const first = renderMarkdown(markdown);
+		renderMarkdown('Other text[^other].\n\n[^other]: A different note.');
+		expect(renderMarkdown(markdown)).toBe(first);
+		expect(first).toContain('<table>');
+		expect(first).toContain('<del>almost</del>');
+		expect(first).toContain('type="checkbox"');
+		expect(first).toContain('id="footnote-note"');
+		expect(first).not.toContain('footnote-other');
+	});
+
 	it('returns empty string for empty markdown', () => {
 		expect(renderMarkdown('')).toBe('');
 		expect(renderMarkdown('   ')).toBe('');

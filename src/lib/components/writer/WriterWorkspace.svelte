@@ -12,8 +12,8 @@
         undoDepth,
     } from "@codemirror/commands";
     import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-    import { syntaxHighlighting, syntaxTree } from "@codemirror/language";
-    import { linter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
+    import { ensureSyntaxTree, syntaxHighlighting, syntaxTree } from "@codemirror/language";
+    import { setDiagnostics } from "@codemirror/lint";
     import {
         closeSearchPanel,
         openSearchPanel,
@@ -45,7 +45,7 @@
         calculateDocumentStats,
         calculateSelectionStats,
         countWords,
-        maskMarkdownForProse,
+        resolveSentenceSegmentation,
         renderMarkdown,
         type DocumentStats,
         type SelectionStats,
@@ -71,6 +71,7 @@
     } from "./writer-editor-theme";
     import {
         APP_SHORTCUTS,
+        markdownFormattingKeymap,
         clearFormatting,
         deleteSelection,
         insertCodeBlock,
@@ -112,6 +113,11 @@
         type RecoveryContext,
     } from "#lib/writer-manuscript.js";
 
+    import { analyzeStyle, analyzeSyntax } from "./writer-editor-tools";
+    import { clipboardPlanIsCurrent, type ClipboardContext } from "./writer-clipboard";
+    import { planHemingwayTransaction, resolvedAnnotationPassages, projectNoteAnchor, projectFocusRanges } from "#lib/writer-editor-rules.js";
+
+    const sentenceSegmentation = resolveSentenceSegmentation();
     const RECOVERY_KEY = "schrijver:recovery:v1";
     const ACTION_BAR_KEY = "schrijver:action-bar:v1";
     const ZOOM_KEY = "schrijver:zoom:v1";
@@ -119,15 +125,6 @@
     const MIN_ZOOM = 50;
     const MAX_ZOOM = 300;
     const ZOOM_STEP = 10;
-    type NlpParser = typeof import("compromise").default;
-    type WriteGood = typeof import("write-good").default;
-    interface CompromiseTerm {
-        offset?: { start: number; length: number };
-        tags?: string[];
-    }
-    interface CompromiseMatch {
-        terms?: CompromiseTerm[];
-    }
     const setFocusScope = StateEffect.define<FocusScope>();
     const focusScopeField = StateField.define<FocusScope>({
         create: () => "all",
@@ -234,64 +231,23 @@
     function filterHemingwayTransaction(
         transaction: Transaction,
     ): Transaction | TransactionSpec | readonly TransactionSpec[] {
-        const documentEnd = transaction.startState.doc.length;
-        const resetSelection: TransactionSpec = {
-            selection: { anchor: documentEnd },
-        };
-
-        if (
-            transaction.isUserEvent("undo") ||
-            transaction.isUserEvent("redo")
-        ) {
-            return resetSelection;
+        const changes: { from: number; to: number; insertedLength: number }[] = [];
+        transaction.changes.iterChanges((from, to, fromB, toB) => {
+            changes.push({ from, to, insertedLength: toB - fromB });
+        });
+        const plan = planHemingwayTransaction({
+            enabled: true, disabling: false,
+            event: transaction.isUserEvent("undo") ? "undo" : transaction.isUserEvent("redo") ? "redo" : transaction.isUserEvent("input.type.compose") ? "composition" : "other",
+            documentEnd: transaction.startState.doc.length,
+            newDocumentEnd: transaction.newDoc.length,
+            changes,
+            selectionSet: transaction.selection !== undefined,
+            selection: transaction.newSelection.ranges.map(({ anchor, head }) => ({ anchor, head })),
+        });
+        if (plan.kind === "reset") {
+            return { selection: { anchor: plan.anchor } };
         }
-
-        if (transaction.docChanged) {
-            const isComposition = transaction.isUserEvent("input.type.compose");
-            let isAppend = true;
-
-            transaction.changes.iterChanges((fromA, toA, fromB, toB) => {
-                if (
-                    toB === fromB ||
-                    (isComposition
-                        ? toA !== documentEnd
-                        : fromA !== documentEnd || toA !== documentEnd)
-                ) {
-                    isAppend = false;
-                }
-            });
-
-            if (!isAppend) {
-                return resetSelection;
-            }
-
-            return [
-                transaction,
-                {
-                    selection: { anchor: transaction.newDoc.length },
-                    sequential: true,
-                },
-            ];
-        }
-
-        const selection = transaction.newSelection;
-
-        if (
-            transaction.selection !== undefined &&
-            (selection.ranges.length !== 1 ||
-                !selection.main.empty ||
-                selection.main.head !== transaction.newDoc.length)
-        ) {
-            return [
-                transaction,
-                {
-                    selection: { anchor: transaction.newDoc.length },
-                    sequential: true,
-                },
-            ];
-        }
-
-        return transaction;
+        return plan.kind === "accept-at-end" ? [transaction, { selection: { anchor: plan.anchor }, sequential: true }] : transaction;
     }
 
     const setSyntaxMode = StateEffect.define<boolean>();
@@ -316,13 +272,6 @@
         Verb: Decoration.mark({ class: "cm-pos cm-pos-verb" }),
         Conjunction: Decoration.mark({ class: "cm-pos cm-pos-conjunction" }),
     };
-    const syntaxOrder: PartOfSpeech[] = [
-        "Adjective",
-        "Noun",
-        "Adverb",
-        "Verb",
-        "Conjunction",
-    ];
     const refreshNotes = StateEffect.define<void>();
 
 
@@ -403,8 +352,18 @@
         eprime: false,
     });
     let selectedText = $state("");
-    let nlpParser: NlpParser | undefined;
-    let writeGoodRunner: WriteGood | undefined;
+    type ToolStatus = { readonly kind: "off" | "loading" | "ready" } | { readonly kind: "failed"; readonly message: string };
+    let syntaxStatus = $state.raw<ToolStatus>({ kind: "off" });
+    let styleStatus = $state.raw<ToolStatus>({ kind: "off" });
+    let syntaxRanges: Awaited<ReturnType<typeof analyzeSyntax>> = [];
+    let syntaxText = "";
+    let syntaxRequest = 0;
+    let styleRequest = 0;
+    let syntaxTimer: ReturnType<typeof setTimeout> | undefined;
+    let styleTimer: ReturnType<typeof setTimeout> | undefined;
+    let clipboardRequest = 0;
+    let clipboardFocusFrame: number | undefined;
+    let clipboardStatus = $state("");
     let fallbackInput: HTMLInputElement | undefined;
     let pendingOpenId: string | undefined;
     let actionBarOpen = $state(loadInitialActionBar());
@@ -520,51 +479,85 @@
         }
     }
 
-    async function handleCut(): Promise<void> {
-        if (!editor) {
+    function clipboardContext(view: EditorView, operation: "cut" | "copy" | "paste"): ClipboardContext | undefined {
+        const work = controller?.getView().work;
+        if (!work) { return undefined; }
+        return {
+            session: work.sessionId, revision: work.revision,
+            selection: view.state.selection.ranges.map(({ anchor, head }) => ({ anchor, head })),
+            mainIndex: view.state.selection.mainIndex,
+            editable: operation === "copy" || !readerMode && !view.state.readOnly && view.state.facet(EditorView.editable) &&
+                (!hemingwayMode || (operation === "paste" && view.state.selection.main.empty && view.state.selection.main.head === view.state.doc.length)),
+        };
+    }
+
+    async function explicitClipboard(operation: "cut" | "copy" | "paste"): Promise<void> {
+        const target = editor;
+        const owner = controller;
+        if (!target || !owner) { return; }
+        const captured = clipboardContext(target, operation);
+        const selection = target.state.selection.main;
+        if (!captured || (operation !== "paste" && selection.empty)) { return; }
+        if (!captured.editable && operation !== "copy") {
+            clipboardStatus = `${operation === "cut" ? "Cut" : "Paste"} unavailable while editing is restricted.`;
             return;
         }
-        const selection = editor.state.selection.main;
-        if (selection.empty) {
-            return;
-        }
-        await navigator.clipboard.writeText(editor.state.doc.sliceString(selection.from, selection.to)).catch(() => {});
-        editor.dispatch({
-            changes: { from: selection.from, to: selection.to, insert: "" },
-            selection: EditorSelection.cursor(selection.from),
-            scrollIntoView: true,
-            userEvent: "delete.cut",
+        const request = ++clipboardRequest;
+        if (clipboardFocusFrame !== undefined) { cancelAnimationFrame(clipboardFocusFrame); clipboardFocusFrame = undefined; }
+        clipboardStatus = operation === "paste" ? "Reading clipboard…" : "Copying…";
+        const selected = target.state.sliceDoc(selection.from, selection.to);
+        let copied = false;
+        const result = await owner.runEditorTask(async () => {
+            const clipboard = navigator.clipboard;
+            if (!clipboard || (operation === "paste" ? typeof clipboard.readText !== "function" : typeof clipboard.writeText !== "function")) {
+                throw new Error("Clipboard access is unavailable.");
+            }
+            if (operation === "paste") { return clipboard.readText(); }
+            await clipboard.writeText(selected);
+            copied = true;
+            return "";
         });
-        editor.focus();
-    }
-
-    async function handleCopy(): Promise<void> {
-        if (!editor) {
+        if (request !== clipboardRequest || editor !== target || controller !== owner) { return; }
+        const current = clipboardContext(target, operation);
+        const applicable = current && clipboardPlanIsCurrent(captured, current);
+        if (result.kind === "closed") { return; }
+        if (result.kind === "stale" || !applicable) {
+            clipboardStatus = copied
+                ? operation === "cut" ? "Copied; deletion cancelled because the editing context changed." : "Copied captured text; the editing context changed."
+                : "Clipboard action cancelled because the editing context changed.";
             return;
         }
-        const selection = editor.state.selection.main;
-        if (!selection.empty) {
-            await navigator.clipboard.writeText(editor.state.doc.sliceString(selection.from, selection.to)).catch(() => {});
-            editor.focus();
-        }
-    }
-
-    async function handlePaste(): Promise<void> {
-        if (!editor) {
+        if (result.kind === "failed") {
+            clipboardStatus = `${operation === "paste" ? "Paste" : operation === "cut" ? "Cut" : "Copy"} failed: ${result.issue.message}`;
             return;
         }
-        const text = await navigator.clipboard.readText().catch(() => "");
-        if (text) {
-            const selection = editor.state.selection.main;
-            editor.dispatch({
-                changes: { from: selection.from, to: selection.to, insert: text },
-                selection: EditorSelection.cursor(selection.from + text.length),
+        if (operation === "paste" && !result.value) {
+            clipboardStatus = "Clipboard is empty.";
+            return;
+        }
+        if (operation !== "copy") {
+            const insert = operation === "paste" ? result.value : "";
+            target.dispatch({
+                changes: { from: selection.from, to: selection.to, insert },
+                selection: EditorSelection.cursor(selection.from + insert.length),
                 scrollIntoView: true,
-                userEvent: "input.paste",
+                userEvent: operation === "paste" ? "input.paste" : "delete.cut",
             });
-            editor.focus();
         }
+        clipboardStatus = operation === "cut" ? "Cut." : operation === "paste" ? "Pasted." : "Copied.";
+        const focusContext = clipboardContext(target, operation);
+        // Let the originating menu close before restoring focus, then recheck interest.
+        await tick();
+        if (readerMode || request !== clipboardRequest || editor !== target || controller !== owner) { return; }
+        clipboardFocusFrame = requestAnimationFrame(() => {
+            clipboardFocusFrame = undefined;
+            const liveContext = editor === target && controller === owner ? clipboardContext(target, operation) : undefined;
+            if (!readerMode && request === clipboardRequest && focusContext && liveContext && clipboardPlanIsCurrent(focusContext, liveContext)) { target.focus(); }
+        });
     }
+    function handleCut(): Promise<void> { return explicitClipboard("cut"); }
+    function handleCopy(): Promise<void> { return explicitClipboard("copy"); }
+    function handlePaste(): Promise<void> { return explicitClipboard("paste"); }
 
     function handleDelete(): void {
         if (editor) {
@@ -707,9 +700,9 @@
             node.removeEventListener("click", onClick);
         };
     };
-    const documentStats = $derived(calculateDocumentStats(draft));
+    const documentStats = $derived(calculateDocumentStats(draft, sentenceSegmentation));
     const selectionStats = $derived(
-        hasTextSelection && selectedText ? calculateSelectionStats(selectedText) : undefined,
+        hasTextSelection && selectedText ? calculateSelectionStats(selectedText, sentenceSegmentation) : undefined,
     );
     const noteViews = $derived.by(buildNoteViews);
     const renderedHtml = $derived(renderMarkdown(draft));
@@ -729,7 +722,6 @@
                     }),
                     syntaxHighlighting(markdownHighlightStyle),
                     search({ top: true, createPanel: createZedSearchPanel }),
-                    linter(writeGoodDiagnostics, { delay: 900 }),
                     writerTheme,
                     focusScopeField,
                     typewriterModeField,
@@ -763,7 +755,7 @@
                                     update.changes.mapPos(position, association),
                                 );
                             }
-                            outline = outlineItems(update.state);
+                            outline = readOutline(update.state);
 
                         }
 
@@ -807,78 +799,7 @@
                             key: "Mod-y",
                             run: (view) => view.state.field(hemingwayModeField),
                         },
-                        {
-                            key: "Mod-b",
-                            run: (view) => toggleInlineFormat(view, "**"),
-                        },
-                        {
-                            key: "Mod-i",
-                            run: (view) => toggleInlineFormat(view, "*"),
-                        },
-                        {
-                            key: "Mod-e",
-                            run: (view) => toggleInlineFormat(view, "`"),
-                        },
-                        {
-                            key: "Mod-`",
-                            run: (view) => toggleInlineFormat(view, "`"),
-                        },
-                        {
-                            key: "Mod-Shift-x",
-                            run: (view) => toggleInlineFormat(view, "~~"),
-                        },
-                        {
-                            key: "Mod-k",
-                            run: (view) => insertLink(view),
-                        },
-                        {
-                            key: "Mod-Shift-k",
-                            run: (view) => insertCodeBlock(view),
-                        },
-                        {
-                            key: "Mod-\\",
-                            run: (view) => clearFormatting(view),
-                        },
-                        {
-                            key: "Mod-Alt-1",
-                            run: (view) => toggleHeading(view, 1),
-                        },
-                        {
-                            key: "Mod-Alt-2",
-                            run: (view) => toggleHeading(view, 2),
-                        },
-                        {
-                            key: "Mod-Alt-3",
-                            run: (view) => toggleHeading(view, 3),
-                        },
-                        {
-                            key: "Mod-Alt-4",
-                            run: (view) => toggleHeading(view, 4),
-                        },
-                        {
-                            key: "Mod-Alt-5",
-                            run: (view) => toggleHeading(view, 5),
-                        },
-                        {
-                            key: "Mod-Alt-6",
-                            run: (view) => toggleHeading(view, 6),
-                        },
-                        {
-                            key: "Mod-Alt-0",
-                            run: (view) => toggleHeading(view, 0),
-                        },
-                        {
-                            key: "Mod-Shift-8",
-                            run: (view) => toggleBulletList(view),
-                        },
-                        {
-                            key: "Mod-Shift-7",
-                            run: (view) => toggleNumberedList(view),
-                        },
-                        {
-                            key: "Mod-Shift-c",
-                            run: (view) => toggleTaskList(view),
-                        },
+                        ...markdownFormattingKeymap,
                         {
                             key: "Mod-h",
                             run: (view) => openReplacePanel(view),
@@ -897,11 +818,15 @@
         ], filter: false }).state;
     }
 
+    function readOutline(state: EditorState): OutlineItem[] {
+        return outlineItems(state.doc.toString(), ensureSyntaxTree(state, state.doc.length, 5000) ?? syntaxTree(state));
+    }
+
     function refreshEditorState(): void {
         if (!editor) {
             return;
         }
-        outline = outlineItems(editor.state);
+        outline = readOutline(editor.state);
         searchOpen = searchPanelOpen(editor.state);
         const selection = editor.state.selection.main;
         hasTextSelection = !selection.empty;
@@ -915,6 +840,7 @@
     const attachEditor: Attachment<HTMLDivElement> = (editorElement) => untrack(() => {
         let mounted = true;
         let sessionSerial = 0;
+        let analysisRevision = -1;
         let initialFrame: number | undefined;
         const lateIssues: PersistenceIssue[] = [];
         const reportIssue = (issue: PersistenceIssue): void => {
@@ -933,6 +859,11 @@
         const stopDialogs = dialogs.subscribe((requests) => { pendingDialogs = requests; });
         const stopView = owner.subscribe((view) => {
             writer = view;
+            if (editor && analysisRevision !== view.work.revision) {
+                analysisRevision = view.work.revision;
+                scheduleAnalysis("syntax", 900);
+                scheduleAnalysis("style", 900);
+            }
             if (!view.dirty) {
                 newerSnapshotEdits = false;
             }
@@ -947,6 +878,7 @@
             if (change.kind === "retain-history-and-selection") {
                 return;
             }
+            invalidateEditorWork();
             loadingProject = true;
             newerSnapshotEdits = false;
             activeNoteId = undefined;
@@ -960,6 +892,8 @@
             editor.scrollDOM.scrollTop = view.navigation.scrollTop;
             loadingProject = false;
             refreshEditorState();
+            scheduleAnalysis("syntax");
+            scheduleAnalysis("style");
             if (!readerMode) { editor.focus(); }
             requestAnimationFrame(updateNotePositions);
         });
@@ -982,6 +916,8 @@
                 updateNotePositions();
             });
             editor.focus();
+            scheduleAnalysis("syntax");
+            scheduleAnalysis("style");
         };
         if (owner.getView().recovery.observed?.kind === "readable") {
             void owner.restoreRecovery().then(installInitial);
@@ -990,6 +926,7 @@
         }
         return () => {
             mounted = false;
+            invalidateEditorWork();
             scheduleRecovery();
             owner.flushRecovery();
             stopView();
@@ -1251,15 +1188,9 @@
         editor.focus();
     }
 
-    async function setSyntaxModeValue(nextSyntaxMode: boolean): Promise<void> {
+    function setSyntaxModeValue(nextSyntaxMode: boolean): void {
         syntaxMode = nextSyntaxMode;
-        editor?.dispatch({ effects: setSyntaxMode.of(syntaxMode) });
-
-        if (syntaxMode && !nlpParser) {
-            nlpParser = (await import("compromise")).default;
-            editor?.dispatch({ effects: setSyntaxMode.of(syntaxMode) });
-        }
-
+        scheduleAnalysis("syntax", 0, true);
         scheduleRecovery();
         editor?.focus();
     }
@@ -1280,61 +1211,25 @@
         requestAnimationFrame(updateNotePositions);
     }
 
-    async function setReviewModeValue(nextReviewMode: boolean): Promise<void> {
-        if (!editor) {
-            reviewMode = nextReviewMode;
-            return;
-        }
-
+    function setReviewModeValue(nextReviewMode: boolean): void {
         reviewMode = nextReviewMode;
+        scheduleAnalysis("style", 0, true);
         scheduleRecovery();
-
-        if (!reviewMode) {
-            editor.dispatch(setDiagnostics(editor.state, []));
-            editor.focus();
-            return;
-        }
-
-        const diagnostics = await writeGoodDiagnostics(editor);
-
-        if (reviewMode) {
-            editor.dispatch(setDiagnostics(editor.state, diagnostics));
-        }
-
-        editor.focus();
-    }
-
-    function setSyntaxPartValue(part: PartOfSpeech, checked: boolean): void {
-        if (!syntaxMode || syntaxParts[part] === checked) {
-            return;
-        }
-
-        syntaxParts[part] = checked;
-        scheduleRecovery();
-        editor?.dispatch({ effects: setSyntaxMode.of(syntaxMode) });
         editor?.focus();
     }
 
-    async function setReviewCheckValue(
-        check: ReviewCheck,
-        checked: boolean,
-    ): Promise<void> {
-        if (!reviewMode || reviewChecks[check] === checked) {
-            return;
-        }
+    function setSyntaxPartValue(part: PartOfSpeech, checked: boolean): void {
+        if (!syntaxMode || syntaxParts[part] === checked) { return; }
+        syntaxParts[part] = checked;
+        scheduleAnalysis("syntax", 0, true);
+        editor?.focus();
+    }
 
+    function setReviewCheckValue(check: ReviewCheck, checked: boolean): void {
+        if (!reviewMode || reviewChecks[check] === checked) { return; }
         reviewChecks[check] = checked;
-        scheduleRecovery();
-
-        if (reviewMode && editor) {
-            editor.dispatch(
-                setDiagnostics(
-                    editor.state,
-                    await writeGoodDiagnostics(editor),
-                ),
-            );
-            editor.focus();
-        }
+        scheduleAnalysis("style", 0, true);
+        editor?.focus();
     }
 
     function setOutlineOpen(enabled: boolean): void {
@@ -1575,17 +1470,10 @@
             return;
         }
         const mappings: MappedAnchor[] = [];
-        for (const note of notes) {
-            if (note.kind !== "annotation") {
-                continue;
-            }
-            const range = resolveTextSelector(note.selection, oldState.doc.toString());
-            if (!range) {
-                continue;
-            }
+        for (const range of resolvedAnnotationPassages(notes, oldState.doc.toString())) {
             const from = mapPosition(range.from, 1);
             const to = Math.max(from, mapPosition(range.to, -1));
-            mappings.push({ id: note.id, from, to });
+            mappings.push({ id: range.id, from, to });
         }
         acceptManuscript(editText(manuscript, newState.doc.toString(), mappings));
         // View plugins ran before this listener accepted the new anchors. Refresh after
@@ -1618,34 +1506,7 @@
     }
 
     function buildNoteViews(): NoteView[] {
-        return notes.map((note) => {
-            if (!note.selection) {
-                return {
-                    note,
-                    anchorLabel: "Manuscript note",
-                    orphaned: false,
-                    top: noteTops[note.id] ?? 0,
-                };
-            }
-
-            const range = noteRange(note);
-            const label = range
-                ? draft
-                      .slice(range.from, range.to)
-                      .replace(/\s+/g, " ")
-                      .trim()
-                      .slice(0, 54)
-                : note.selection.quote
-                  ? `"${note.selection.quote.replace(/\s+/g, " ").trim().slice(0, 48)}"`
-                  : "Unattached note";
-
-            return {
-                note,
-                anchorLabel: label || "Empty paragraph",
-                orphaned: !range,
-                top: noteTops[note.id] ?? 0,
-            };
-        });
+        return notes.map((note) => ({ note, ...projectNoteAnchor(note, draft), top: noteTops[note.id] ?? 0 }));
     }
 
     function updateNotePositions(): void {
@@ -1715,53 +1576,65 @@
         });
     }
 
-    async function writeGoodDiagnostics(
-        view: EditorView,
-    ): Promise<Diagnostic[]> {
-        if (!reviewMode) {
-            return [];
-        }
+    function invalidateEditorWork(): void {
+        ++clipboardRequest;
+        if (clipboardFocusFrame !== undefined) { cancelAnimationFrame(clipboardFocusFrame); clipboardFocusFrame = undefined; }
+        clipboardStatus = "";
+        ++syntaxRequest;
+        ++styleRequest;
+        clearTimeout(syntaxTimer);
+        clearTimeout(styleTimer);
+        syntaxRanges = [];
+        syntaxStatus = { kind: "off" };
+        styleStatus = { kind: "off" };
+    }
 
-        writeGoodRunner ??= (await import("write-good")).default;
-
-        if (!reviewMode) {
-            return [];
-        }
-
-        const text = view.state.doc.toString();
-        const prose = maskMarkdownForProse(text);
-
-        return writeGoodRunner(prose, { ...reviewChecks })
-            .map((suggestion): Diagnostic | undefined => {
-                let from = Math.max(0, suggestion.index);
-                let to = Math.min(
-                    text.length,
-                    suggestion.index + suggestion.offset,
-                );
-
-                while (from < to && /\s/.test(prose.charAt(from))) {
-                    from += 1;
-                }
-
-                while (to > from && /\s/.test(prose.charAt(to - 1))) {
-                    to -= 1;
-                }
-
-                if (from >= to || !prose.slice(from, to).trim()) {
-                    return undefined;
-                }
-
-                return {
-                    from,
-                    to,
-                    severity: "info",
-                    markClass: "cm-prose-diagnostic",
-                    message: suggestion.reason,
-                };
-            })
-            .filter((diagnostic): diagnostic is Diagnostic =>
-                Boolean(diagnostic),
-            );
+    // Keystrokes only invalidate/schedule. The runtime starts work after the quiet period.
+    function scheduleAnalysis(tool: "syntax" | "style", delay = 0, retry = false): void {
+        const syntax = tool === "syntax";
+        const enabled = syntax ? syntaxMode : reviewMode;
+        const previous = syntax ? syntaxStatus : styleStatus;
+        if ((!enabled && previous.kind === "off") || (enabled && previous.kind === "failed" && !retry)) { return; }
+        const request = syntax ? ++syntaxRequest : ++styleRequest;
+        clearTimeout(syntax ? syntaxTimer : styleTimer);
+        const status: ToolStatus = { kind: enabled ? "loading" : "off" };
+        if (syntax) { syntaxStatus = status; syntaxRanges = []; }
+        else { styleStatus = status; }
+        const target = editor;
+        const owner = controller;
+        if (!target || !owner) { return; }
+        const isCurrent = (): boolean => editor === target && controller === owner && request === (syntax ? syntaxRequest : styleRequest);
+        // Controller publication can happen inside CodeMirror's update listener.
+        queueMicrotask(() => {
+            if (!isCurrent()) { return; }
+            target.dispatch(syntax ? { effects: setSyntaxMode.of(syntaxMode) } : setDiagnostics(target.state, []));
+        });
+        if (status.kind !== "loading") { return; }
+        const timer = setTimeout(async () => {
+            if (!isCurrent()) { return; }
+            const text = target.state.doc.toString();
+            const parts = { ...syntaxParts };
+            const checks = { ...reviewChecks };
+            const result = await owner.runEditorTask(async () => syntax
+                ? { tool: "syntax" as const, ranges: await analyzeSyntax(text, parts) }
+                : { tool: "style" as const, ranges: await analyzeStyle(text, checks) });
+            if (!isCurrent() || result.kind === "closed" || result.kind === "stale") { return; }
+            if (result.kind === "failed") {
+                const failed: ToolStatus = { kind: "failed", message: result.issue.message };
+                if (syntax) { syntaxStatus = failed; } else { styleStatus = failed; }
+                return;
+            }
+            if (result.value.tool === "syntax") {
+                syntaxRanges = result.value.ranges;
+                syntaxText = text;
+                syntaxStatus = { kind: "ready" };
+                target.dispatch({ effects: setSyntaxMode.of(syntaxMode) });
+            } else {
+                styleStatus = { kind: "ready" };
+                target.dispatch(setDiagnostics(target.state, result.value.ranges));
+            }
+        }, delay);
+        if (syntax) { syntaxTimer = timer; } else { styleTimer = timer; }
     }
 
     function buildFocusDecorations(view: EditorView): DecorationSet {
@@ -1779,23 +1652,11 @@
         const active: TextRange =
             scope === "paragraph"
                 ? paragraph
-                : activeSentenceRange(text, view.state.selection.main.head);
+                : activeSentenceRange(text, view.state.selection.main.head, sentenceSegmentation);
         const builder = new RangeSetBuilder<Decoration>();
 
-        if (paragraph.from > 0) {
-            builder.add(0, paragraph.from, dimText);
-        }
-
-        if (scope === "sentence" && active.from > paragraph.from) {
-            builder.add(paragraph.from, active.from, contextText);
-        }
-
-        if (scope === "sentence" && active.to < paragraph.to) {
-            builder.add(active.to, paragraph.to, contextText);
-        }
-
-        if (paragraph.to < text.length) {
-            builder.add(paragraph.to, text.length, dimText);
+        for (const range of projectFocusRanges(text.length, paragraph, active, scope)) {
+            builder.add(range.from, range.to, range.kind === "dim" ? dimText : contextText);
         }
 
         return builder.finish();
@@ -1826,47 +1687,12 @@
     );
 
     function buildSyntaxDecorations(view: EditorView): DecorationSet {
-        if (!view.state.field(syntaxModeField)) {
+        if (!view.state.field(syntaxModeField) || syntaxStatus.kind !== "ready" || syntaxText !== view.state.doc.toString()) {
             return Decoration.none;
         }
-
-        if (!nlpParser) {
-            return Decoration.none;
-        }
-
-        const prose = maskMarkdownForProse(view.state.doc.toString());
-        const terms = nlpParser(prose)
-            .terms()
-            .json({
-                offset: true,
-                terms: { tags: true, offset: true },
-            }) as CompromiseMatch[];
         const builder = new RangeSetBuilder<Decoration>();
-
-        for (const match of terms) {
-            for (const term of match.terms ?? []) {
-                const part = syntaxOrder.find((tag) =>
-                    term.tags?.includes(tag),
-                );
-
-                if (
-                    !part ||
-                    !syntaxParts[part] ||
-                    !term.offset ||
-                    term.offset.length === 0
-                ) {
-                    continue;
-                }
-
-                const from = term.offset.start;
-                const to = from + term.offset.length;
-
-                if (!prose.slice(from, to).trim()) {
-                    continue;
-                }
-
-                builder.add(from, to, syntaxMarks[part]);
-            }
+        for (const range of syntaxRanges) {
+            builder.add(range.from, range.to, syntaxMarks[range.part]);
         }
 
         return builder.finish();
@@ -2121,7 +1947,16 @@
     <div class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-rule px-3 py-1 font-sans text-[0.75rem]" aria-label="Manuscript header">
         <span class="truncate text-muted" title={fileName}>{fileName}</span>
         <strong class={dirty ? "text-accent-ink" : "text-muted"} data-testid="save-status">{saveStatus}</strong>
-        <span class="col-span-2 min-h-4 text-muted" role="status">{actionStatus || "\u00a0"}</span>
+        <div class="col-span-2 flex h-4 min-w-0 items-center gap-3 overflow-x-auto whitespace-nowrap text-muted" role="status">
+            {#if actionStatus}<span>{actionStatus}</span>{/if}
+            <span aria-label="Clipboard status">{clipboardStatus}</span>
+            {#if syntaxStatus.kind !== "off"}
+                <span title={syntaxStatus.kind === "failed" ? syntaxStatus.message : undefined}>Syntax: {syntaxStatus.kind}{#if syntaxStatus.kind === "failed"} · <button class="underline" onclick={() => scheduleAnalysis("syntax", 0, true)}>Retry syntax</button>{/if}</span>
+            {/if}
+            {#if styleStatus.kind !== "off"}
+                <span title={styleStatus.kind === "failed" ? styleStatus.message : undefined}>Style: {styleStatus.kind}{#if styleStatus.kind === "failed"} · <button class="underline" onclick={() => scheduleAnalysis("style", 0, true)}>Retry style</button>{/if}</span>
+            {/if}
+        </div>
     </div>
     {#if actionProblem || recoveryProblem}
         <aside class="border-b border-rule bg-paper px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
@@ -2319,7 +2154,7 @@
             {documentStats}
             {selectionStats}
             onAddAnnotation={addAnnotation}
-            onToggleFormat={(open, close) => editor && toggleInlineFormat(editor, open, close)}
+            onToggleFormat={(format) => editor && toggleInlineFormat(editor, format)}
             onToggleHeading={(level) => editor && toggleHeading(editor, level)}
             onToggleBlockquote={() => editor && toggleBlockquote(editor)}
             onToggleBulletList={() => editor && toggleBulletList(editor)}

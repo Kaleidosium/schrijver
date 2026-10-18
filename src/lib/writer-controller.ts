@@ -64,6 +64,11 @@ export type WriterOpenEntry =
 	| { readonly kind: 'started'; readonly completion: Promise<WriterActionOutcome> }
 	| { readonly kind: 'input-required'; readonly id: string }
 	| { readonly kind: 'busy' | 'closed' };
+export type WriterEditorTaskOutcome<A> =
+	| { readonly kind: 'completed'; readonly value: A }
+	| { readonly kind: 'failed'; readonly issue: PersistenceIssue }
+	| { readonly kind: 'stale' }
+	| { readonly kind: 'closed' };
 export interface WriterView {
 	readonly work: PersistenceWork;
 	readonly fileName: string;
@@ -97,6 +102,8 @@ export interface WriterController {
 	subscribe(listener: (view: WriterView) => void): () => void;
 	edit(manuscript: Manuscript, revision: number): Result.Result<void, PersistenceIssue>;
 	navigate(context: RecoveryContext): void;
+	/** Invoke in the handler; callers also check captured selection, settings and edit permission. */
+	runEditorTask<A>(operation: () => Promise<A>): Promise<WriterEditorTaskOutcome<A>>;
 	save(): Promise<WriterActionOutcome>;
 	saveAs(): Promise<WriterActionOutcome>;
 	/** Handle input-required and click the file input directly in the original handler. */
@@ -200,6 +207,7 @@ export function createWriterController(
 	let activeTask: Promise<WriterActionOutcome> | null = null;
 	let debounceAbort: AbortController | null = null;
 	const debounceTasks = new Set<Promise<unknown>>();
+	const editorTasks = new Map<AbortController, Promise<unknown>>();
 	const listeners = new Set<(view: WriterView) => void>();
 	let disposal: ReturnType<WriterController['dispose']> | undefined;
 
@@ -829,6 +837,49 @@ export function createWriterController(
 				publish();
 			}
 		},
+		runEditorTask<A>(operation: () => Promise<A>): Promise<WriterEditorTaskOutcome<A>> {
+			if (!alive) {
+				return Promise.resolve(Object.freeze({ kind: 'closed' }));
+			}
+			const { sessionId, revision } = current.work;
+			// Preserve gesture activation and observe rejection before the runtime starts waiting.
+			const pending = browserPromise(operation);
+			if (!alive) {
+				return Promise.resolve(Object.freeze({ kind: 'closed' }));
+			}
+			const abort = new AbortController();
+			const task = runtime
+				.runPromiseExit(
+					Effect.promise(() => pending),
+					{ signal: abort.signal }
+				)
+				.then((exit): WriterEditorTaskOutcome<A> => {
+					if (!alive) {
+						return Object.freeze({ kind: 'closed' });
+					}
+					if (current.work.sessionId !== sessionId || current.work.revision !== revision) {
+						return Object.freeze({ kind: 'stale' });
+					}
+					if (Exit.isFailure(exit)) {
+						return Object.freeze({
+							kind: 'failed',
+							issue: Object.freeze({
+								kind: 'defect',
+								reason: 'io',
+								message: Cause.pretty(exit.cause)
+							})
+						});
+					}
+					return Result.isFailure(exit.value)
+						? Object.freeze({ kind: 'failed', issue: exit.value.failure })
+						: Object.freeze({ kind: 'completed', value: exit.value.success });
+				});
+			editorTasks.set(abort, task);
+			void task.then(() => {
+				editorTasks.delete(abort);
+			});
+			return task;
+		},
 		save() {
 			const id = start('save');
 			if (typeof id !== 'string') {
@@ -984,8 +1035,11 @@ export function createWriterController(
 			listeners.clear();
 			cancelDebounce();
 			activeAbort?.abort();
+			for (const abort of editorTasks.keys()) {
+				abort.abort();
+			}
 			disposal = (async () => {
-				await Promise.all([activeTask, ...debounceTasks]);
+				await Promise.all([activeTask, ...debounceTasks, ...editorTasks.values()]);
 				await runtime.dispose();
 				return Object.freeze({ save: lastSave, issues: Object.freeze(issues) });
 			})();

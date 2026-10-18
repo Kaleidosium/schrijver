@@ -19,7 +19,11 @@
 	import type { WriterNote } from '#lib/writer-manuscript.js';
 	import { untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
-	import { insertParagraphBreak, paragraphNavigationKeymap } from './writer-commands';
+	import {
+		insertParagraphBreak,
+		markdownFormattingKeymap,
+		paragraphNavigationKeymap
+	} from './writer-commands';
 	import { markdownHighlightStyle, writerNoteTheme } from './writer-editor-theme';
 
 	interface Props {
@@ -90,7 +94,7 @@
 							}
 						])
 					),
-					keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap])
+					keymap.of([indentWithTab, ...markdownFormattingKeymap, ...defaultKeymap, ...historyKeymap])
 				]
 			})
 		});

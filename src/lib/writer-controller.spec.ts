@@ -712,6 +712,125 @@ describe('workspace teardown and non-abortable late work', () => {
 	});
 });
 
+describe('workspace editor task lifetime (controlled capabilities)', () => {
+	it('invokes a cold-runtime capability in the original handler and returns its value without publishing', async () => {
+		const f = fixture();
+		const before = f.controller.getView();
+		const operation = vi.fn(async () => 'clipboard text');
+		const task = f.controller.runEditorTask(operation);
+		expect(operation).toHaveBeenCalledTimes(1);
+		expect(await task).toEqual({ kind: 'completed', value: 'clipboard text' });
+		expect(f.controller.getView()).toBe(before);
+	});
+
+	it.each(['reject', 'throw'] as const)(
+		'observes immediate capability %s as an expected failure',
+		async (failure) => {
+			const f = fixture();
+			const error = new DOMException('Clipboard denied', 'NotAllowedError');
+			const operation = (): Promise<string> => {
+				if (failure === 'throw') {
+					throw error;
+				}
+				return Promise.reject(error);
+			};
+			expect(await f.controller.runEditorTask(operation)).toEqual({
+				kind: 'failed',
+				issue: { kind: 'expected', reason: 'permission-denied', message: 'Clipboard denied' }
+			});
+			expect(f.controller.getView().outcome).toBeNull();
+		}
+	);
+
+	it('preserves an unexpected capability defect as a failed value', async () => {
+		const f = fixture();
+		expect(
+			await f.controller.runEditorTask(() => Promise.reject(new Error('Tool defect')))
+		).toEqual({
+			kind: 'failed',
+			issue: { kind: 'defect', reason: 'io', message: 'Tool defect' }
+		});
+	});
+
+	it.each([
+		['revision', 'complete'],
+		['revision', 'reject'],
+		['session', 'complete'],
+		['session', 'reject']
+	] as const)('ignores %s-obsolete capability %s', async (change, completion) => {
+		const f = fixture();
+		const pending = deferred<string>();
+		const task = f.controller.runEditorTask(() => pending.promise);
+		const before = f.controller.getView().work;
+		if (change === 'revision') {
+			edit(f.controller, 'newer typing');
+			expect(f.controller.getView().work.sessionId).toBe(before.sessionId);
+		} else {
+			expect(await f.controller.newManuscript()).toEqual({ kind: 'replaced' });
+			expect(f.controller.getView().work.revision).toBe(before.revision);
+		}
+		if (completion === 'reject') {
+			pending.reject(new DOMException('Obsolete failure', 'NotAllowedError'));
+		} else {
+			pending.resolve('obsolete result');
+		}
+		expect(await task).toEqual({ kind: 'stale' });
+		expect(f.lateIssues).toEqual([]);
+	});
+
+	it('keeps editor tasks independent of the document action gate and synchronous edits', async () => {
+		const f = fixture({ picker: false });
+		const pending = deferred<string>();
+		const background = f.controller.runEditorTask(() => pending.promise);
+		const entry = f.controller.open();
+		if (entry.kind !== 'input-required') {
+			throw new Error('Expected file input');
+		}
+		expect(await f.controller.runEditorTask(async () => 'another task')).toEqual({
+			kind: 'completed',
+			value: 'another task'
+		});
+		edit(f.controller, 'typing while both operations wait');
+		expect(f.controller.getView().work.manuscript.text).toBe('typing while both operations wait');
+		expect(f.controller.getView().action.kind).not.toBe('idle');
+		pending.resolve('old clipboard');
+		expect(await background).toEqual({ kind: 'stale' });
+		expect(await f.controller.completeOpen(entry.id, null)).toEqual({
+			kind: 'cancelled',
+			stage: 'picker'
+		});
+	});
+
+	it.each(['complete', 'reject'] as const)(
+		'closes all tasks without waiting for non-abortable work and observes late %s',
+		async (completion) => {
+			const f = fixture();
+			const first = deferred<string>();
+			const second = deferred<string>();
+			const firstTask = f.controller.runEditorTask(() => first.promise);
+			const secondTask = f.controller.runEditorTask(() => second.promise);
+			const before = f.controller.getView();
+			await f.controller.dispose();
+			expect(await firstTask).toEqual({ kind: 'closed' });
+			expect(await secondTask).toEqual({ kind: 'closed' });
+			const closedOperation = vi.fn(async () => 'should not run');
+			expect(await f.controller.runEditorTask(closedOperation)).toEqual({ kind: 'closed' });
+			expect(closedOperation).not.toHaveBeenCalled();
+			if (completion === 'reject') {
+				first.reject(new DOMException('Late clipboard failure', 'NotAllowedError'));
+				second.reject(new Error('Late import failure'));
+			} else {
+				first.resolve('late clipboard');
+				second.resolve('late tool');
+			}
+			// Let late native rejection reach the runner without attaching a test-owned catch.
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+			expect(f.controller.getView()).toBe(before);
+			expect(f.lateIssues).toEqual([]);
+		}
+	);
+});
+
 describe('fallback input and interrupted preparation ownership', () => {
 	it('keeps fallback Open busy until explicit selection/cancel and rejects stale input tokens', async () => {
 		const f = fixture({ picker: false });

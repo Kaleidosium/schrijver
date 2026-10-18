@@ -19,9 +19,17 @@ export interface MatchStats {
 	readonly total: number;
 }
 
-export function calculateMatchStats(state: EditorState, query: SearchQuery): MatchStats {
-	if (!query.valid || !query.search) {
-		return { current: 0, total: 0 };
+export type SearchResult =
+	| { readonly kind: 'empty' | 'invalid' }
+	| { readonly kind: 'matches'; readonly stats: MatchStats }
+	| { readonly kind: 'failed'; readonly message: string };
+
+export function calculateSearchResult(state: EditorState, query: SearchQuery): SearchResult {
+	if (!query.search) {
+		return { kind: 'empty' };
+	}
+	if (!query.valid) {
+		return { kind: 'invalid' };
 	}
 
 	try {
@@ -53,10 +61,15 @@ export function calculateMatchStats(state: EditorState, query: SearchQuery): Mat
 			iter = cursor.next();
 		}
 
-		return { current, total };
-	} catch {
-		return { current: 0, total: 0 };
+		return { kind: 'matches', stats: { current, total } };
+	} catch (error) {
+		return { kind: 'failed', message: error instanceof Error ? error.message : String(error) };
 	}
+}
+
+export function calculateMatchStats(state: EditorState, query: SearchQuery): MatchStats {
+	const result = calculateSearchResult(state, query);
+	return result.kind === 'matches' ? result.stats : { current: 0, total: 0 };
 }
 
 function getSearchPanelHtml(): string {
