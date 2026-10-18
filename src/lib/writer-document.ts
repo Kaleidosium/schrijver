@@ -1,4 +1,4 @@
-export { resolveTextSelector } from './writer-anchor';
+import { Result, Schema } from 'effect';
 
 export interface OutlineItem {
 	readonly id: string;
@@ -11,24 +11,29 @@ export function sidecarName(markdownFile: string): string {
 	return `${markdownFile.replace(/\.(?:md|markdown|txt)$/i, '')}.schrijver.json`;
 }
 
-export function normalizeMarkdownFileName(name: string): string {
+const MarkdownFileName = Schema.String.check(
+	Schema.makeFilter((name) => name.length > 0 && !/[/\\]/.test(name))
+).pipe(Schema.brand('MarkdownFileName'));
+export type MarkdownFileName = typeof MarkdownFileName.Type;
+
+export function parseMarkdownFileName(
+	name: string
+): Result.Result<MarkdownFileName, { readonly message: string }> {
 	const trimmed = name.trim();
-
-	if (!trimmed || /[/\\]/.test(trimmed)) {
-		throw new Error('Enter a valid file name.');
-	}
-
-	return /\.(?:md|markdown|txt)$/i.test(trimmed) ? trimmed : `${trimmed}.md`;
+	const normalized =
+		trimmed && !/\.(?:md|markdown|txt)$/i.test(trimmed) ? `${trimmed}.md` : trimmed;
+	return Schema.decodeUnknownResult(MarkdownFileName)(normalized).pipe(
+		Result.mapError(() => ({ message: 'Enter a valid file name.' }))
+	);
 }
 
 export function fallbackFileNames(
-	name: string,
+	name: MarkdownFileName,
 	date: Date
 ): { readonly markdown: string; readonly sidecar: string } {
-	const normalized = normalizeMarkdownFileName(name);
-	const extension = normalized.match(/\.(?:md|markdown|txt)$/i)?.[0] ?? '.md';
+	const extension = name.match(/\.(?:md|markdown|txt)$/i)?.[0] ?? '.md';
 	const timestamp = date.toISOString().replace('T', '-').replace(/[:.]/g, '-');
-	const markdown = `${normalized.slice(0, -extension.length)}-${timestamp}${extension}`;
+	const markdown = `${name.slice(0, -extension.length)}-${timestamp}${extension}`;
 
 	return { markdown, sidecar: sidecarName(markdown) };
 }

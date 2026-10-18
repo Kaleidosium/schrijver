@@ -51,7 +51,7 @@
 	const attachEditor: Attachment<HTMLDivElement> = (element) => untrack(() => {
 		let syncing = false;
 		let focused = false;
-		let focusFrame: number | undefined;
+		let destroyed = false;
 		let resolved = untrack(() => note.resolved);
 		const editor = new EditorView({
 			parent: element,
@@ -104,15 +104,26 @@
 				return;
 			}
 
-			focused = true;
-			focusFrame = requestAnimationFrame(() => {
+			const id = note.id;
+			let active = true;
+			const frame = requestAnimationFrame(() => {
+				if (!active || destroyed) {
+					return;
+				}
+
+				focused = true;
 				editor.requestMeasure();
 				editor.dispatch({
 					selection: EditorSelection.cursor(editor.state.doc.length)
 				});
 				editor.focus();
-				onAutofocus?.(note.id);
+				onAutofocus?.(id);
 			});
+
+			return () => {
+				active = false;
+				cancelAnimationFrame(frame);
+			};
 		});
 
 		$effect(() => {
@@ -153,10 +164,7 @@
 		});
 
 		return () => {
-			if (focusFrame !== undefined) {
-				cancelAnimationFrame(focusFrame);
-			}
-
+			destroyed = true;
 			editor.destroy();
 		};
 	});

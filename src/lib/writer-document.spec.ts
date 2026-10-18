@@ -1,13 +1,13 @@
 import { Result } from 'effect';
 import { decodeSidecar, decodeRecovery, encodeSidecar } from './writer-manuscript';
+import { resolveTextSelector } from './writer-anchor';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { describe, expect, it } from 'vite-plus/test';
 import {
 	fallbackFileNames,
 	hashText,
-	normalizeMarkdownFileName,
+	parseMarkdownFileName,
 	outlineItems,
-	resolveTextSelector,
 	sidecarName
 } from './writer-document';
 
@@ -154,17 +154,26 @@ describe('writer document helpers', () => {
 	});
 
 	it('creates matching, collision-resistant fallback file names', () => {
-		const first = fallbackFileNames('essay.md', new Date('2026-06-24T14:30:22.123Z'));
-		const second = fallbackFileNames('essay.md', new Date('2026-06-24T14:30:22.124Z'));
+		const name = Result.getOrThrow(parseMarkdownFileName('essay.md'));
+		const first = fallbackFileNames(name, new Date('2026-06-24T14:30:22.123Z'));
+		const second = fallbackFileNames(name, new Date('2026-06-24T14:30:22.124Z'));
 
 		expect(first).toEqual({
 			markdown: 'essay-2026-06-24-14-30-22-123Z.md',
 			sidecar: 'essay-2026-06-24-14-30-22-123Z.schrijver.json'
 		});
 		expect(second.markdown).not.toBe(first.markdown);
-		expect(normalizeMarkdownFileName('notes')).toBe('notes.md');
-		expect(normalizeMarkdownFileName(' essay.markdown ')).toBe('essay.markdown');
-		expect(normalizeMarkdownFileName('draft.TXT')).toBe('draft.TXT');
-		expect(() => normalizeMarkdownFileName('../notes')).toThrow('valid file name');
+		expect(Result.getOrThrow(parseMarkdownFileName('notes'))).toBe('notes.md');
+		expect(Result.getOrThrow(parseMarkdownFileName(' essay.markdown '))).toBe('essay.markdown');
+		expect(Result.getOrThrow(parseMarkdownFileName('draft.TXT'))).toBe('draft.TXT');
 	});
+
+	it.each(['', '   ', '../notes', 'folder\\notes'])(
+		'returns an expected filename failure for %j without throwing',
+		(name) => {
+			expect(parseMarkdownFileName(name)).toEqual(
+				Result.fail({ message: 'Enter a valid file name.' })
+			);
+		}
+	);
 });

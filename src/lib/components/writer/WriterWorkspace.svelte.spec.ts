@@ -945,3 +945,169 @@ test.each(['open', 'restore'] as const)(
 		await expect.element(note).toHaveTextContent('Second body');
 	}
 );
+
+test('a pending note confirmation is cancelled when delayed Open replaces reused manuscript and note IDs', async () => {
+	const sidecar = (body: string) => ({
+		version: 1,
+		projectId: 'copied-manuscript',
+		markdownFile: 'renamed.txt',
+		notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+	});
+	const folder = await scratchDirectory({
+		'renamed.txt': 'Second text',
+		'renamed.schrijver.json': JSON.stringify(sidecar('Second note'))
+	});
+	const pause = deferred();
+	let reading = false;
+	// Inject a delayed directory read after the picker has already completed.
+	vi.stubGlobal('showDirectoryPicker', async () => ({
+		values: async function* () {
+			reading = true;
+			await pause.promise;
+			yield await folder.getFileHandle('renamed.txt');
+			yield await folder.getFileHandle('renamed.schrijver.json');
+		},
+		getFileHandle: (name: string) => folder.getFileHandle(name)
+	}));
+	await render(WriterWorkspace);
+	await importFiles('First text', sidecar('First note'));
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await fileAction(/^Open /);
+	await expect.poll(() => reading).toBe(true);
+	await page.getByRole('button', { name: 'Delete note: Manuscript note' }).click();
+	const confirmation = page.getByRole('dialog', { name: 'Delete note', exact: true });
+	await expect.element(confirmation).toBeVisible();
+	pause.resolve();
+	await expect.element(editorBox()).toHaveTextContent('Second text');
+	await expect.element(confirmation).not.toBeInTheDocument();
+	const notesToggle = page.getByRole('button', { name: 'Notes', exact: true });
+	if (notesToggle.element().getAttribute('aria-pressed') !== 'true') {
+		await notesToggle.click();
+	}
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.toHaveTextContent('Second note');
+	// A fresh confirmation still works; the replaced request cannot consume its answer.
+	await page.getByRole('button', { name: 'Delete note: Manuscript note' }).click();
+	await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.toHaveTextContent('Second note');
+});
+
+test('unmount settles a note confirmation and remount restores the final retained note', async () => {
+	const component = await render(WriterWorkspace);
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	await userEvent.type(
+		page.getByRole('textbox', { name: "Writer's note", exact: true }),
+		'Retained note'
+	);
+	await page.getByRole('button', { name: 'Delete note: Manuscript note' }).click();
+	await expect
+		.element(page.getByRole('dialog', { name: 'Delete note', exact: true }))
+		.toBeVisible();
+	await component.unmount();
+	expect(recoveryText()).toContain('Retained note');
+	await render(WriterWorkspace);
+	await expect
+		.element(page.getByRole('dialog', { name: 'Delete note', exact: true }))
+		.not.toBeInTheDocument();
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.toHaveTextContent('Retained note');
+});
+
+test('pending editor layout, annotation refresh and navigation frames are cancelled before unmount and remount', async () => {
+	const component = await render(WriterWorkspace);
+	await importFiles('# Heading\n\nPassage', {
+		version: 1,
+		projectId: 'frame-owner',
+		markdownFile: 'renamed.txt',
+		notes: [{ id: 'frame-note', body: 'A note', createdAt: '', updatedAt: '', resolved: false }]
+	});
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Outline', exact: true }).click();
+	await new Promise<void>((resolve) =>
+		requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+	);
+	const element = editorBox().element();
+	const editor = element instanceof HTMLElement ? EditorView.findFromDOM(element) : null;
+	if (!editor) {
+		throw new Error('Missing manuscript editor');
+	}
+	const pending = new Map<number, FrameRequestCallback>();
+	let nextFrame = 100_000;
+	// Pause actual browser scheduling so the real adapters have pending work at teardown.
+	const schedule = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+		const id = ++nextFrame;
+		pending.set(id, callback);
+		return id;
+	});
+	const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+		pending.delete(id);
+	});
+	editor.dispatch({ changes: { from: editor.state.doc.length, insert: ' latest' } });
+	const heading = page.getByRole('button', { name: 'Jump to heading: Heading' }).element();
+	if (!(heading instanceof HTMLElement)) {
+		throw new Error('Missing heading button');
+	}
+	heading.click();
+	expect(pending.size).toBeGreaterThan(0);
+	await component.unmount();
+	expect(pending.size).toBe(0);
+	expect(recoveryText()).toContain('Passage latest');
+	schedule.mockRestore();
+	cancel.mockRestore();
+	await render(WriterWorkspace);
+	await expect.poll(() => editorBox().element().textContent).toContain('Passage latest');
+	await expect
+		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.toHaveTextContent('A note');
+});
+
+for (const exit of ['reader-close', 'unmount'] as const) {
+	test(`reader link highlight timers and detached listeners are released on ${exit}`, async () => {
+		const component = await render(WriterWorkspace);
+		await importFiles('Text[^one]\n\n[^one]: Footnote body', {
+			version: 1,
+			projectId: 'reader-owner',
+			markdownFile: 'renamed.txt',
+			notes: []
+		});
+		await page.getByRole('button', { name: 'View', exact: true }).click();
+		await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+		await userEvent.keyboard('{Escape}');
+		const reader = document.querySelector<HTMLElement>('[data-reader-mode]');
+		const link = reader?.querySelector<HTMLAnchorElement>('a[data-footnote-ref]');
+		const href = link?.getAttribute('href');
+		const target = href ? reader?.querySelector<HTMLElement>(href) : null;
+		if (!reader || !link || !target) {
+			throw new Error('Missing rendered footnote');
+		}
+		const scroll = vi.spyOn(target, 'scrollIntoView');
+		const originalTimer = globalThis.setTimeout.bind(globalThis);
+		let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+		vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay, ...args) => {
+			const id = originalTimer(callback, delay === 600 ? 60_000 : delay, ...args);
+			if (delay === 600 && callback.name === 'clearHighlight') {
+				highlightTimer = id;
+			}
+			return id;
+		});
+		const cancel = vi.spyOn(window, 'clearTimeout');
+		link.click();
+		expect(target.classList.contains('footnote-target-highlight')).toBe(true);
+		expect(highlightTimer).toBeDefined();
+		const pendingHighlight = highlightTimer;
+		if (exit === 'reader-close') {
+			await userEvent.keyboard('{Escape}');
+		} else {
+			await component.unmount();
+		}
+		expect(cancel).toHaveBeenCalledWith(pendingHighlight);
+		expect(target.classList.contains('footnote-target-highlight')).toBe(false);
+		link.click();
+		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+}

@@ -50,12 +50,7 @@ import {
 	type WriterRecoveryAccess
 } from './writer-browser';
 import { writeManuscriptPair } from './writer-file-effects';
-import {
-	fallbackFileNames,
-	hashText,
-	normalizeMarkdownFileName,
-	sidecarName
-} from './writer-document';
+import { fallbackFileNames, hashText, parseMarkdownFileName, sidecarName } from './writer-document';
 
 export type WriterActionOutcome =
 	| SaveOutcome
@@ -157,13 +152,6 @@ function isManuscriptFileName(name: string): boolean {
 	return /\.(?:md|markdown|txt)$/i.test(name);
 }
 
-function nameResult(name: string): Result.Result<string, PersistenceIssue> {
-	try {
-		return Result.succeed(normalizeMarkdownFileName(name));
-	} catch {
-		return Result.fail(invalid('Enter a valid file name.'));
-	}
-}
 function recoveryCall<A>(
 	call: () => Result.Result<A, PersistenceIssue>
 ): Result.Result<A, PersistenceIssue> {
@@ -453,14 +441,14 @@ export function createWriterController(
 				if (name === null) {
 					return cancelled('name');
 				}
-				const normalized = nameResult(name);
+				const normalized = parseMarkdownFileName(name);
 				if (Result.isFailure(normalized)) {
-					return failed('prepare', normalized.failure);
+					return failed('prepare', invalid(normalized.failure.message));
 				}
 				targetName = normalized.success;
 				if (!target) {
 					downloadTime = Math.max(new Date(capabilities.now()).getTime(), downloadTime + 1);
-					targetName = fallbackFileNames(targetName, new Date(downloadTime)).markdown;
+					targetName = fallbackFileNames(normalized.success, new Date(downloadTime)).markdown;
 				}
 				location = Object.freeze({
 					id: capabilities.id(),

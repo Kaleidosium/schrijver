@@ -119,6 +119,7 @@ export class ZedSearchPanel implements Panel {
 	private readonly wordBtn: HTMLButtonElement;
 	private readonly reBtn: HTMLButtonElement;
 	private readonly countBadge: HTMLSpanElement;
+	private readonly listeners = new AbortController();
 
 	private caseActive: boolean;
 	private wordActive: boolean;
@@ -152,44 +153,57 @@ export class ZedSearchPanel implements Panel {
 			this.replaceField.value = query.replace;
 		}
 
-		this.searchField.addEventListener('input', () => this.commit());
-		this.replaceField?.addEventListener('input', () => this.commit());
+		const listenerOptions = { signal: this.listeners.signal };
+		this.searchField.addEventListener('input', () => this.commit(), listenerOptions);
+		this.replaceField?.addEventListener('input', () => this.commit(), listenerOptions);
 
-		this.caseBtn.addEventListener('click', () => {
-			this.caseActive = !this.caseActive;
-			this.updateToggleStates();
-			this.commit();
-		});
+		this.caseBtn.addEventListener(
+			'click',
+			() => {
+				this.caseActive = !this.caseActive;
+				this.updateToggleStates();
+				this.commit();
+			},
+			listenerOptions
+		);
 
-		this.wordBtn.addEventListener('click', () => {
-			this.wordActive = !this.wordActive;
-			this.updateToggleStates();
-			this.commit();
-		});
+		this.wordBtn.addEventListener(
+			'click',
+			() => {
+				this.wordActive = !this.wordActive;
+				this.updateToggleStates();
+				this.commit();
+			},
+			listenerOptions
+		);
 
-		this.reBtn.addEventListener('click', () => {
-			this.reActive = !this.reActive;
-			this.updateToggleStates();
-			this.commit();
-		});
+		this.reBtn.addEventListener(
+			'click',
+			() => {
+				this.reActive = !this.reActive;
+				this.updateToggleStates();
+				this.commit();
+			},
+			listenerOptions
+		);
 
 		this.dom
 			.querySelector('button[name="select"]')
-			?.addEventListener('click', () => selectMatches(this.view));
+			?.addEventListener('click', () => selectMatches(this.view), listenerOptions);
 		this.dom
 			.querySelector('button[name="prev"]')
-			?.addEventListener('click', () => findPrevious(this.view));
+			?.addEventListener('click', () => findPrevious(this.view), listenerOptions);
 		this.dom
 			.querySelector('button[name="next"]')
-			?.addEventListener('click', () => findNext(this.view));
+			?.addEventListener('click', () => findNext(this.view), listenerOptions);
 		this.dom
 			.querySelector('button[name="replace"]')
-			?.addEventListener('click', () => replaceNext(this.view));
+			?.addEventListener('click', () => replaceNext(this.view), listenerOptions);
 		this.dom
 			.querySelector('button[name="replaceAll"]')
-			?.addEventListener('click', () => replaceAll(this.view));
+			?.addEventListener('click', () => replaceAll(this.view), listenerOptions);
 
-		this.dom.addEventListener('keydown', (e) => this.keydown(e));
+		this.dom.addEventListener('keydown', (e) => this.keydown(e), listenerOptions);
 		this.updateToggleStates();
 		this.updateMatchCount();
 	}
@@ -313,6 +327,10 @@ export class ZedSearchPanel implements Panel {
 		this.updateMatchCount();
 	}
 
+	public destroy(): void {
+		this.listeners.abort();
+	}
+
 	public get pos(): number {
 		return 80;
 	}
@@ -328,14 +346,12 @@ export function createZedSearchPanel(view: EditorView): Panel {
 
 export function openReplacePanel(view: EditorView): boolean {
 	openSearchPanel(view);
-	requestAnimationFrame(() => {
-		const replaceField = view.dom.querySelector(
-			'.cm-zed-search input[name="replace"]'
-		) as HTMLInputElement | null;
-		if (replaceField) {
-			replaceField.focus();
-			replaceField.select();
-		}
-	});
+	const replaceField = view.dom.querySelector<HTMLInputElement>(
+		'.cm-zed-search input[name="replace"]'
+	);
+	if (replaceField) {
+		replaceField.focus();
+		replaceField.select();
+	}
 	return true;
 }

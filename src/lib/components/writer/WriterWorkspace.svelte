@@ -54,7 +54,6 @@
     import {
         outlineItems,
         sidecarName,
-        resolveTextSelector,
         type OutlineItem,
     } from "#lib/writer-document.js";
     import { Dialog } from "bits-ui";
@@ -106,6 +105,7 @@
         deleteNote as deleteManuscriptNote,
         attachNote,
         editText,
+        resolveTextSelector,
         type Manuscript,
         type ManuscriptError,
         type WriterNote,
@@ -117,13 +117,11 @@
     import { clipboardPlanIsCurrent, type ClipboardContext } from "./writer-clipboard";
     import { planHemingwayTransaction, resolvedAnnotationPassages, projectNoteAnchor, projectFocusRanges } from "#lib/writer-editor-rules.js";
 
+    import { createWriterPreferences, DEFAULT_ZOOM } from "./writer-preferences";
+
     const sentenceSegmentation = resolveSentenceSegmentation();
     const RECOVERY_KEY = "schrijver:recovery:v1";
-    const ACTION_BAR_KEY = "schrijver:action-bar:v1";
-    const ZOOM_KEY = "schrijver:zoom:v1";
     const DEFAULT_FILE_NAME = "draft.md";
-    const MIN_ZOOM = 50;
-    const MAX_ZOOM = 300;
     const ZOOM_STEP = 10;
     const setFocusScope = StateEffect.define<FocusScope>();
     const focusScopeField = StateField.define<FocusScope>({
@@ -280,6 +278,7 @@
     let dialogs: WriterDialogBridge | undefined;
     let writer = $state.raw<WriterView | null>(null);
     const manuscript = $derived(writer?.work.manuscript);
+    const editingSession = $derived(writer?.work.sessionId);
     const draft = $derived(manuscript?.text ?? "");
     const fileName = $derived(writer?.fileName ?? DEFAULT_FILE_NAME);
     const dirty = $derived(writer?.dirty ?? false);
@@ -366,10 +365,15 @@
     let clipboardStatus = $state("");
     let fallbackInput: HTMLInputElement | undefined;
     let pendingOpenId: string | undefined;
-    let actionBarOpen = $state(loadInitialActionBar());
-    let zoomLevel = $state(loadInitialZoom());
+    let actionBarOpen = $state(true);
+    let zoomLevel = $state(DEFAULT_ZOOM);
+    let preferences: ReturnType<typeof createWriterPreferences> | undefined;
+    let metadata: Pick<ReturnType<typeof createWriterBrowser>, "id" | "now"> | undefined;
     let loadingProject = false;
     let noteRefreshFrame: number | undefined;
+    let notePositionFrame: number | undefined;
+    let scrollFrame: number | undefined;
+    let initialFrame: number | undefined;
 
     interface ConfirmModalState {
         readonly title: string;
@@ -386,10 +390,19 @@
     let alertModal = $state<AlertModalState | null>(null);
 
     function showConfirm(options: ConfirmModalState): Promise<boolean> {
+        if (!controller) { return Promise.resolve(false); }
+        cancelNoteConfirmation();
         return new Promise((resolve) => {
             confirmResolver = resolve;
             confirmModal = options;
         });
+    }
+
+    function cancelNoteConfirmation(): void {
+        const resolver = confirmResolver;
+        confirmResolver = null;
+        confirmModal = null;
+        resolver?.(false);
     }
 
     function handleConfirmResult(confirmed: boolean): void {
@@ -411,46 +424,13 @@
         editor?.focus();
     }
 
-    function loadInitialActionBar(): boolean {
-        try {
-            const raw = localStorage.getItem(ACTION_BAR_KEY);
-            return raw !== null ? raw === "true" : true;
-        } catch {
-            return true;
-        }
-    }
-
     function setActionBarOpen(open: boolean): void {
         actionBarOpen = open;
-        try {
-            localStorage.setItem(ACTION_BAR_KEY, String(open));
-        } catch {
-            // Ignore
-        }
-    }
-
-    function loadInitialZoom(): number {
-        try {
-            const raw = localStorage.getItem(ZOOM_KEY);
-            if (raw !== null) {
-                const parsed = Number(raw);
-                if (!Number.isNaN(parsed) && parsed >= MIN_ZOOM && parsed <= MAX_ZOOM) {
-                    return parsed;
-                }
-            }
-        } catch {
-            // Ignore
-        }
-        return 100;
+        preferences?.setActionBar(open);
     }
 
     function setZoom(nextZoom: number): void {
-        zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
-        try {
-            localStorage.setItem(ZOOM_KEY, String(zoomLevel));
-        } catch {
-            // Ignore
-        }
+        zoomLevel = preferences?.setZoom(nextZoom) ?? DEFAULT_ZOOM;
     }
 
     function zoomIn(): void {
@@ -589,7 +569,16 @@
     let footnoteHideTimer: ReturnType<typeof setTimeout> | undefined;
 
     const attachReaderNav: Attachment<HTMLDivElement> = (node) => {
+        const session = editingSession;
         let activeTrigger: HTMLElement | null = null;
+        const highlights = new Map<ReturnType<typeof setTimeout>, HTMLElement>();
+        const clearHighlights = () => {
+            for (const [timer, target] of highlights) {
+                clearTimeout(timer);
+                target.classList.remove("footnote-target-highlight");
+            }
+            highlights.clear();
+        };
 
         const clearHideTimer = () => {
             if (footnoteHideTimer) {
@@ -623,7 +612,7 @@
             }
 
             const id = href.slice(1);
-            const targetElement = document.getElementById(id);
+            const targetElement = node.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
             if (!targetElement) {
                 return;
             }
@@ -660,6 +649,7 @@
         };
 
         const onClick = (event: MouseEvent) => {
+            if (editingSession !== session) { return; }
             const link = (event.target as HTMLElement | null)?.closest("a");
             if (!link) {
                 return;
@@ -674,16 +664,19 @@
             footnotePopover = null;
             activeTrigger = null;
             const id = href.slice(1);
-            const targetElement = document.getElementById(id);
+            const targetElement = node.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
             if (targetElement) {
                 targetElement.scrollIntoView({
                     behavior: "smooth",
                     block: "nearest",
                 });
                 targetElement.classList.add("footnote-target-highlight");
-                setTimeout(() => {
+                const clearHighlight = () => {
+                    highlights.delete(timer);
                     targetElement.classList.remove("footnote-target-highlight");
-                }, 600);
+                };
+                const timer = setTimeout(clearHighlight, 600);
+                highlights.set(timer, targetElement);
             }
         };
 
@@ -694,6 +687,8 @@
 
         return () => {
             clearHideTimer();
+            clearHighlights();
+            footnotePopover = null;
             node.removeEventListener("pointerover", onPointerOver);
             node.removeEventListener("pointerout", onPointerOut);
             node.removeEventListener("scroll", onScroll);
@@ -746,7 +741,7 @@
                         const nextSearchOpen = searchPanelOpen(update.state);
                         if (searchOpen !== nextSearchOpen) {
                             searchOpen = nextSearchOpen;
-                            requestAnimationFrame(updateNotePositions);
+                            scheduleNotePositions();
                         }
 
                         if (update.docChanged) {
@@ -841,19 +836,24 @@
         let mounted = true;
         let sessionSerial = 0;
         let analysisRevision = -1;
-        let initialFrame: number | undefined;
         const lateIssues: PersistenceIssue[] = [];
         const reportIssue = (issue: PersistenceIssue): void => {
             lateIssues.push(issue);
             console.error("Writer workspace cleanup issue", issue);
         };
-        const work = prepareWork(createManuscript(crypto.randomUUID()), crypto.randomUUID(), 0, { kind: "new" });
+        preferences = createWriterPreferences(() => window.localStorage);
+        const initialPreferences = preferences.read();
+        actionBarOpen = initialPreferences.actionBarOpen;
+        zoomLevel = initialPreferences.zoom;
+        const browser = createWriterBrowser(window, document, RECOVERY_KEY);
+        metadata = browser;
+        const work = prepareWork(createManuscript(browser.id()), browser.id(), 0, { kind: "new" });
         if (Result.isFailure(work)) {
             throw new Error(work.failure.message);
         }
         dialogs = createWriterDialogs();
         const owner = createWriterController({ work: work.success, fileName: DEFAULT_FILE_NAME }, {
-            ...createWriterBrowser(window, document, RECOVERY_KEY), dialogs, lateIssue: reportIssue,
+            ...browser, dialogs, lateIssue: reportIssue,
         });
         controller = owner;
         const stopDialogs = dialogs.subscribe((requests) => { pendingDialogs = requests; });
@@ -879,6 +879,10 @@
                 return;
             }
             invalidateEditorWork();
+            cancelEditorFrames();
+            cancelNoteConfirmation();
+            alertModal = null;
+            footnotePopover = null;
             loadingProject = true;
             newerSnapshotEdits = false;
             activeNoteId = undefined;
@@ -895,7 +899,7 @@
             scheduleAnalysis("syntax");
             scheduleAnalysis("style");
             if (!readerMode) { editor.focus(); }
-            requestAnimationFrame(updateNotePositions);
+            scheduleNotePositions();
         });
         const installInitial = (): void => {
             if (!mounted) {
@@ -909,6 +913,7 @@
             editor = new EditorView({ parent: editorElement, state: createEditorState(view.work.manuscript.text, view.navigation) });
             refreshEditorState();
             initialFrame = requestAnimationFrame(() => {
+                initialFrame = undefined;
                 if (!mounted || !editor) {
                     return;
                 }
@@ -927,6 +932,8 @@
         return () => {
             mounted = false;
             invalidateEditorWork();
+            cancelEditorFrames();
+            cancelNoteConfirmation();
             scheduleRecovery();
             owner.flushRecovery();
             stopView();
@@ -934,17 +941,11 @@
             pendingOpenId = undefined;
             controller = undefined;
             dialogs = undefined;
+            preferences = undefined;
+            metadata = undefined;
             void owner.dispose().then((result) => { result.issues.forEach(reportIssue); }, (error: unknown) => {
                 reportIssue({ kind: "defect", reason: "io", message: String(error) });
             });
-            confirmResolver?.(false);
-            confirmResolver = null;
-            if (initialFrame !== undefined) {
-                cancelAnimationFrame(initialFrame);
-            }
-            if (noteRefreshFrame !== undefined) {
-                cancelAnimationFrame(noteRefreshFrame);
-            }
             editor?.destroy();
             editor = undefined;
         };
@@ -1031,9 +1032,11 @@
 
         if (readerMode) {
             event.preventDefault();
+            const target = editor;
+            const session = writer?.work.sessionId;
             readerMode = false;
             await tick();
-            editor?.focus();
+            if (editor === target && writer?.work.sessionId === session) { target?.focus(); }
         } else if (searchOpen && editor) {
             event.preventDefault();
             closeSearchPanel(editor);
@@ -1091,6 +1094,7 @@
         options: { y?: "nearest" | "center" | "start" | "end"; yMargin?: number } = { y: "nearest", yMargin: 48 },
         attempts = 5,
     ): void {
+        if (scrollFrame !== undefined) { cancelAnimationFrame(scrollFrame); scrollFrame = undefined; }
         const targetPos = Math.max(0, Math.min(pos, view.state.doc.length));
         const isTypewriter = view.state.field(typewriterModeField);
         const isEnd = targetPos === view.state.doc.length;
@@ -1112,7 +1116,8 @@
             return;
         }
 
-        requestAnimationFrame(() => {
+        scrollFrame = requestAnimationFrame(() => {
+            scrollFrame = undefined;
             if (!editor || editor !== view) {
                 return;
             }
@@ -1208,7 +1213,7 @@
             openSearchPanel(editor);
             searchOpen = true;
         }
-        requestAnimationFrame(updateNotePositions);
+        scheduleNotePositions();
     }
 
     function setReviewModeValue(nextReviewMode: boolean): void {
@@ -1240,7 +1245,7 @@
     function setNotesOpen(enabled: boolean): void {
         notesOpen = enabled;
         scheduleRecovery();
-        requestAnimationFrame(updateNotePositions);
+        scheduleNotePositions();
     }
 
     function openProject(): void {
@@ -1283,16 +1288,16 @@
     function manuscriptLabel(name: string): string { return name.replace(/\.(?:md|markdown|txt)$/i, ""); }
 
     function addNote(forceDocument = false): void {
-        if (!editor || !manuscript) {
+        if (!editor || !manuscript || !metadata) {
             return;
         }
 
         const selection = editor.state.selection.main;
         const hasSelection = forceDocument !== true && !selection.empty;
-        const id = crypto.randomUUID();
+        const id = metadata.id();
         const added = addManuscriptNote(manuscript, {
             id,
-            now: new Date().toISOString(),
+            now: metadata.now(),
             ...(hasSelection ? { selection: { from: selection.from, to: selection.to } } : {}),
         });
         if (!acceptManuscript(added)) {
@@ -1333,19 +1338,19 @@
     }
 
     function updateNote(id: string, body: string): void {
-        if (!manuscript) {
+        if (!manuscript || !metadata) {
             return;
         }
-        if (acceptManuscript(updateNoteBody(manuscript, id, body, new Date().toISOString()))) {
+        if (acceptManuscript(updateNoteBody(manuscript, id, body, metadata.now()))) {
             notesChanged();
         }
     }
 
     function resolveNote(id: string, resolved: boolean): void {
-        if (!manuscript) {
+        if (!manuscript || !metadata) {
             return;
         }
-        if (acceptManuscript(setNoteResolved(manuscript, id, resolved, new Date().toISOString()))) {
+        if (acceptManuscript(setNoteResolved(manuscript, id, resolved, metadata.now()))) {
             notesChanged();
         }
     }
@@ -1354,7 +1359,10 @@
         if (!manuscript) {
             return;
         }
+        const owner = controller;
+        const session = writer?.work.sessionId;
         const note = notes.find((candidate) => candidate.id === id);
+        if (!note || !owner || session === undefined) { return; }
         const isAnnotation = Boolean(note?.selection);
         const quoteSnippet = note?.selection?.quote?.trim();
         const description = quoteSnippet
@@ -1368,7 +1376,7 @@
             destructive: true,
         });
 
-        if (!confirmed) {
+        if (!confirmed || controller !== owner || writer?.work.sessionId !== session || !manuscript) {
             return;
         }
 
@@ -1384,7 +1392,7 @@
     }
 
     function reattachNote(id: string): void {
-        if (!manuscript) {
+        if (!manuscript || !metadata) {
             return;
         }
         const note = notes.find((candidate) => candidate.id === id);
@@ -1399,7 +1407,7 @@
             manuscript,
             id,
             { from: selection.from, to: selection.to },
-            new Date().toISOString(),
+            metadata.now(),
         );
         if (acceptManuscript(attached)) {
             notesChanged();
@@ -1458,7 +1466,7 @@
 
     function refreshNoteDisplay(): void {
         editor?.dispatch({ effects: refreshNotes.of(undefined) });
-        requestAnimationFrame(updateNotePositions);
+        scheduleNotePositions();
     }
 
     function remapNotes(
@@ -1507,6 +1515,21 @@
 
     function buildNoteViews(): NoteView[] {
         return notes.map((note) => ({ note, ...projectNoteAnchor(note, draft), top: noteTops[note.id] ?? 0 }));
+    }
+
+    function cancelEditorFrames(): void {
+        if (initialFrame !== undefined) { cancelAnimationFrame(initialFrame); initialFrame = undefined; }
+        if (noteRefreshFrame !== undefined) { cancelAnimationFrame(noteRefreshFrame); noteRefreshFrame = undefined; }
+        if (notePositionFrame !== undefined) { cancelAnimationFrame(notePositionFrame); notePositionFrame = undefined; }
+        if (scrollFrame !== undefined) { cancelAnimationFrame(scrollFrame); scrollFrame = undefined; }
+    }
+
+    function scheduleNotePositions(): void {
+        if (!editor || notePositionFrame !== undefined) { return; }
+        notePositionFrame = requestAnimationFrame(() => {
+            notePositionFrame = undefined;
+            updateNotePositions();
+        });
     }
 
     function updateNotePositions(): void {
@@ -1857,14 +1880,14 @@
                     update.viewportChanged ||
                     update.geometryChanged
                 ) {
-                    requestAnimationFrame(updateNotePositions);
+                    scheduleNotePositions();
                 }
             }
         },
         {
             eventHandlers: {
                 scroll: () => {
-                    requestAnimationFrame(updateNotePositions);
+                    scheduleNotePositions();
                     return false;
                 },
             },
