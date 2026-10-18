@@ -1,5 +1,6 @@
 import { EditorSelection, EditorState, StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
+import { SearchQuery } from '@codemirror/search';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
@@ -455,3 +456,54 @@ for (const width of [1280, 360]) {
 		expect(before.headerRight).toBeLessThanOrEqual(width);
 	});
 }
+
+test('injected search-count failure is visible in the actual panel and recovers through invalid regex and normal counts', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'word other word');
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	const find = page.getByRole('textbox', { name: 'Find', exact: true });
+	await find.fill('word');
+	await expect
+		.element(page.getByLabelText('Match count', { exact: true }))
+		.toHaveTextContent('0/2');
+	const geometry = () => {
+		const panel = document.querySelector('.cm-zed-search');
+		const badge = document.querySelector('.cm-search-count-badge');
+		const surface = document.getElementById('writing-surface');
+		if (!panel || !badge || !surface) {
+			throw new Error('Missing mounted search layout');
+		}
+		return {
+			panelHeight: panel.getBoundingClientRect().height,
+			badgeWidth: badge.getBoundingClientRect().width,
+			editorTop: surface.getBoundingClientRect().top
+		};
+	};
+	const before = geometry();
+	// Inject only the counting boundary; stock CodeMirror is not expected to routinely throw.
+	const cursor = vi.spyOn(SearchQuery.prototype, 'getCursor').mockImplementation(() => {
+		throw new Error('Injected count cursor failure');
+	});
+	await find.fill('other');
+	const unavailable = page.getByLabelText('Match count unavailable', { exact: true });
+	await expect.element(unavailable).toHaveTextContent('—');
+	await expect
+		.element(unavailable)
+		.toHaveAttribute('title', 'Match count unavailable: Injected count cursor failure');
+	await expect.element(find).toHaveFocus();
+	expect(geometry()).toEqual(before);
+	cursor.mockRestore();
+	await page.getByRole('button', { name: 'Use regular expression', exact: true }).click();
+	await find.fill('[');
+	const count = page.getByLabelText('Match count', { exact: true });
+	await expect.element(count).toHaveTextContent('0/0');
+	await expect.element(count).not.toHaveAttribute('title');
+	await expect.element(find).toHaveFocus();
+	await find.fill('word');
+	await expect.element(count).toHaveTextContent('0/2');
+	await expect.element(count).not.toHaveAttribute('title');
+	await page.getByRole('button', { name: 'Next match', exact: true }).click();
+	await expect.element(count).toHaveTextContent('1/2');
+	await find.fill('');
+	await expect.element(count).toHaveTextContent('0/0');
+});

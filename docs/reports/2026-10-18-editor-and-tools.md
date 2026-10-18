@@ -44,3 +44,17 @@ The browser regression suite mounts the actual workspace/controller/CodeMirror/S
 Clipboard capability success/failure/delay and analysis-boundary failures/delays are explicitly injected. Separate server tests reject the actual lazy import factories for compromise/write-good and prove they are not loaded before requested. Actual unmocked lazy analyzers are also exercised in Chromium. Composition coverage dispatches representative CodeMirror `input.type.compose` transactions through the real Hemingway filter; it does **not** claim native OS IME coverage. Geometry checks at 1280 px and 360 px preserve header height, header bounds, and editor top through loading/failure/retry. Native OS clipboard permissions/UI, native IME and native chooser flows were not exercised here; ticket 04's coordinator native-file evidence remains in its own report.
 
 Non-abortable clipboard writes may still change the external clipboard after cancellation; this code only prevents stale editor mutation/focus. Dynamic import/tool work may finish after interest closes, but its result is ignored. The existing single-slot recovery race and external partial-write limits are unchanged. Rollback is local code rollback; no stored-data migration is needed.
+
+## Review correction — 2026-10-18
+
+The initial checkpoint above is `d7fcd5d`. Spec review found that the actual search panel still used a compatibility helper that erased unexpected count failures to `0/0`. The panel now consumes `calculateSearchResult` directly: failures display `—` in the existing count badge with accessible label `Match count unavailable` and a title containing the reason. Empty/invalid queries retain `0/0`, normal queries retain current/total counts and the 1,000-match cap, and recovery clears the failure label/title. The unused erasing helper was removed; no alert, focus change, retry mechanism or extra UI row was added.
+
+The added actual-workspace Chromium regression injects a throwing `SearchQuery.getCursor` only at the counting boundary. It verifies the visible/accessibility failure, unchanged panel height/badge width/editor top and Find focus, invalid-regex `0/0` recovery, normal `0/2` then `1/2` navigation, and empty-query `0/0`. This is an injected exceptional boundary, not evidence that stock CodeMirror routinely throws.
+
+- `CI=true vp install --frozen-lockfile`: passed, already up to date.
+- `vp test --run --project server src/lib/components/writer/writer-search-panel.spec.ts`: **10 passed**. `vp test --run --project client src/lib/components/writer/WriterWorkspace.editor.svelte.spec.ts -t 'search-count failure' --reporter verbose`: **1 passed, 21 skipped**.
+- Final `vp test --run`: **278 passed across 14 files** (221 server, 57 Chromium). `vp run check`: zero Svelte errors/warnings. `vp check --no-fmt`: zero warnings/lint/type errors in 49 files. Changed-file `vp fmt --check` and `git diff --check` passed.
+- Full `vp check` retains only the unchanged `docs/research/effect-v4-browser-contract.md` formatting blocker. The remote analyzer and native clipboard/IME limits above remain unchanged; this correction edits no Svelte component or native clipboard/IME path.
+- `vp run build`, after Svelte sync/check: static prerender/adapter passed. Page chunk **1,036.56 kB / 326.76 kB gzip**, **+0.26 / +0.07 kB** from the initial ticket 05 checkpoint. Existing chunk/color warnings remain. No new responsiveness sample was needed for this count-badge correction.
+
+The coordinator's tracker and canonical checkout remain untouched; nothing was pushed/deployed.

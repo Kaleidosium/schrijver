@@ -67,11 +67,6 @@ export function calculateSearchResult(state: EditorState, query: SearchQuery): S
 	}
 }
 
-export function calculateMatchStats(state: EditorState, query: SearchQuery): MatchStats {
-	const result = calculateSearchResult(state, query);
-	return result.kind === 'matches' ? result.stats : { current: 0, total: 0 };
-}
-
 function getSearchPanelHtml(): string {
 	return `
 <div class="cm-search-row">
@@ -206,9 +201,18 @@ export class ZedSearchPanel implements Panel {
 	}
 
 	private updateMatchCount(): void {
-		const stats = calculateMatchStats(this.view.state, this.query);
+		const result = calculateSearchResult(this.view.state, this.query);
+		if (result.kind === 'failed') {
+			this.countBadge.textContent = '—';
+			this.countBadge.setAttribute('aria-label', 'Match count unavailable');
+			this.countBadge.title = `Match count unavailable: ${result.message}`;
+			return;
+		}
+		const stats = result.kind === 'matches' ? result.stats : { current: 0, total: 0 };
 		const totalStr = stats.total >= 1000 ? '999+' : String(stats.total);
 		this.countBadge.textContent = `${stats.current}/${totalStr}`;
+		this.countBadge.setAttribute('aria-label', 'Match count');
+		this.countBadge.removeAttribute('title');
 	}
 
 	private commit(): void {
