@@ -10,6 +10,7 @@
 	interface Props {
 		readonly activeNoteId?: string | undefined;
 		readonly autofocusNoteId?: string | undefined;
+		readonly editingSessionId: string | undefined;
 		readonly guideOpen: boolean;
 		readonly noteViews: readonly NoteView[];
 		readonly notesOpen: boolean;
@@ -32,6 +33,7 @@
 	const {
 		activeNoteId,
 		autofocusNoteId,
+		editingSessionId,
 		guideOpen,
 		noteViews,
 		notesOpen,
@@ -144,13 +146,15 @@
 								{view.anchorLabel}
 							</span>
 						{/if}
-						<WriterNoteEditor
-							autofocus={autofocusNoteId === view.note.id}
-							note={view.note}
-							onAutofocus={onAutofocusNote}
-							onEscape={onEscapeNote}
-							onUpdate={onUpdateNote}
-						/>
+						{#key editingSessionId}
+							<WriterNoteEditor
+								autofocus={autofocusNoteId === view.note.id}
+								note={view.note}
+								onAutofocus={onAutofocusNote}
+								onEscape={onEscapeNote}
+								onUpdate={onUpdateNote}
+							/>
+						{/key}
 						<div class="flex justify-end gap-3xs">
 							{#if view.orphaned}
 								<button

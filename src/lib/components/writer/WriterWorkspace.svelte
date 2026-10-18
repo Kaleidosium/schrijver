@@ -2143,6 +2143,7 @@
     </div>
     <section id="writing-surface" class="relative min-h-0 flex-1 overflow-hidden p-0" aria-label="Writing surface">
         <WriterPanels
+            editingSessionId={writer?.work.sessionId}
             {activeNoteId}
             {autofocusNoteId}
             {guideOpen}

@@ -5,6 +5,7 @@ import WriterWorkspace from './WriterWorkspace.svelte';
 import { Result } from 'effect';
 import { decodeRecovery } from '#lib/writer-manuscript.js';
 import { hashText } from '#lib/writer-document.js';
+import { EditorView } from '@codemirror/view';
 import '../../../routes/layout.css';
 
 const scratch = vi.hoisted(() => ({ key: '' }));
@@ -255,6 +256,20 @@ async function fileAction(name: RegExp): Promise<void> {
 	await page.getByRole('menuitem', { name }).click();
 }
 const editorBox = () => page.getByRole('textbox', { name: 'Markdown manuscript' });
+function noteEditorSelection(element: HTMLElement | SVGElement): {
+	readonly anchor: number;
+	readonly head: number;
+} {
+	if (!(element instanceof HTMLElement)) {
+		throw new Error('Expected an HTML note editor');
+	}
+	const editor = EditorView.findFromDOM(element);
+	if (!editor) {
+		throw new Error('Missing note editor');
+	}
+	const { anchor, head } = editor.state.selection.main;
+	return { anchor, head };
+}
 const saveStatus = () => page.getByTestId('save-status');
 const notices = () => page.getByLabelText('Save and recovery notices');
 const replacementDialog = () => page.getByRole('dialog', { name: 'Unsaved changes' });
@@ -716,18 +731,22 @@ test('injected picker cancellation and write permission denial leave files, reco
 });
 
 test('reconnecting recovered work asks for incomplete v1 evidence, retains history, then later Open is ordinary replacement', async () => {
+	const noteSidecar = (body: string) => ({
+		version: 1,
+		projectId: 'recovered-id',
+		markdownFile: 'scratch.md',
+		notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+	});
 	const folder = await scratchDirectory({
 		'scratch.md': 'Disk original',
-		'scratch.schrijver.json': JSON.stringify({
-			version: 1,
-			projectId: 'recovered-id',
-			markdownFile: 'scratch.md',
-			notes: []
-		})
+		'scratch.schrijver.json': JSON.stringify(noteSidecar('Disk note'))
 	});
 	localStorage.setItem(
 		scratch.key,
-		recoveryWire('Recovered edits', { baselineHash: hashText('Disk original') })
+		recoveryWire('Recovered edits', {
+			baselineHash: hashText('Disk original'),
+			sidecar: noteSidecar('Recovered note')
+		})
 	);
 	const picker = vi.fn(async () => folder);
 	vi.stubGlobal('showDirectoryPicker', picker);
@@ -735,12 +754,25 @@ test('reconnecting recovered work asks for incomplete v1 evidence, retains histo
 	await expect.element(editorBox()).toHaveTextContent('Recovered edits');
 	await editorBox().click();
 	await userEvent.keyboard('{End} more');
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	await note.click();
+	await userEvent.keyboard('{End} edited');
+	await expect.element(note).toHaveTextContent('Recovered note edited');
+	await userEvent.keyboard(selectAll);
+	const noteSelection = noteEditorSelection(note.element());
 	await fileAction(/^Open /);
 	await page
 		.getByRole('dialog', { name: 'Reconnect recovered work' })
 		.getByRole('button', { name: 'Keep recovered work', exact: true })
 		.click();
 	await expect.element(editorBox()).toHaveTextContent('Recovered edits more');
+	expect(noteEditorSelection(note.element())).toEqual(noteSelection);
+	await note.click();
+	await userEvent.keyboard(
+		navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
+	);
+	await expect.element(note).toHaveTextContent('Recovered note');
 	await editorBox().click();
 	await userEvent.keyboard(
 		navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
@@ -867,3 +899,49 @@ test('mounted workspace installs one lifecycle/recovery listener set and removes
 		1
 	);
 });
+
+test.each(['open', 'restore'] as const)(
+	'%s replacement resets note history and selection when copies reuse manuscript and note IDs',
+	async (replacement) => {
+		const sidecar = (body: string) => ({
+			version: 1,
+			projectId: 'copied-manuscript',
+			markdownFile: 'renamed.txt',
+			notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+		});
+		await render(WriterWorkspace);
+		await importFiles('Same manuscript text', sidecar('First body'));
+		await page.getByRole('button', { name: 'Notes', exact: true }).click();
+		const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+		await note.click();
+		await userEvent.keyboard('{End} edited');
+		await expect.element(note).toHaveTextContent('First body edited');
+		await userEvent.keyboard(selectAll);
+		if (replacement === 'open') {
+			await importFiles('Same manuscript text', sidecar('Second body'));
+		} else {
+			publishOther(
+				recoveryWire('Same manuscript text', {
+					sidecar: sidecar('Second body'),
+					context: { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: true }
+				})
+			);
+			await page.getByRole('button', { name: 'Restore other copy' }).click();
+		}
+		await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
+		await expect.element(note).toHaveTextContent('Second body');
+		const installedSelection = noteEditorSelection(note.element());
+		await note.click();
+		await userEvent.keyboard(
+			navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
+		);
+		await expect.element(note).toHaveTextContent('Second body');
+		expect(installedSelection).toMatchObject({ anchor: 0, head: 0 });
+		await userEvent.keyboard('{End} new edit');
+		await expect.element(note).toHaveTextContent('Second body new edit');
+		await userEvent.keyboard(
+			navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
+		);
+		await expect.element(note).toHaveTextContent('Second body');
+	}
+);
