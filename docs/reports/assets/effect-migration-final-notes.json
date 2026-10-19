@@ -1,0 +1,12 @@
+{
+	"label": "final-notes",
+	"environment": "Headless Chromium, localhost vp dev, 1440x1000, default tools, two animation frames after each inserted character. Includes automation/frame overhead; comparison only.",
+	"manuscriptCharacters": 19586,
+	"notes": 25,
+	"insertedCharacters": 34,
+	"medianMs": 32.299999999813735,
+	"p95Ms": 33.60000000009313,
+	"minimumMs": 31.5,
+	"maximumMs": 41.3000000002794,
+	"errors": []
+}
