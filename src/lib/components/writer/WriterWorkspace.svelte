@@ -295,6 +295,9 @@
         writer?.outcome?.kind === "downloads-requested" ? "Downloads requested · work remains unsaved" :
         writer && writer.action.kind !== "idle" ? "Document action in progress…" :
         writer?.work.recoveredFrom && dirty && !writer.work.location ? "Recovered work · save to files when ready" : "");
+    const actionLabel = $derived(writer?.action.kind === "saving" ? "Saving…" :
+        writer?.outcome?.kind === "downloads-requested" ? "Downloads requested" :
+        writer && writer.action.kind !== "idle" ? "Working…" : actionStatus ? "Recovered work" : "");
     const actionProblem = $derived.by(() => {
         const result = writer?.outcome;
         if (result?.kind === "failed") {
@@ -1918,6 +1921,8 @@
             <span class="min-w-0 truncate" title={fileName}>{fileName}</span>
             {#if saveStatus}<span aria-hidden="true">·</span>{/if}
             <span class={saveStatus ? "shrink-0 text-accent-ink" : "sr-only"} data-testid="save-status" role="status" aria-live="polite">{saveStatus}</span>
+            {#if actionLabel}<span aria-hidden="true">·</span>{/if}
+            <span class={actionLabel ? "shrink-0" : "sr-only"} aria-live="polite" title={actionStatus || undefined}><span aria-hidden="true">{actionLabel}</span><span id="writer-file-status" aria-label="File status" class="sr-only">{actionStatus}</span></span>
         </div>
     </div>
     <WriterToolbar

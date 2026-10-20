@@ -364,6 +364,12 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	await entered.promise;
 	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(wideTop);
 	await expect.element(page.getByLabelText('File status')).toHaveTextContent('Saving snapshot…');
+	expect(
+		page.getByRole('button', { name: 'File', exact: true }).element().textContent?.trim()
+	).toBe('File');
+	expect(
+		page.getByLabelText('File status').element().closest('[aria-label="Manuscript header"]')
+	).not.toBeNull();
 	await note.click();
 	await userEvent.keyboard('{End} newer note');
 	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
@@ -1131,6 +1137,7 @@ for (const width of [1280, 360]) {
 			.getByLabelText('Open file', { exact: true })
 			.upload(new File(['# Heading\n\nA quiet draft.'], name));
 		await expect.poll(() => saveStatus().element().textContent).toBe('');
+		await expect.poll(() => page.getByLabelText('File status').element().textContent).toBe('');
 		const header = page.getByLabelText('Manuscript header');
 		const cleanFilename = header.element().querySelector('[title]')?.getBoundingClientRect();
 		if (!cleanFilename) {

@@ -4,11 +4,11 @@
 	"narrowTop": 65,
 	"earlier": {
 		"markdown": "A captured draft.",
-		"notes": "{\n  \"version\": 1,\n  \"projectId\": \"1301ed68-9cea-481f-919f-b757971042a4\",\n  \"markdownFile\": \"scratch.md\",\n  \"notes\": [\n    {\n      \"id\": \"de3809d0-d1ea-4c3f-95e2-1793e9a0f104\",\n      \"body\": \"A captured note.\",\n      \"createdAt\": \"2026-10-20T05:22:06.293Z\",\n      \"updatedAt\": \"2026-10-20T05:22:06.317Z\",\n      \"resolved\": false\n    }\n  ]\n}\n"
+		"notes": "{\n  \"version\": 1,\n  \"projectId\": \"bf95e087-4314-4436-a8d1-09e206d4e272\",\n  \"markdownFile\": \"scratch.md\",\n  \"notes\": [\n    {\n      \"id\": \"500c3177-0ffc-4f58-ac0c-246ac8ab238e\",\n      \"body\": \"A captured note.\",\n      \"createdAt\": \"2026-10-20T05:36:59.732Z\",\n      \"updatedAt\": \"2026-10-20T05:36:59.756Z\",\n      \"resolved\": false\n    }\n  ]\n}\n"
 	},
 	"latest": {
 		"markdown": "A captured draft. Newer text.",
-		"notes": "{\n  \"version\": 1,\n  \"projectId\": \"1301ed68-9cea-481f-919f-b757971042a4\",\n  \"markdownFile\": \"scratch.md\",\n  \"notes\": [\n    {\n      \"id\": \"de3809d0-d1ea-4c3f-95e2-1793e9a0f104\",\n      \"body\": \"A captured note. Newer note.\",\n      \"createdAt\": \"2026-10-20T05:22:06.293Z\",\n      \"updatedAt\": \"2026-10-20T05:22:06.534Z\",\n      \"resolved\": false\n    }\n  ]\n}\n"
+		"notes": "{\n  \"version\": 1,\n  \"projectId\": \"bf95e087-4314-4436-a8d1-09e206d4e272\",\n  \"markdownFile\": \"scratch.md\",\n  \"notes\": [\n    {\n      \"id\": \"500c3177-0ffc-4f58-ac0c-246ac8ab238e\",\n      \"body\": \"A captured note. Newer note.\",\n      \"createdAt\": \"2026-10-20T05:36:59.732Z\",\n      \"updatedAt\": \"2026-10-20T05:36:59.938Z\",\n      \"resolved\": false\n    }\n  ]\n}\n"
 	},
 	"earlierWarning": "Newer edits are unsaved",
 	"latestStatus": ""

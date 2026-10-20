@@ -95,7 +95,7 @@
 			"viewport": 360,
 			"editorTop": 65,
 			"status": "A very long manuscript filename that still leaves the warning readable.md · Unsaved",
-			"focus": null
+			"focus": "Markdown manuscript"
 		},
 		{
 			"name": "wide-analysis",
@@ -107,7 +107,7 @@
 			"viewport": 1280,
 			"editorTop": 65,
 			"status": "A very long manuscript filename that still leaves the warning readable.md · Unsaved",
-			"focus": null
+			"focus": "Markdown manuscript"
 		}
 	]
 }

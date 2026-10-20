@@ -95,6 +95,15 @@ async function readerMode(): Promise<void> {
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('article')).toBeVisible();
 }
+async function expectToolReady(tool: 'Syntax' | 'Style'): Promise<void> {
+	const status = page.getByLabelText(`${tool} status`, { exact: true });
+	await expect.element(status).toHaveTextContent(`${tool}: ready`);
+	expect(status.element().classList.contains('sr-only')).toBe(true);
+	expect(page.getByRole('button', { name: tool, exact: true }).element().textContent?.trim()).toBe(
+		tool
+	);
+}
+
 async function toggleTool(tool: 'Syntax' | 'Style', enabled = true): Promise<void> {
 	await page.getByRole('button', { name: tool, exact: true }).click();
 	await page
@@ -295,10 +304,10 @@ test('optional tools remain off until enabled and actual lazy analyzers produce 
 	expect(analyzeStyle).not.toHaveBeenCalled();
 	await expect.element(page.getByText('Syntax:', { exact: false })).not.toBeInTheDocument();
 	await toggleTool('Syntax');
-	await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+	await expectToolReady('Syntax');
 	await expect.poll(() => document.querySelectorAll('.cm-pos').length).toBeGreaterThan(0);
 	await toggleTool('Style');
-	await expect.element(page.getByText('Style: ready', { exact: true })).toBeVisible();
+	await expectToolReady('Style');
 	await expect.poll(() => document.querySelectorAll('.cm-lintRange').length).toBeGreaterThan(0);
 });
 
@@ -333,7 +342,7 @@ test('injected analysis-boundary failure exposes retry and does not retry automa
 	expect(analyzeStyle).toHaveBeenCalledTimes(1);
 	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
 	await page.getByRole('button', { name: 'Retry style', exact: true }).click();
-	await expect.element(page.getByText('Style: ready', { exact: true })).toBeVisible();
+	await expectToolReady('Style');
 	expect(analyzeStyle).toHaveBeenCalledTimes(2);
 	expect(vi.mocked(analyzeStyle).mock.calls[1]?.[0]).toBe('A very good draft. More writing.');
 });
@@ -363,7 +372,7 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 			await component.unmount();
 		}
 		if (change !== 'disabled' && change !== 'closed') {
-			await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+			await expectToolReady('Syntax');
 		}
 		pause.reject(new Error('Injected obsolete syntax analysis failure'));
 		await settleBrowser();
@@ -373,7 +382,7 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 		if (change === 'disabled' || change === 'closed') {
 			await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
 		} else {
-			await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+			await expectToolReady('Syntax');
 		}
 	});
 }
@@ -442,6 +451,29 @@ test('injected obsolete successful syntax projection cannot render after disable
 	await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
 });
 
+function expectAdjacentChevrons(): void {
+	for (const label of ['File', 'Edit', 'View', 'Focus', 'Syntax', 'Style']) {
+		const control = page.getByRole('button', { name: label, exact: true }).element();
+		const text = Array.from(control.querySelectorAll('span')).find(
+			(span) => span.childElementCount === 0 && span.textContent === label
+		);
+		const chevron = control.querySelector('svg');
+		if (!text || !chevron) {
+			throw new Error(`Missing ${label} label or chevron`);
+		}
+		const textRect = text.getBoundingClientRect();
+		const chevronRect = chevron.getBoundingClientRect();
+		const gap = chevronRect.left - textRect.right;
+		expect(getComputedStyle(chevron).width).toBe('14px');
+		expect(getComputedStyle(chevron).height).toBe('14px');
+		expect(
+			Math.abs((chevronRect.top + chevronRect.bottom - textRect.top - textRect.bottom) / 2)
+		).toBeLessThan(1);
+		expect(gap, `${label} chevron gap`).toBeGreaterThanOrEqual(0);
+		expect(gap, `${label} chevron gap`).toBeLessThanOrEqual(7);
+	}
+}
+
 for (const width of [1280, 360]) {
 	test(`injected tool loading/failure/retry keeps header and editor geometry fixed at ${width}px`, async () => {
 		const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
@@ -465,8 +497,10 @@ for (const width of [1280, 360]) {
 			};
 		};
 		const before = geometry();
+		expectAdjacentChevrons();
 		await toggleTool('Syntax');
 		await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+		expectAdjacentChevrons();
 		expect(geometry()).toEqual(before);
 		pause.reject(new Error('Injected compact tool failure'));
 		await expect
@@ -474,16 +508,18 @@ for (const width of [1280, 360]) {
 			.toBeVisible();
 		expect(geometry()).toEqual(before);
 		await page.getByRole('button', { name: 'Retry syntax', exact: true }).click();
-		await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+		await expectToolReady('Syntax');
 		expect(geometry()).toEqual(before);
 		expect(before.headerRight).toBeLessThanOrEqual(width);
 		expect(before.headerHeight).toBe(24);
+		expectAdjacentChevrons();
 		const clipboard = injectedClipboard();
 		clipboard.readText.mockRejectedValueOnce(new Error('Injected clipboard denial'));
 		await editAction('Paste');
 		await expect
 			.element(clipboardStatus())
 			.toHaveTextContent('Paste failed: Injected clipboard denial');
+		expectAdjacentChevrons();
 		expect(geometry()).toEqual(before);
 	});
 }

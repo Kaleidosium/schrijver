@@ -143,15 +143,12 @@
 	}: Props = $props();
 
 	const clipboardLabel = $derived(
-		clipboardStatus.includes('context changed') ? 'Action cancelled' :
-		clipboardStatus.includes('failed:') ? clipboardStatus.split(':')[0] :
-		clipboardStatus === 'Clipboard is empty.' ? 'Clipboard empty' :
-		clipboardStatus.includes('restricted') ? 'Restricted' : clipboardStatus
-	);
-	const actionLabel = $derived(
-		actionStatus === 'Saving snapshot…' ? 'Saving…' :
-		actionStatus.startsWith('Downloads requested') ? 'Downloads' :
-		actionStatus.startsWith('Recovered') ? 'Recovered' : actionStatus ? 'Working…' : ''
+		clipboardStatus.includes('context changed') ? 'Cancelled' :
+		clipboardStatus.includes('failed:') ? 'Failed' :
+		clipboardStatus === 'Clipboard is empty.' ? 'Empty' :
+		clipboardStatus.includes('restricted') ? 'Read only' :
+		clipboardStatus === 'Reading clipboard…' ? 'Reading…' :
+		clipboardStatus === 'Copying…' ? 'Copying…' : ''
 	);
 	const feedbackIssue = $derived(
 		syntaxStatus.kind === 'failed' || styleStatus.kind === 'failed' ||
@@ -183,12 +180,8 @@
 							class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink"
 							type="button"
 						>
-							<span class="flex h-6 w-14 min-w-0 flex-col items-start justify-center">
-								<span class="leading-3">File</span>
-								<span aria-live="polite" class="block w-full shrink-0 overflow-x-auto whitespace-nowrap text-[0.65rem] font-normal leading-3"
-									style:height={actionStatus ? '0.75rem' : '0'} title={actionStatus}><span aria-hidden="true">{actionLabel}</span><span id="writer-file-status" aria-label="File status" class="sr-only">{actionStatus}</span></span>
-							</span>
-							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+							<span>File</span>
+							<ChevronDown size={14} class="opacity-70 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 						</Toolbar.Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
@@ -247,12 +240,11 @@
 							class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
 							type="button"
 						>
-							<span class="flex h-6 w-20 min-w-0 flex-col items-start justify-center">
-								<span class="leading-3">Edit</span>
-								<span aria-live="polite" class="block w-full shrink-0 overflow-x-auto whitespace-nowrap text-[0.65rem] font-normal leading-3"
-									style:height={clipboardStatus ? '0.75rem' : '0'} title={clipboardStatus}><span aria-hidden="true">{clipboardLabel}</span><span id="writer-edit-status" aria-label="Clipboard status" class="sr-only">{clipboardStatus}</span></span>
+							<span class="flex h-[26px] w-12 flex-col items-start justify-center">
+								<span class="flex items-center gap-1.5 leading-3"><span>Edit</span><ChevronDown size={14} class="opacity-70 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" /></span>
+								<span aria-live="polite" class="block w-full shrink-0 whitespace-nowrap text-[0.65rem] font-normal leading-3"
+									style:height={clipboardLabel ? '0.75rem' : '0'} title={clipboardStatus}><span aria-hidden="true">{clipboardLabel}</span><span id="writer-edit-status" aria-label="Clipboard status" class="sr-only">{clipboardStatus}</span></span>
 							</span>
-							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 						</Toolbar.Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
@@ -361,7 +353,7 @@
 							type="button"
 						>
 							<span>View</span>
-							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+							<ChevronDown size={14} class="opacity-70 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 						</Toolbar.Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
@@ -501,7 +493,7 @@
 							data-mode={focusMode || typewriterMode ? 'on' : 'off'}
 						>
 							<span>Focus</span>
-							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+							<ChevronDown size={14} class="opacity-70 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 						</Toolbar.Button>
 					{/snippet}
 				</DropdownMenu.Trigger>
@@ -620,8 +612,8 @@
 								class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
 								data-mode={syntaxMode ? 'on' : 'off'}
 							>
-								<span class="w-22 whitespace-nowrap text-left text-[0.72rem]" id="writer-syntax-status" aria-live="polite" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>Syntax{#if syntaxStatus.kind !== 'off'}: {syntaxStatus.kind}{/if}</span>
-								<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+								<span>Syntax</span>
+								<ChevronDown size={14} class="opacity-70 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 							</Toolbar.Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
@@ -667,9 +659,12 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span class="inline-flex w-6 shrink-0">
+			<span class="inline-flex w-16 shrink-0 items-center gap-1 whitespace-nowrap text-[0.65rem] font-normal">
+				<span id="writer-syntax-status" aria-label="Syntax status" aria-live="polite" class={syntaxStatus.kind === 'ready' || syntaxStatus.kind === 'off' ? 'sr-only' : undefined} title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
+					{#if syntaxStatus.kind !== 'off'}<span class="sr-only">{'Syntax: '}</span>{syntaxStatus.kind}{/if}
+				</span>
 				{#if syntaxStatus.kind === 'failed'}
-					<button type="button" class="text-[0.7rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry syntax" onclick={onRetrySyntax}>Retry</button>
+					<button type="button" class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry syntax" onclick={onRetrySyntax}>Retry</button>
 				{/if}
 			</span>
 			</div>
@@ -688,8 +683,8 @@
 								class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
 								data-mode={reviewMode ? 'on' : 'off'}
 							>
-								<span class="w-22 whitespace-nowrap text-left text-[0.72rem]" id="writer-style-status" aria-live="polite" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>Style{#if styleStatus.kind !== 'off'}: {styleStatus.kind}{/if}</span>
-								<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+								<span>Style</span>
+								<ChevronDown size={14} class="opacity-70 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 							</Toolbar.Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
@@ -736,9 +731,12 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span class="inline-flex w-6 shrink-0">
+			<span class="inline-flex w-16 shrink-0 items-center gap-1 whitespace-nowrap text-[0.65rem] font-normal">
+				<span id="writer-style-status" aria-label="Style status" aria-live="polite" class={styleStatus.kind === 'ready' || styleStatus.kind === 'off' ? 'sr-only' : undefined} title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
+					{#if styleStatus.kind !== 'off'}<span class="sr-only">{'Style: '}</span>{styleStatus.kind}{/if}
+				</span>
 				{#if styleStatus.kind === 'failed'}
-					<button type="button" class="text-[0.7rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry style" onclick={onRetryStyle}>Retry</button>
+					<button type="button" class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry style" onclick={onRetryStyle}>Retry</button>
 				{/if}
 			</span>
 			</div>
