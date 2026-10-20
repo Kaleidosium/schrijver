@@ -1635,7 +1635,7 @@
             target.dispatch(syntax ? { effects: setSyntaxMode.of(syntaxMode) } : setDiagnostics(target.state, []));
         });
         if (status.kind !== "loading") { return; }
-        const timer = setTimeout(async () => {
+        const runAnalysis = async (canRetry = true): Promise<void> => {
             if (!isCurrent()) { return; }
             const text = target.state.doc.toString();
             const parts = { ...syntaxParts };
@@ -1645,6 +1645,11 @@
                 : { tool: "style" as const, ranges: await analyzeStyle(text, checks) });
             if (!isCurrent() || result.kind === "closed" || result.kind === "stale") { return; }
             if (result.kind === "failed") {
+                if (canRetry) {
+                    const retryTimer = setTimeout(() => void runAnalysis(false), 300);
+                    if (syntax) { syntaxTimer = retryTimer; } else { styleTimer = retryTimer; }
+                    return;
+                }
                 const failed: ToolStatus = { kind: "failed", message: result.issue.message };
                 if (syntax) { syntaxStatus = failed; } else { styleStatus = failed; }
                 return;
@@ -1658,7 +1663,8 @@
                 styleStatus = { kind: "ready" };
                 target.dispatch(setDiagnostics(target.state, result.value.ranges));
             }
-        }, delay);
+        };
+        const timer = setTimeout(() => void runAnalysis(), delay);
         if (syntax) { syntaxTimer = timer; } else { styleTimer = timer; }
     }
 

@@ -326,8 +326,40 @@ test('optional tools remain off until enabled and actual lazy analyzers produce 
 	await expect.poll(() => document.querySelectorAll('.cm-lintRange').length).toBeGreaterThan(0);
 });
 
-test('injected analysis-boundary failure exposes retry and does not retry automatically while typing', async () => {
-	vi.mocked(analyzeStyle).mockRejectedValueOnce(new Error('Injected style analysis failure'));
+for (const tool of ['Syntax', 'Style'] as const) {
+	test(`injected transient ${tool} failure retries quietly and restores real analysis`, async () => {
+		const analyze = tool === 'Syntax' ? vi.mocked(analyzeSyntax) : vi.mocked(analyzeStyle);
+		analyze.mockRejectedValueOnce(new Error('Injected transient analysis failure'));
+		await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'The writer quickly wrote a very good sentence.');
+		const retry = page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true });
+		let exposedRetry = false;
+		const observer = new MutationObserver(() => {
+			exposedRetry ||=
+				document.querySelector(`[aria-label="Retry ${tool.toLowerCase()}"]`) !== null;
+		});
+		observer.observe(document.body, { childList: true, subtree: true });
+		try {
+			await toggleTool(tool);
+			await expectToolReady(tool);
+			expect(analyze).toHaveBeenCalledTimes(2);
+			expect(exposedRetry).toBe(false);
+			await expect.element(retry).not.toBeInTheDocument();
+			await expect
+				.poll(
+					() => document.querySelectorAll(tool === 'Syntax' ? '.cm-pos' : '.cm-lintRange').length
+				)
+				.toBeGreaterThan(0);
+		} finally {
+			observer.disconnect();
+		}
+	});
+}
+
+test('injected persistent analysis failure stops after one automatic retry and allows a manual retry', async () => {
+	vi.mocked(analyzeStyle)
+		.mockRejectedValueOnce(new Error('Injected style analysis failure'))
+		.mockRejectedValueOnce(new Error('Injected repeated style analysis failure'));
 	await render(WriterWorkspace);
 	await userEvent.type(editorBox(), 'A very good draft.');
 	await page.getByRole('button', { name: 'Focus', exact: true }).click();
@@ -354,12 +386,12 @@ test('injected analysis-boundary failure exposes retry and does not retry automa
 	await userEvent.type(editorBox(), ' More writing.');
 	// Longer than the editor's 900ms quiet period: failed state is not an automatic retry loop.
 	await new Promise((resolve) => setTimeout(resolve, 1000));
-	expect(analyzeStyle).toHaveBeenCalledTimes(1);
+	expect(analyzeStyle).toHaveBeenCalledTimes(2);
 	await expectToolFailure('Style');
 	await page.getByRole('button', { name: 'Retry style', exact: true }).click();
 	await expectToolReady('Style');
-	expect(analyzeStyle).toHaveBeenCalledTimes(2);
-	expect(vi.mocked(analyzeStyle).mock.calls[1]?.[0]).toBe('A very good draft. More writing.');
+	expect(analyzeStyle).toHaveBeenCalledTimes(3);
+	expect(vi.mocked(analyzeStyle).mock.calls[2]?.[0]).toBe('A very good draft. More writing.');
 });
 
 for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] as const) {
@@ -401,6 +433,18 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 		}
 	});
 }
+
+test('a pending automatic retry is cancelled when its workspace closes', async () => {
+	vi.mocked(analyzeStyle).mockRejectedValue(new Error('Injected persistent analysis failure'));
+	const component = await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'A draft.');
+	await toggleTool('Style');
+	await expect.poll(() => vi.mocked(analyzeStyle).mock.calls.length).toBe(1);
+	await settleBrowser();
+	await component.unmount();
+	await new Promise((resolve) => setTimeout(resolve, 400));
+	expect(analyzeStyle).toHaveBeenCalledTimes(1);
+});
 
 test('injected confirmed Cut/Paste dispatch once and Copy remains available for a read-only manuscript', async () => {
 	const clipboard = injectedClipboard();
@@ -511,6 +555,7 @@ for (const width of [1280, 850, 360]) {
 		const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
 		vi.mocked(analyzeSyntax)
 			.mockImplementationOnce(() => pause.promise)
+			.mockRejectedValueOnce(new Error('Injected repeated compact tool failure'))
 			.mockResolvedValue([]);
 		await page.viewport(width, 800);
 		await render(WriterWorkspace);

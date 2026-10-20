@@ -664,7 +664,7 @@
 				{#if syntaxStatus.kind !== 'off'}<span>{'Syntax: '}</span>{syntaxStatus.kind}{/if}
 			</span>
 			{#if syntaxStatus.kind === 'failed'}
-				<button type="button" class="ml-1 text-[0.65rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry syntax" title={syntaxStatus.message} onclick={onRetrySyntax}>Retry</button>
+				<button type="button" class="ml-1 min-h-6 cursor-pointer rounded px-1.5 text-[0.72rem] leading-none text-muted underline-offset-4 transition-colors hover:text-accent-ink hover:underline focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1" aria-label="Retry syntax" title={syntaxStatus.message} onclick={onRetrySyntax}>Retry</button>
 			{/if}
 			</div>
 
@@ -734,7 +734,7 @@
 				{#if styleStatus.kind !== 'off'}<span>{'Style: '}</span>{styleStatus.kind}{/if}
 			</span>
 			{#if styleStatus.kind === 'failed'}
-				<button type="button" class="ml-1 text-[0.65rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry style" title={styleStatus.message} onclick={onRetryStyle}>Retry</button>
+				<button type="button" class="ml-1 min-h-6 cursor-pointer rounded px-1.5 text-[0.72rem] leading-none text-muted underline-offset-4 transition-colors hover:text-accent-ink hover:underline focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1" aria-label="Retry style" title={styleStatus.message} onclick={onRetryStyle}>Retry</button>
 			{/if}
 			</div>
 
