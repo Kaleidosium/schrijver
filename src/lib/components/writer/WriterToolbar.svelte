@@ -142,6 +142,10 @@
 		typewriterMode
 	}: Props = $props();
 
+	let fileMenuOpen = $state(false);
+	let editMenuOpen = $state(false);
+	let viewMenuOpen = $state(false);
+	let focusMenuOpen = $state(false);
 	let syntaxMenuOpen = $state(false);
 	let styleMenuOpen = $state(false);
 	let syntaxButton = $state<HTMLButtonElement | null>(null);
@@ -185,7 +189,12 @@
 	style:opacity={feedbackIssue ? 1 : undefined}
 	style:transition={feedbackIssue ? 'none' : undefined}
 >
-	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
+	<!-- Menu focus scopes can restore a tooltip trigger during setup; the menu owns hints until closed. -->
+	<Tooltip.Provider
+		delayDuration={400}
+		skipDelayDuration={200}
+		disabled={fileMenuOpen || editMenuOpen || viewMenuOpen || focusMenuOpen || syntaxMenuOpen || styleMenuOpen}
+	>
 		<!-- Keep keyboard focus rings inside the scroller without changing the toolbar bounds. -->
 		<Toolbar.Root
 			class="-m-1 flex w-[calc(100%+0.5rem)] flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain p-1 scrollbar-none [&::-webkit-scrollbar]:hidden"
@@ -194,7 +203,7 @@
 			<!-- LEFT CLUSTER: File, Edit, View, Outline, Notes -->
 
 			<!-- 1. File (Dropdown Menu containing New, Open, Save, Save as) -->
-			<DropdownMenu.Root>
+			<DropdownMenu.Root bind:open={fileMenuOpen}>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props: triggerProps })}
 						<Toolbar.Button
@@ -254,7 +263,7 @@
 			</DropdownMenu.Root>
 
 			<!-- 2. Edit (Windows 11 Notepad-like Dropdown Menu) -->
-			<DropdownMenu.Root>
+			<DropdownMenu.Root bind:open={editMenuOpen}>
 				<DropdownMenu.Trigger disabled={readerMode}>
 					{#snippet child({ props: triggerProps })}
 						<Toolbar.Button
@@ -370,7 +379,7 @@
 			</DropdownMenu.Root>
 
 			<!-- 3. View (Dropdown Menu containing Zoom and Action bar toggle) -->
-			<DropdownMenu.Root>
+			<DropdownMenu.Root bind:open={viewMenuOpen}>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props: triggerProps })}
 						<Toolbar.Button
@@ -509,7 +518,7 @@
 			<!-- RIGHT CLUSTER: Focus, Hemingway, Syntax, Style, Search, Shortcuts -->
 
 			<!-- 5. Focus (Dropdown Menu) -->
-			<DropdownMenu.Root>
+			<DropdownMenu.Root bind:open={focusMenuOpen}>
 				<DropdownMenu.Trigger disabled={readerMode}>
 					{#snippet child({ props: triggerProps })}
 						<Toolbar.Button
