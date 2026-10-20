@@ -57,7 +57,7 @@
         type OutlineItem,
     } from "#lib/writer-document.js";
     import { Dialog } from "bits-ui";
-    import { createHotkeys } from "@tanstack/svelte-hotkeys";
+    import { createHotkey, createHotkeys } from "@tanstack/svelte-hotkeys";
     import { tick, untrack } from "svelte";
     import WriterActionDialog from "./WriterActionDialog.svelte";
     import { createWriterController, type WriterController, type WriterView } from "#lib/writer-controller.js";
@@ -1024,9 +1024,17 @@
         { ignoreInputs: false, preventDefault: true, stopPropagation: true },
     );
 
+    // Let menus and dialogs consume Escape on the document before the workspace.
+    createHotkey("Escape", handleEscape, () => ({
+        target: window,
+        enabled: readerMode || searchOpen,
+        ignoreInputs: false,
+        preventDefault: false,
+        stopPropagation: false,
+    }));
+
     async function handleEscape(event: KeyboardEvent): Promise<void> {
-        // Menus and dialogs handle Escape on the document before this window handler.
-        if (event.key !== "Escape" || event.defaultPrevented) {
+        if (event.defaultPrevented) {
             return;
         }
 
@@ -1898,8 +1906,6 @@
 <svelte:head>
 	<title>{dirty ? '• ' : ''}{fileName && fileName !== DEFAULT_FILE_NAME ? manuscriptLabel(fileName) : 'draft'} - schrijver</title>
 </svelte:head>
-
-<svelte:window onkeydown={handleEscape} />
 
 <a
 	href="#writing-surface"

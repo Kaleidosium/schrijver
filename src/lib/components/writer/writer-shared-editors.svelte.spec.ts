@@ -1,6 +1,7 @@
 import { closeSearchPanel, getSearchQuery, openSearchPanel, search } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
+import { getHotkeyManager } from '@tanstack/svelte-hotkeys';
 import { Result } from 'effect';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
@@ -24,7 +25,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-function searchEditor(): EditorView {
+function searchEditor(readOnly = false): EditorView {
 	const parent = document.createElement('div');
 	document.body.append(parent);
 	hosts.push(parent);
@@ -33,6 +34,8 @@ function searchEditor(): EditorView {
 		state: EditorState.create({
 			doc: 'word other word',
 			extensions: [
+				EditorState.readOnly.of(readOnly),
+				EditorState.allowMultipleSelections.of(true),
 				search({ top: true, createPanel: createZedSearchPanel }),
 				keymap.of([{ key: 'Mod-h', run: openReplacePanel }]),
 				EditorView.contentAttributes.of({ 'aria-label': 'Search test manuscript' })
@@ -74,6 +77,84 @@ test('the actual Replace shortcut focuses a newly mounted and already open searc
 	await expect.element(page.getByRole('textbox', { name: 'Replace', exact: true })).toHaveFocus();
 });
 
+test('search hotkeys navigate and select matches while search buttons retain native Enter behavior', async () => {
+	const editor = searchEditor();
+	openSearchPanel(editor);
+	const find = page.getByRole('textbox', { name: 'Find', exact: true });
+	await userEvent.fill(find, 'word');
+	await userEvent.keyboard('{Enter}{Enter}');
+	expect(editor.state.selection.main.from).toBe(11);
+	await userEvent.keyboard('{Shift>}{Enter}{/Shift}');
+	expect(editor.state.selection.main.from).toBe(0);
+	await userEvent.keyboard('{Alt>}{Enter}{/Alt}');
+	expect(editor.state.selection.ranges.map(({ from, to }) => [from, to])).toEqual([
+		[0, 4],
+		[11, 15]
+	]);
+
+	const matchCase = page.getByRole('button', { name: 'Match case', exact: true });
+	matchCase.element().focus();
+	await userEvent.keyboard('{Enter}');
+	expect(getSearchQuery(editor.state).caseSensitive).toBe(true);
+});
+
+test('search option hotkeys stay scoped to the panel and are removed when it closes', async () => {
+	const editor = searchEditor();
+	const manager = getHotkeyManager();
+	const initialCount = manager.getRegistrationCount();
+	openSearchPanel(editor);
+	const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
+	for (const [key, option] of [
+		['c', 'caseSensitive'],
+		['w', 'wholeWord'],
+		['r', 'regexp']
+	] as const) {
+		await userEvent.keyboard(`{${modifier}>}{Alt>}${key}{/Alt}{/${modifier}}`);
+		expect(getSearchQuery(editor.state)[option]).toBe(true);
+	}
+	editor.focus();
+	await userEvent.keyboard(`{${modifier}>}{Alt>}c{/Alt}{/${modifier}}`);
+	expect(getSearchQuery(editor.state).caseSensitive).toBe(true);
+	closeSearchPanel(editor);
+	expect(manager.getRegistrationCount()).toBe(initialCount);
+	openSearchPanel(editor);
+	await userEvent.keyboard(`{${modifier}>}{Alt>}c{/Alt}{/${modifier}}`);
+	expect(getSearchQuery(editor.state).caseSensitive).toBe(false);
+});
+
+test('replace hotkeys replace one match or every match from the replacement field', async () => {
+	const editor = searchEditor();
+	openReplacePanel(editor);
+	await userEvent.fill(page.getByRole('textbox', { name: 'Find', exact: true }), 'word');
+	await userEvent.fill(page.getByRole('textbox', { name: 'Replace', exact: true }), 'text');
+	await userEvent.keyboard('{Enter}');
+	expect(
+		editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)
+	).toBe('word');
+	await userEvent.keyboard('{Enter}');
+	expect(editor.state.doc.toString()).toBe('text other word');
+	await userEvent.keyboard('{Alt>}{Enter}{/Alt}');
+	expect(editor.state.doc.toString()).toBe('text other text');
+});
+
+test('read-only search works without registering replacement hotkeys outside the panel', async () => {
+	const editor = searchEditor(true);
+	openSearchPanel(editor);
+	await expect
+		.element(page.getByRole('textbox', { name: 'Replace', exact: true }))
+		.not.toBeInTheDocument();
+	await userEvent.fill(page.getByRole('textbox', { name: 'Find', exact: true }), 'word');
+	await userEvent.keyboard('{Enter}{Enter}');
+	expect(editor.state.selection.main.from).toBe(11);
+
+	const outside = document.createElement('textarea');
+	document.body.append(outside);
+	hosts.push(outside);
+	outside.focus();
+	await userEvent.keyboard('{Enter}');
+	expect(outside.value).toBe('\n');
+});
+
 for (const change of ['closed', 'destroyed'] as const) {
 	test(`detached search controls cannot dispatch after the panel is ${change}`, () => {
 		const editor = searchEditor();
@@ -83,6 +164,9 @@ for (const change of ['closed', 'destroyed'] as const) {
 		if (!panel || !find) {
 			throw new Error('Missing mounted search panel');
 		}
+		const registrations = [...getHotkeyManager().registrations.state.values()].filter(
+			({ target }) => target === panel || panel.contains(target instanceof Node ? target : null)
+		);
 		if (change === 'closed') {
 			closeSearchPanel(editor);
 			openSearchPanel(editor);
@@ -90,6 +174,10 @@ for (const change of ['closed', 'destroyed'] as const) {
 			editors.splice(editors.indexOf(editor), 1);
 			editor.destroy();
 		}
+		expect(registrations.length).toBeGreaterThan(0);
+		expect(registrations.every(({ id }) => !getHotkeyManager().registrations.state.has(id))).toBe(
+			true
+		);
 		const dispatch = vi.spyOn(editor, 'dispatch');
 		find.value = 'obsolete';
 		find.dispatchEvent(new Event('input', { bubbles: true }));

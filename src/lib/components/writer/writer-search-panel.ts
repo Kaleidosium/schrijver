@@ -12,7 +12,11 @@ import {
 } from '@codemirror/search';
 import type { EditorState } from '@codemirror/state';
 import type { EditorView, Panel, ViewUpdate } from '@codemirror/view';
-import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+import {
+	formatForDisplay,
+	getHotkeyManager,
+	type HotkeyRegistrationHandle
+} from '@tanstack/svelte-hotkeys';
 
 export interface MatchStats {
 	readonly current: number;
@@ -114,12 +118,13 @@ export class ZedSearchPanel implements Panel {
 	private readonly view: EditorView;
 	private query: SearchQuery;
 	private readonly searchField: HTMLInputElement;
-	private readonly replaceField: HTMLInputElement;
+	private readonly replaceField: HTMLInputElement | null;
 	private readonly caseBtn: HTMLButtonElement;
 	private readonly wordBtn: HTMLButtonElement;
 	private readonly reBtn: HTMLButtonElement;
 	private readonly countBadge: HTMLSpanElement;
 	private readonly listeners = new AbortController();
+	private readonly hotkeys: HotkeyRegistrationHandle[];
 
 	private caseActive: boolean;
 	private wordActive: boolean;
@@ -142,7 +147,7 @@ export class ZedSearchPanel implements Panel {
 		}
 
 		this.searchField = this.dom.querySelector('input[name="search"]')!;
-		this.replaceField = this.dom.querySelector('input[name="replace"]')!;
+		this.replaceField = this.dom.querySelector('input[name="replace"]');
 		this.caseBtn = this.dom.querySelector('button[name="case"]')!;
 		this.wordBtn = this.dom.querySelector('button[name="word"]')!;
 		this.reBtn = this.dom.querySelector('button[name="re"]')!;
@@ -203,7 +208,21 @@ export class ZedSearchPanel implements Panel {
 			.querySelector('button[name="replaceAll"]')
 			?.addEventListener('click', () => replaceAll(this.view), listenerOptions);
 
-		this.dom.addEventListener('keydown', (e) => this.keydown(e), listenerOptions);
+		const manager = getHotkeyManager();
+		const hotkeys = [
+			{ hotkey: 'Escape', callback: () => closeSearchPanel(this.view), target: this.dom },
+			{ hotkey: 'Mod+Alt+C', callback: () => this.caseBtn.click(), target: this.dom },
+			{ hotkey: 'Mod+Alt+W', callback: () => this.wordBtn.click(), target: this.dom },
+			{ hotkey: 'Mod+Alt+R', callback: () => this.reBtn.click(), target: this.dom },
+			{ hotkey: 'Enter', callback: () => findNext(this.view), target: this.searchField },
+			{ hotkey: 'Shift+Enter', callback: () => findPrevious(this.view), target: this.searchField },
+			{ hotkey: 'Alt+Enter', callback: () => selectMatches(this.view), target: this.searchField },
+			{ hotkey: 'Enter', callback: () => replaceNext(this.view), target: this.replaceField },
+			{ hotkey: 'Alt+Enter', callback: () => replaceAll(this.view), target: this.replaceField }
+		] as const;
+		this.hotkeys = hotkeys.flatMap(({ hotkey, callback, target }) =>
+			target ? [manager.register(hotkey, callback, { target, ignoreInputs: false })] : []
+		);
 		this.updateToggleStates();
 		this.updateMatchCount();
 	}
@@ -245,53 +264,6 @@ export class ZedSearchPanel implements Panel {
 		this.updateMatchCount();
 	}
 
-	private keydown(e: KeyboardEvent): void {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			closeSearchPanel(this.view);
-			return;
-		}
-
-		const isMod = e.metaKey || e.ctrlKey;
-
-		if (isMod && e.altKey) {
-			const key = e.key.toLowerCase();
-			if (key === 'c' || key === 'w' || key === 'r') {
-				e.preventDefault();
-				if (key === 'c') {
-					this.caseActive = !this.caseActive;
-				} else if (key === 'w') {
-					this.wordActive = !this.wordActive;
-				} else {
-					this.reActive = !this.reActive;
-				}
-				this.updateToggleStates();
-				this.commit();
-				return;
-			}
-		}
-
-		if (e.key === 'Enter') {
-			if (e.target === this.searchField) {
-				e.preventDefault();
-				if (e.altKey) {
-					selectMatches(this.view);
-				} else if (e.shiftKey) {
-					findPrevious(this.view);
-				} else {
-					findNext(this.view);
-				}
-			} else if (e.target === this.replaceField) {
-				e.preventDefault();
-				if (e.altKey) {
-					replaceAll(this.view);
-				} else {
-					replaceNext(this.view);
-				}
-			}
-		}
-	}
-
 	public update(update: ViewUpdate): void {
 		for (const tr of update.transactions) {
 			for (const effect of tr.effects) {
@@ -329,6 +301,9 @@ export class ZedSearchPanel implements Panel {
 
 	public destroy(): void {
 		this.listeners.abort();
+		for (const hotkey of this.hotkeys) {
+			hotkey.unregister();
+		}
 	}
 
 	public get pos(): number {
