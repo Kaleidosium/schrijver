@@ -1922,7 +1922,7 @@
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
     <div class="min-w-0">
-    <div class="flex h-6 min-w-0 items-center justify-center px-(--editor-inline-space) font-sans text-[0.75rem] font-normal text-muted" aria-label="Manuscript header">
+    <div class="flex h-6 min-w-0 items-center justify-center border-b border-rule px-(--editor-inline-space) font-sans text-[0.75rem] font-normal text-muted" aria-label="Manuscript header">
         <div class="flex min-w-0 max-w-full items-center gap-2">
             <span class="min-w-0 truncate" title={fileName}>{fileName}</span>
             {#if saveStatus}<span aria-hidden="true">·</span>{/if}

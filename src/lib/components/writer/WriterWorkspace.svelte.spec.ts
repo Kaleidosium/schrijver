@@ -1169,7 +1169,7 @@ for (const width of [1280, 360]) {
 			const warning = saveStatus().element().getBoundingClientRect();
 			expect(warning.right).toBeLessThanOrEqual(width);
 			expect(header.element().getBoundingClientRect().height).toBe(24);
-			expect(getComputedStyle(header.element()).borderBottomWidth).toBe('0px');
+			expect(getComputedStyle(header.element()).borderBottomWidth).toBe('1px');
 			expect(getComputedStyle(header.element()).animationName).toBe('none');
 			expect(getComputedStyle(saveStatus().element()).fontWeight).toBe('400');
 		};
