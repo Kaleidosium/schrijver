@@ -215,7 +215,7 @@
 						collisionPadding={8}
 						sticky="always"
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={10}
+						sideOffset={12}
 					>
 						{#if actionStatus}
 							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{actionStatus}</p>
@@ -279,7 +279,7 @@
 						collisionPadding={8}
 						sticky="always"
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={10}
+						sideOffset={12}
 					>
 						{#if clipboardStatus}
 							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{clipboardStatus}</p>
@@ -389,7 +389,7 @@
 						collisionPadding={8}
 						sticky="always"
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={10}
+						sideOffset={12}
 					>
 						<DropdownMenu.Item
 							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded px-1 py-1 select-none outline-none data-highlighted:bg-page data-highlighted:text-ink"
@@ -465,7 +465,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={10}
+						sideOffset={12}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Manuscript outline</span>
@@ -494,7 +494,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={10}
+						sideOffset={12}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Writer's notes</span>
@@ -530,7 +530,7 @@
 						collisionPadding={8}
 						sticky="always"
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={10}
+						sideOffset={12}
 					>
 						<DropdownMenu.RadioGroup
 							value={focusMode ? focusScope : 'off'}
@@ -617,7 +617,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={10}
+						sideOffset={12}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Hemingway mode (forward-only writing)</span>
@@ -655,7 +655,7 @@
 							collisionPadding={8}
 							sticky="always"
 							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-							sideOffset={10}
+							sideOffset={12}
 							onCloseAutoFocus={(event) => {
 								if (syntaxStatus.kind === 'failed') {
 									syntaxMenuOpen = false;
@@ -731,7 +731,7 @@
 							collisionPadding={8}
 							sticky="always"
 							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-							sideOffset={10}
+							sideOffset={12}
 							onCloseAutoFocus={(event) => {
 								if (styleStatus.kind === 'failed') {
 									styleMenuOpen = false;
@@ -799,7 +799,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={10}
+						sideOffset={12}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Find in manuscript</span>
@@ -825,7 +825,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={10}
+						sideOffset={12}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Keyboard shortcuts</span>

@@ -95,7 +95,7 @@
 						align="start"
 						collisionPadding={8}
 						side="top"
-						sideOffset={6}
+						sideOffset={12}
 						class="z-50 min-w-48 rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.78rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
 					>
 						<DropdownMenu.Item
@@ -193,7 +193,7 @@
 					<Tooltip.Portal>
 						<Tooltip.Content
 							side="top"
-							sideOffset={6}
+							sideOffset={12}
 							class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 						>
 							<span>{label}</span>
@@ -336,7 +336,7 @@
 			<Popover.Content
 				align="end"
 				side="top"
-				sideOffset={8}
+				sideOffset={12}
 				class="z-50 w-72 max-w-[calc(100vw-1.5rem)] rounded-md border border-rule bg-paper/98 p-4 font-sans text-[0.78rem] text-ink shadow-[0_12px_32px_rgba(0,0,0,0.08),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
 			>
 				<div class="mb-3 flex items-center justify-between border-b border-rule pb-2.5">

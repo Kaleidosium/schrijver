@@ -8,12 +8,12 @@ This answers `Establish the Effect 4 browser contract` (`.scratch/effect-v4-fcis
 
 **Effect 4 is stable. The currently published `latest` release is `effect@4.0.5`.** The official release announcement dates Effect 4.0 to September 30, 2026. A direct read of the npm registry on the observation date returned these tags:
 
-| npm tag | Version |
-| --- | --- |
-| `latest`, `staging` | `4.0.5` |
-| `rc` | `4.0.0-rc.118` |
-| `beta` | `4.0.0-beta.107` |
-| `prev` | `3.22.3` |
+| npm tag             | Version          |
+| ------------------- | ---------------- |
+| `latest`, `staging` | `4.0.5`          |
+| `rc`                | `4.0.0-rc.118`   |
+| `beta`              | `4.0.0-beta.107` |
+| `prev`              | `3.22.3`         |
 
 The registry records `4.0.5` as published at `2026-10-15T01:27:07.583Z`. Both the current official API reference and the corresponding GitHub release agree on `4.0.5`. Sources: [release announcement](https://effect.website/blog/releases/effect/40), [npm metadata](https://registry.npmjs.org/effect), [version metadata](https://registry.npmjs.org/effect/4.0.5), [4.0.5 release](https://github.com/Effect-TS/effect/releases/tag/effect%404.0.5), [API version](https://effect.website/docs/v4/api/effect/ManagedRuntime).
 
@@ -23,15 +23,15 @@ For reproducibility, the planning baseline can pin `effect` to `4.0.5`, then rec
 
 ## Synchronous core APIs
 
-| Concern | Verified 4.0.5 contract |
-| --- | --- |
-| Expected pure failures | `Result.Result<A, E>`, constructed with `Result.succeed(value)` / `Result.fail(error)`; variants are `Success.success` and `Failure.failure`. Narrow with `Result.isSuccess` / `isFailure`, or fold with `Result.match`. `Either` is absent. |
-| Unknown input parsing | `Schema.decodeUnknownResult(schema)(input)` returns `Result<schema.Type, Schema.SchemaError>` synchronously for schema mismatches. `decodeUnknownEffect` handles effectful decoding. |
-| Throwing parser | `Schema.decodeUnknownSync` throws on invalid input; it does not satisfy expected-errors-as-values by itself. |
-| Smart construction | A schema's `.make` validates its type side and applies constructor defaults, but throws a generic `Error` on failure. `.makeOption` discards schema error detail. `.makeEffect` returns failures as `SchemaIssue.Issue`, **not** `SchemaError`. There is no `.makeResult` API. |
-| Brands | `schema.pipe(Schema.brand("Name"))` adds a nominal TypeScript output type. Branding adds no runtime rule: put checks on the underlying schema. |
-| Constraints and unions | `schema.check(Schema.isInt(), ...)`; `Schema.Union([A, B])`; `Schema.Literals(["a", "b"])`; `Schema.TaggedUnion(...)` is also available. These differ from older variadic examples. |
-| Core/shell bridge | `Effect.fromResult(result)` lifts an explicit pure outcome. `Effect.result(effect)` captures typed failures as `Result`; it does not turn defects or interruption into ordinary domain failures. |
+| Concern                | Verified 4.0.5 contract                                                                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Expected pure failures | `Result.Result<A, E>`, constructed with `Result.succeed(value)` / `Result.fail(error)`; variants are `Success.success` and `Failure.failure`. Narrow with `Result.isSuccess` / `isFailure`, or fold with `Result.match`. `Either` is absent.                                   |
+| Unknown input parsing  | `Schema.decodeUnknownResult(schema)(input)` returns `Result<schema.Type, Schema.SchemaError>` synchronously for schema mismatches. `decodeUnknownEffect` handles effectful decoding.                                                                                           |
+| Throwing parser        | `Schema.decodeUnknownSync` throws on invalid input; it does not satisfy expected-errors-as-values by itself.                                                                                                                                                                   |
+| Smart construction     | A schema's `.make` validates its type side and applies constructor defaults, but throws a generic `Error` on failure. `.makeOption` discards schema error detail. `.makeEffect` returns failures as `SchemaIssue.Issue`, **not** `SchemaError`. There is no `.makeResult` API. |
+| Brands                 | `schema.pipe(Schema.brand("Name"))` adds a nominal TypeScript output type. Branding adds no runtime rule: put checks on the underlying schema.                                                                                                                                 |
+| Constraints and unions | `schema.check(Schema.isInt(), ...)`; `Schema.Union([A, B])`; `Schema.Literals(["a", "b"])`; `Schema.TaggedUnion(...)` is also available. These differ from older variadic examples.                                                                                            |
+| Core/shell bridge      | `Effect.fromResult(result)` lifts an explicit pure outcome. `Effect.result(effect)` captures typed failures as `Result`; it does not turn defects or interruption into ordinary domain failures.                                                                               |
 
 Sources: [Result source](https://github.com/Effect-TS/effect/blob/effect%404.0.5/packages/effect/src/Result.ts), [schema decoding reference](https://effect.website/docs/v4/schema/getting-started), [schema construction source](https://github.com/Effect-TS/effect/blob/effect%404.0.5/packages/effect/src/Schema.ts#L122-L280), [brand source](https://github.com/Effect-TS/effect/blob/effect%404.0.5/packages/effect/src/Schema.ts#L5254-L5306), [union source](https://github.com/Effect-TS/effect/blob/effect%404.0.5/packages/effect/src/Schema.ts#L4953-L5024), [Effect bridges](https://github.com/Effect-TS/effect/blob/effect%404.0.5/packages/effect/src/Effect.ts#L2655).
 
