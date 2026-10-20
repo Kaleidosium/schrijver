@@ -1287,7 +1287,6 @@
     function handleNew(): void { void controller?.newManuscript(); }
     function saveProject(): void { void controller?.save(); }
     function saveAsProject(): void { void controller?.saveAs(); }
-    function manuscriptLabel(name: string): string { return name.replace(/\.(?:md|markdown|txt)$/i, ""); }
 
     function addNote(forceDocument = false): void {
         if (!editor || !manuscript || !metadata) {
@@ -1904,7 +1903,7 @@
 </script>
 
 <svelte:head>
-	<title>{dirty ? '• ' : ''}{fileName && fileName !== DEFAULT_FILE_NAME ? manuscriptLabel(fileName) : 'draft'} - schrijver</title>
+	<title>{dirty ? '• ' : ''}{fileName} | schrijver</title>
 </svelte:head>
 
 <svelte:window onkeydown={handleEscape} />
