@@ -465,7 +465,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={6}
+						sideOffset={10}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Manuscript outline</span>
@@ -494,7 +494,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={6}
+						sideOffset={10}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Writer's notes</span>
@@ -617,7 +617,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={6}
+						sideOffset={10}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Hemingway mode (forward-only writing)</span>
@@ -799,7 +799,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={6}
+						sideOffset={10}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Find in manuscript</span>
@@ -825,7 +825,7 @@
 				<Tooltip.Portal>
 					<Tooltip.Content
 						side="bottom"
-						sideOffset={6}
+						sideOffset={10}
 						class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
 						<span>Keyboard shortcuts</span>
