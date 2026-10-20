@@ -191,7 +191,7 @@
 						align="start"
 						collisionPadding={8}
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={6}
+						sideOffset={10}
 					>
 						{#if actionStatus}
 							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{actionStatus}</p>
@@ -254,7 +254,7 @@
 						align="start"
 						collisionPadding={8}
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={6}
+						sideOffset={10}
 					>
 						{#if clipboardStatus}
 							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{clipboardStatus}</p>
@@ -363,7 +363,7 @@
 						align="start"
 						collisionPadding={8}
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={6}
+						sideOffset={10}
 					>
 						<DropdownMenu.Item
 							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded px-1 py-1 select-none outline-none data-highlighted:bg-page data-highlighted:text-ink"
@@ -503,7 +503,7 @@
 						align="start"
 						collisionPadding={8}
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={6}
+						sideOffset={10}
 					>
 						<DropdownMenu.RadioGroup
 							value={focusMode ? focusScope : 'off'}
@@ -635,7 +635,7 @@
 							align="start"
 							collisionPadding={8}
 							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-							sideOffset={6}
+							sideOffset={10}
 						>
 							<DropdownMenu.Item
 								class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
@@ -712,7 +712,7 @@
 							align="start"
 							collisionPadding={8}
 							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-							sideOffset={6}
+							sideOffset={10}
 						>
 							<DropdownMenu.Item
 								class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
