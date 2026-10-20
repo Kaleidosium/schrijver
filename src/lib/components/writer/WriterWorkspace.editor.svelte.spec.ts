@@ -78,7 +78,14 @@ function injectedClipboard() {
 }
 async function editAction(name: 'Cut' | 'Copy' | 'Paste'): Promise<void> {
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
-	await page.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click();
+	const item = page.getByRole('menuitem', { name: new RegExp(`^${name}`) });
+	await expect
+		.poll(() => {
+			const rect = item.element().getBoundingClientRect();
+			return rect.left >= 0 && rect.right <= window.innerWidth;
+		})
+		.toBe(true);
+	await item.click();
 }
 async function newManuscript(): Promise<void> {
 	await page.getByRole('button', { name: 'File', exact: true }).click();
@@ -87,7 +94,7 @@ async function newManuscript(): Promise<void> {
 		.getByRole('dialog', { name: 'Unsaved changes' })
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
-	await expect.element(page.getByTestId('save-status')).toHaveTextContent('New manuscript');
+	await expect.poll(() => page.getByTestId('save-status').element().textContent).toBe('');
 }
 async function readerMode(): Promise<void> {
 	await page.getByRole('button', { name: 'View', exact: true }).click();
@@ -95,6 +102,32 @@ async function readerMode(): Promise<void> {
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('article')).toBeVisible();
 }
+async function expectToolLoading(tool: 'Syntax' | 'Style'): Promise<void> {
+	const status = page.getByLabelText(`${tool} status`, { exact: true });
+	await expect.element(status).toHaveTextContent(`${tool}: loading`);
+	expect(status.element().classList.contains('sr-only')).toBe(true);
+}
+
+async function expectToolFailure(tool: 'Syntax' | 'Style'): Promise<void> {
+	await expect
+		.poll(() => page.getByLabelText(`${tool} status`, { exact: true }).element().textContent, {
+			timeout: 3000
+		})
+		.toContain(`${tool}: failed`);
+	await expect
+		.element(page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true }))
+		.toBeVisible();
+}
+
+async function expectToolReady(tool: 'Syntax' | 'Style'): Promise<void> {
+	const status = page.getByLabelText(`${tool} status`, { exact: true });
+	await expect.element(status).toHaveTextContent(`${tool}: ready`);
+	expect(status.element().classList.contains('sr-only')).toBe(true);
+	expect(page.getByRole('button', { name: tool, exact: true }).element().textContent?.trim()).toBe(
+		tool
+	);
+}
+
 async function toggleTool(tool: 'Syntax' | 'Style', enabled = true): Promise<void> {
 	await page.getByRole('button', { name: tool, exact: true }).click();
 	await page
@@ -128,6 +161,13 @@ test('injected failed Cut keeps text; failed Paste is distinct from an empty cli
 	await userEvent.keyboard(shortcut('a'));
 	await editAction('Cut');
 	await expect.element(clipboardStatus()).toHaveTextContent('Cut failed: Injected copy denial');
+	expect(clipboardStatus().element().closest('button')?.getAttribute('aria-label')).toBe('Edit');
+	expect(page.getByLabelText('Manuscript header').element().textContent).not.toContain('failed');
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect
+		.element(page.getByRole('menu').getByText('Cut failed: Injected copy denial', { exact: true }))
+		.toBeVisible();
+	await userEvent.keyboard('{Escape}');
 	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
 	expect(clipboard.writeText).toHaveBeenCalledWith('Keep this draft');
 	await editAction('Paste');
@@ -202,7 +242,7 @@ for (const change of ['selection', 'permission', 'replacement', 'closed'] as con
 			await expect.element(editorBox()).not.toBeInTheDocument();
 		} else if (change === 'replacement') {
 			expect(editorView().state.doc.toString()).toBe('');
-			await expect.element(clipboardStatus()).toHaveTextContent('');
+			await expect.poll(() => clipboardStatus().element().textContent).toBe('');
 		} else {
 			expect(view.state.doc.toString()).toBe('Original draft');
 			await expect
@@ -288,32 +328,126 @@ test('optional tools remain off until enabled and actual lazy analyzers produce 
 	expect(analyzeStyle).not.toHaveBeenCalled();
 	await expect.element(page.getByText('Syntax:', { exact: false })).not.toBeInTheDocument();
 	await toggleTool('Syntax');
-	await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+	await expectToolReady('Syntax');
 	await expect.poll(() => document.querySelectorAll('.cm-pos').length).toBeGreaterThan(0);
 	await toggleTool('Style');
-	await expect.element(page.getByText('Style: ready', { exact: true })).toBeVisible();
+	await expectToolReady('Style');
 	await expect.poll(() => document.querySelectorAll('.cm-lintRange').length).toBeGreaterThan(0);
 });
 
-test('injected analysis-boundary failure exposes retry and does not retry automatically while typing', async () => {
-	vi.mocked(analyzeStyle).mockRejectedValueOnce(new Error('Injected style analysis failure'));
-	await render(WriterWorkspace);
-	await userEvent.type(editorBox(), 'A very good draft.');
-	await toggleTool('Style');
-	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
-	await expect
-		.element(page.getByRole('button', { name: 'Retry style', exact: true }))
-		.toBeVisible();
-	await userEvent.type(editorBox(), ' More writing.');
-	// Longer than the editor's 900ms quiet period: failed state is not an automatic retry loop.
-	await new Promise((resolve) => setTimeout(resolve, 1000));
-	expect(analyzeStyle).toHaveBeenCalledTimes(1);
-	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
-	await page.getByRole('button', { name: 'Retry style', exact: true }).click();
-	await expect.element(page.getByText('Style: ready', { exact: true })).toBeVisible();
-	expect(analyzeStyle).toHaveBeenCalledTimes(2);
-	expect(vi.mocked(analyzeStyle).mock.calls[1]?.[0]).toBe('A very good draft. More writing.');
-});
+for (const tool of ['Syntax', 'Style'] as const) {
+	test(`injected transient ${tool} failure retries quietly and restores real analysis`, async () => {
+		const analyze = tool === 'Syntax' ? vi.mocked(analyzeSyntax) : vi.mocked(analyzeStyle);
+		analyze.mockRejectedValueOnce(new Error('Injected transient analysis failure'));
+		await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'The writer quickly wrote a very good sentence.');
+		const retry = page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true });
+		let exposedRetry = false;
+		const observer = new MutationObserver(() => {
+			exposedRetry ||=
+				document.querySelector(`[aria-label="Retry ${tool.toLowerCase()}"]`) !== null;
+		});
+		observer.observe(document.body, { childList: true, subtree: true });
+		try {
+			await toggleTool(tool);
+			await expectToolReady(tool);
+			expect(analyze).toHaveBeenCalledTimes(2);
+			expect(exposedRetry).toBe(false);
+			await expect.element(retry).not.toBeInTheDocument();
+			await expect
+				.poll(
+					() => document.querySelectorAll(tool === 'Syntax' ? '.cm-pos' : '.cm-lintRange').length
+				)
+				.toBeGreaterThan(0);
+		} finally {
+			observer.disconnect();
+		}
+	});
+}
+
+for (const tool of ['Syntax', 'Style'] as const) {
+	test(`injected persistent ${tool} failure replaces settings with a red retry control`, async () => {
+		const analyze = tool === 'Syntax' ? vi.mocked(analyzeSyntax) : vi.mocked(analyzeStyle);
+		analyze
+			.mockRejectedValueOnce(new Error('Injected analysis failure'))
+			.mockRejectedValueOnce(new Error('Injected repeated analysis failure'));
+		await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'A very good draft.');
+		await page.getByRole('button', { name: 'Focus', exact: true }).click();
+		await page.getByRole('menuitemradio', { name: 'Sentence', exact: true }).click();
+		await userEvent.keyboard('{Escape}');
+		await toggleTool(tool);
+		await expectToolFailure(tool);
+		expect(getComputedStyle(page.getByLabelText('Writing controls').element()).opacity).toBe('1');
+		expect(
+			page
+				.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true })
+				.element()
+				.getAttribute('aria-describedby')
+		).toBe(`writer-${tool.toLowerCase()}-status`);
+		expect(
+			page
+				.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true })
+				.element()
+				.closest(`[aria-label="${tool} controls"]`)
+		).not.toBeNull();
+		const retry = page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true });
+		const control = page.getByRole('button', { name: tool, exact: true });
+		expect(retry.element().textContent?.trim()).toBe(tool);
+		expect(retry.element().querySelector('svg')).not.toBeNull();
+		await expect.element(control).not.toBeInTheDocument();
+		await expect.poll(() => getComputedStyle(retry.element()).color).toBe('rgb(166, 56, 75)');
+		expect(page.getByLabelText(`${tool} status`, { exact: true }).element().textContent).toContain(
+			'Injected repeated analysis failure'
+		);
+		await userEvent.type(editorBox(), ' More writing.');
+		// Longer than the editor's 900ms quiet period: failed state is not an automatic retry loop.
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		expect(analyze).toHaveBeenCalledTimes(2);
+		await expectToolFailure(tool);
+		if (tool === 'Syntax') {
+			retry.element().focus();
+			await userEvent.keyboard('{Enter}');
+		} else {
+			await retry.click();
+		}
+		await expectToolReady(tool);
+		await expect.element(control).toHaveFocus();
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+		expect(analyze).toHaveBeenCalledTimes(3);
+		expect(analyze.mock.calls[2]?.[0]).toBe('A very good draft. More writing.');
+		await expect.element(retry).not.toBeInTheDocument();
+		expect(control.element().querySelector('svg')).not.toBeNull();
+		await expect.poll(() => getComputedStyle(control.element()).color).toBe('rgb(19, 99, 89)');
+		analyze
+			.mockRejectedValueOnce(new Error('Injected later failure'))
+			.mockRejectedValueOnce(new Error('Injected repeated later failure'));
+		await userEvent.type(editorBox(), ' Updated.');
+		await control.click();
+		const menu = page.getByRole('menu');
+		await expect.element(menu).toBeVisible();
+		await userEvent.keyboard('{ArrowDown}');
+		expect(menu.element().contains(document.activeElement)).toBe(true);
+		await expectToolFailure(tool);
+		await expect.element(retry).toHaveFocus();
+		await userEvent.keyboard('{Enter}');
+		await expectToolReady(tool);
+		await expect.element(control).toHaveFocus();
+		await control.click();
+		await expect.element(page.getByRole('menu')).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		analyze
+			.mockRejectedValueOnce(new Error('Injected failure before replacement'))
+			.mockRejectedValueOnce(new Error('Injected repeated failure before replacement'));
+		await userEvent.type(editorBox(), ' Final.');
+		await control.click();
+		await expect.element(page.getByRole('menu')).toBeVisible();
+		await expectToolFailure(tool);
+		await newManuscript();
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+		expect(editorView().state.doc.length).toBe(0);
+	});
+}
 
 for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] as const) {
 	test(`injected obsolete syntax failure is ignored after ${change} changes`, async () => {
@@ -325,7 +459,7 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 		await userEvent.type(editorBox(), 'An initial draft.');
 		await toggleTool('Syntax');
 		await expect.poll(() => vi.mocked(analyzeSyntax).mock.calls.length).toBe(1);
-		await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+		await expectToolLoading('Syntax');
 		if (change === 'settings') {
 			await page.getByRole('button', { name: 'Syntax', exact: true }).click();
 			await page.getByRole('menuitemcheckbox', { name: 'Nouns', exact: true }).click();
@@ -340,7 +474,7 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 			await component.unmount();
 		}
 		if (change !== 'disabled' && change !== 'closed') {
-			await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+			await expectToolReady('Syntax');
 		}
 		pause.reject(new Error('Injected obsolete syntax analysis failure'));
 		await settleBrowser();
@@ -350,10 +484,22 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 		if (change === 'disabled' || change === 'closed') {
 			await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
 		} else {
-			await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+			await expectToolReady('Syntax');
 		}
 	});
 }
+
+test('a pending automatic retry is cancelled when its workspace closes', async () => {
+	vi.mocked(analyzeStyle).mockRejectedValue(new Error('Injected persistent analysis failure'));
+	const component = await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'A draft.');
+	await toggleTool('Style');
+	await expect.poll(() => vi.mocked(analyzeStyle).mock.calls.length).toBe(1);
+	await settleBrowser();
+	await component.unmount();
+	await new Promise((resolve) => setTimeout(resolve, 400));
+	expect(analyzeStyle).toHaveBeenCalledTimes(1);
+});
 
 test('injected confirmed Cut/Paste dispatch once and Copy remains available for a read-only manuscript', async () => {
 	const clipboard = injectedClipboard();
@@ -411,7 +557,7 @@ test('injected obsolete successful syntax projection cannot render after disable
 	await render(WriterWorkspace);
 	await userEvent.type(editorBox(), 'Draft');
 	await toggleTool('Syntax');
-	await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+	await expectToolLoading('Syntax');
 	await toggleTool('Syntax', false);
 	pause.resolve([{ from: 0, to: 5, part: 'Noun' }]);
 	await settleBrowser();
@@ -419,11 +565,52 @@ test('injected obsolete successful syntax projection cannot render after disable
 	await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
 });
 
-for (const width of [1280, 360]) {
+function expectAdjacentChevrons(): void {
+	for (const label of ['File', 'Edit', 'View', 'Focus', 'Syntax', 'Style']) {
+		const control = page.getByRole('button', { name: label, exact: true }).element();
+		const text = Array.from(control.querySelectorAll('span')).find(
+			(span) => span.childElementCount === 0 && span.textContent === label
+		);
+		const chevron = control.querySelector('svg');
+		if (!text || !chevron) {
+			throw new Error(`Missing ${label} label or chevron`);
+		}
+		const textRect = text.getBoundingClientRect();
+		const chevronRect = chevron.getBoundingClientRect();
+		const gap = chevronRect.left - textRect.right;
+		expect(getComputedStyle(chevron).width).toBe('14px');
+		expect(getComputedStyle(chevron).height).toBe('14px');
+		expect(
+			Math.abs((chevronRect.top + chevronRect.bottom - textRect.top - textRect.bottom) / 2)
+		).toBeLessThan(1);
+		expect(gap, `${label} chevron gap`).toBeGreaterThanOrEqual(0);
+		expect(gap, `${label} chevron gap`).toBeLessThanOrEqual(7);
+	}
+}
+
+function expectCompactToolGaps(): void {
+	const syntax = page
+		.getByLabelText('Syntax controls', { exact: true })
+		.element()
+		.getBoundingClientRect();
+	const style = page
+		.getByLabelText('Style controls', { exact: true })
+		.element()
+		.getBoundingClientRect();
+	const search = page
+		.getByRole('button', { name: 'Search', exact: true })
+		.element()
+		.getBoundingClientRect();
+	expect(style.left - syntax.right).toBeCloseTo(4);
+	expect(search.left - style.right).toBeCloseTo(4);
+}
+
+for (const width of [1280, 850, 360]) {
 	test(`injected tool loading/failure/retry keeps header and editor geometry fixed at ${width}px`, async () => {
 		const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
 		vi.mocked(analyzeSyntax)
 			.mockImplementationOnce(() => pause.promise)
+			.mockRejectedValueOnce(new Error('Injected repeated compact tool failure'))
 			.mockResolvedValue([]);
 		await page.viewport(width, 800);
 		await render(WriterWorkspace);
@@ -438,22 +625,46 @@ for (const width of [1280, 360]) {
 			return {
 				headerHeight: rect.height,
 				headerRight: rect.right,
-				editorTop: surface.getBoundingClientRect().top
+				editorTop: surface.getBoundingClientRect().top,
+				syntaxWidth: page
+					.getByLabelText('Syntax controls', { exact: true })
+					.element()
+					.getBoundingClientRect().width,
+				styleWidth: page
+					.getByLabelText('Style controls', { exact: true })
+					.element()
+					.getBoundingClientRect().width
 			};
 		};
 		const before = geometry();
+		expectCompactToolGaps();
+		expectAdjacentChevrons();
 		await toggleTool('Syntax');
-		await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+		await expectToolLoading('Syntax');
+		expectAdjacentChevrons();
 		expect(geometry()).toEqual(before);
 		pause.reject(new Error('Injected compact tool failure'));
 		await expect
 			.element(page.getByRole('button', { name: 'Retry syntax', exact: true }))
 			.toBeVisible();
 		expect(geometry()).toEqual(before);
+		expectCompactToolGaps();
 		await page.getByRole('button', { name: 'Retry syntax', exact: true }).click();
-		await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
+		await expectToolReady('Syntax');
 		expect(geometry()).toEqual(before);
 		expect(before.headerRight).toBeLessThanOrEqual(width);
+		expect(before.headerHeight).toBe(24);
+		expectCompactToolGaps();
+		expectAdjacentChevrons();
+		const clipboard = injectedClipboard();
+		clipboard.readText.mockRejectedValueOnce(new Error('Injected clipboard denial'));
+		await editAction('Paste');
+		await expect.poll(() => clipboard.readText.mock.calls.length).toBe(1);
+		await expect
+			.element(clipboardStatus())
+			.toHaveTextContent('Paste failed: Injected clipboard denial');
+		expectAdjacentChevrons();
+		expect(geometry()).toEqual(before);
 	});
 }
 

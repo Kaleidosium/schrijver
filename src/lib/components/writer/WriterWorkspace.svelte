@@ -94,6 +94,7 @@
         NoteView,
         PartOfSpeech,
         ReviewCheck,
+        ToolStatus,
     } from "./writer-types";
 
     import { Result } from "effect";
@@ -121,7 +122,7 @@
 
     const sentenceSegmentation = resolveSentenceSegmentation();
     const RECOVERY_KEY = "schrijver:recovery:v1";
-    const DEFAULT_FILE_NAME = "draft.md";
+    const DEFAULT_FILE_NAME = "Untitled";
     const ZOOM_STEP = 10;
     const setFocusScope = StateEffect.define<FocusScope>();
     const focusScopeField = StateField.define<FocusScope>({
@@ -289,12 +290,14 @@
         newerSnapshotEdits ||
         writer.work.baseline?.kind === "saved"
     )));
-    const saveStatus = $derived(newerEdits ? "Newer edits are unsaved" : dirty ? "Unsaved changes" :
-        writer?.work.baseline?.kind === "saved" ? "Saved" : writer?.work.baseline?.kind === "opened" ? "Opened" : "New manuscript");
+    const saveStatus = $derived(newerEdits ? "Newer edits are unsaved" : dirty ? "Unsaved" : "");
     const actionStatus = $derived(writer?.action.kind === "saving" ? "Saving snapshot…" :
         writer?.outcome?.kind === "downloads-requested" ? "Downloads requested · work remains unsaved" :
         writer && writer.action.kind !== "idle" ? "Document action in progress…" :
         writer?.work.recoveredFrom && dirty && !writer.work.location ? "Recovered work · save to files when ready" : "");
+    const actionLabel = $derived(writer?.action.kind === "saving" ? "Saving…" :
+        writer?.outcome?.kind === "downloads-requested" ? "Downloads requested" :
+        writer && writer.action.kind !== "idle" ? "Working…" : actionStatus ? "Recovered work" : "");
     const actionProblem = $derived.by(() => {
         const result = writer?.outcome;
         if (result?.kind === "failed") {
@@ -351,7 +354,6 @@
         eprime: false,
     });
     let selectedText = $state("");
-    type ToolStatus = { readonly kind: "off" | "loading" | "ready" } | { readonly kind: "failed"; readonly message: string };
     let syntaxStatus = $state.raw<ToolStatus>({ kind: "off" });
     let styleStatus = $state.raw<ToolStatus>({ kind: "off" });
     let syntaxRanges: Awaited<ReturnType<typeof analyzeSyntax>> = [];
@@ -1293,7 +1295,6 @@
     function handleNew(): void { void controller?.newManuscript(); }
     function saveProject(): void { void controller?.save(); }
     function saveAsProject(): void { void controller?.saveAs(); }
-    function manuscriptLabel(name: string): string { return name.replace(/\.(?:md|markdown|txt)$/i, ""); }
 
     function addNote(forceDocument = false): void {
         if (!editor || !manuscript || !metadata) {
@@ -1641,7 +1642,7 @@
             target.dispatch(syntax ? { effects: setSyntaxMode.of(syntaxMode) } : setDiagnostics(target.state, []));
         });
         if (status.kind !== "loading") { return; }
-        const timer = setTimeout(async () => {
+        const runAnalysis = async (canRetry = true): Promise<void> => {
             if (!isCurrent()) { return; }
             const text = target.state.doc.toString();
             const parts = { ...syntaxParts };
@@ -1651,6 +1652,11 @@
                 : { tool: "style" as const, ranges: await analyzeStyle(text, checks) });
             if (!isCurrent() || result.kind === "closed" || result.kind === "stale") { return; }
             if (result.kind === "failed") {
+                if (canRetry) {
+                    const retryTimer = setTimeout(() => void runAnalysis(false), 300);
+                    if (syntax) { syntaxTimer = retryTimer; } else { styleTimer = retryTimer; }
+                    return;
+                }
                 const failed: ToolStatus = { kind: "failed", message: result.issue.message };
                 if (syntax) { syntaxStatus = failed; } else { styleStatus = failed; }
                 return;
@@ -1664,7 +1670,8 @@
                 styleStatus = { kind: "ready" };
                 target.dispatch(setDiagnostics(target.state, result.value.ranges));
             }
-        }, delay);
+        };
+        const timer = setTimeout(() => void runAnalysis(), delay);
         if (syntax) { syntaxTimer = timer; } else { styleTimer = timer; }
     }
 
@@ -1904,7 +1911,7 @@
 </script>
 
 <svelte:head>
-	<title>{dirty ? '• ' : ''}{fileName && fileName !== DEFAULT_FILE_NAME ? manuscriptLabel(fileName) : 'draft'} - schrijver</title>
+	<title>{dirty ? '• ' : ''}{fileName} | schrijver</title>
 </svelte:head>
 
 <a
@@ -1920,8 +1927,23 @@
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
     <div class="min-w-0">
+    <div class="flex h-6 min-w-0 items-center justify-center border-b border-rule px-(--editor-inline-space) font-sans text-[0.75rem] font-normal text-muted" aria-label="Manuscript header">
+        <div class="flex min-w-0 max-w-full items-center gap-2">
+            <span class="min-w-0 truncate" title={fileName}>{fileName}</span>
+            {#if saveStatus}<span aria-hidden="true">·</span>{/if}
+            <span class={saveStatus ? "shrink-0 text-accent-ink" : "sr-only"} data-testid="save-status" role="status" aria-live="polite">{saveStatus}</span>
+            {#if actionLabel}<span aria-hidden="true">·</span>{/if}
+            <span class={actionLabel ? "shrink-0" : "sr-only"} aria-live="polite" title={actionStatus || undefined}><span aria-hidden="true">{actionLabel}</span><span id="writer-file-status" aria-label="File status" class="sr-only">{actionStatus}</span></span>
+        </div>
+    </div>
     <WriterToolbar
         {actionBarOpen}
+        {actionStatus}
+        {clipboardStatus}
+        {syntaxStatus}
+        {styleStatus}
+        onRetrySyntax={() => scheduleAnalysis("syntax", 0, true)}
+        onRetryStyle={() => scheduleAnalysis("style", 0, true)}
         {canJumpToEnd}
         {canJumpToTop}
         {canRedo}
@@ -1973,20 +1995,6 @@
         {typewriterMode}
     />
 
-    <div class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-rule px-3 py-1 font-sans text-[0.75rem]" aria-label="Manuscript header">
-        <span class="truncate text-muted" title={fileName}>{fileName}</span>
-        <strong class={dirty ? "text-accent-ink" : "text-muted"} data-testid="save-status">{saveStatus}</strong>
-        <div class="col-span-2 flex h-4 min-w-0 items-center gap-3 overflow-x-auto whitespace-nowrap text-muted" role="status">
-            {#if actionStatus}<span>{actionStatus}</span>{/if}
-            <span aria-label="Clipboard status">{clipboardStatus}</span>
-            {#if syntaxStatus.kind !== "off"}
-                <span title={syntaxStatus.kind === "failed" ? syntaxStatus.message : undefined}>Syntax: {syntaxStatus.kind}{#if syntaxStatus.kind === "failed"} · <button class="underline" onclick={() => scheduleAnalysis("syntax", 0, true)}>Retry syntax</button>{/if}</span>
-            {/if}
-            {#if styleStatus.kind !== "off"}
-                <span title={styleStatus.kind === "failed" ? styleStatus.message : undefined}>Style: {styleStatus.kind}{#if styleStatus.kind === "failed"} · <button class="underline" onclick={() => scheduleAnalysis("style", 0, true)}>Retry style</button>{/if}</span>
-            {/if}
-        </div>
-    </div>
     {#if actionProblem || recoveryProblem}
         <aside class="border-b border-rule bg-paper px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
             {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>Retry Save</button> · <button class="underline" onclick={saveAsProject}>Save As</button> · <button class="underline" onclick={openProject}>Try Open</button>{/if}
