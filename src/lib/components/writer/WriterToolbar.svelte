@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { DropdownMenu, Toolbar, Tooltip } from 'bits-ui';
-	import { ChevronDown } from '@lucide/svelte';
+	import { ChevronDown, RotateCcw } from '@lucide/svelte';
 	import { APP_SHORTCUTS } from './writer-commands';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
 
@@ -601,6 +601,18 @@
 
 			<!-- 7. Syntax (Dropdown Menu) -->
 			<div class="flex shrink-0 items-center" aria-label="Syntax controls">
+				{#if syntaxStatus.kind === 'failed'}
+					<Toolbar.Button
+						aria-label="Retry syntax"
+						aria-describedby="writer-syntax-status"
+						title={syntaxStatus.message}
+						class="flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-rule bg-paper px-2 text-[0.78rem] font-medium leading-none text-mark transition-colors select-none hover:border-mark/40 hover:bg-mark/5 focus-visible:outline-2 focus-visible:outline-mark focus-visible:outline-offset-1"
+						onclick={onRetrySyntax}
+					>
+						<span>Syntax</span>
+						<RotateCcw size={14} aria-hidden="true" />
+					</Toolbar.Button>
+				{:else}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger disabled={readerMode}>
 						{#snippet child({ props: triggerProps })}
@@ -625,9 +637,6 @@
 							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
 							sideOffset={6}
 						>
-							{#if syntaxStatus.kind === 'failed'}
-								<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{syntaxStatus.message}</p>
-							{/if}
 							<DropdownMenu.Item
 								class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
 								closeOnSelect={false}
@@ -660,16 +669,27 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
+				{/if}
 			<span id="writer-syntax-status" aria-label="Syntax status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
 				{#if syntaxStatus.kind !== 'off'}<span>{'Syntax: '}</span>{syntaxStatus.kind}{/if}
+				{#if syntaxStatus.kind === 'failed'}<span>. {syntaxStatus.message}</span>{/if}
 			</span>
-			{#if syntaxStatus.kind === 'failed'}
-				<button type="button" class="ml-1 min-h-6 cursor-pointer rounded px-1.5 text-[0.72rem] leading-none text-muted underline-offset-4 transition-colors hover:text-accent-ink hover:underline focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1" aria-label="Retry syntax" title={syntaxStatus.message} onclick={onRetrySyntax}>Retry</button>
-			{/if}
 			</div>
 
 			<!-- 8. Style (Dropdown Menu, formerly Review) -->
 			<div class="flex shrink-0 items-center" aria-label="Style controls">
+				{#if styleStatus.kind === 'failed'}
+					<Toolbar.Button
+						aria-label="Retry style"
+						aria-describedby="writer-style-status"
+						title={styleStatus.message}
+						class="flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-rule bg-paper px-2 text-[0.78rem] font-medium leading-none text-mark transition-colors select-none hover:border-mark/40 hover:bg-mark/5 focus-visible:outline-2 focus-visible:outline-mark focus-visible:outline-offset-1"
+						onclick={onRetryStyle}
+					>
+						<span>Style</span>
+						<RotateCcw size={14} aria-hidden="true" />
+					</Toolbar.Button>
+				{:else}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger disabled={readerMode}>
 						{#snippet child({ props: triggerProps })}
@@ -694,9 +714,6 @@
 							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
 							sideOffset={6}
 						>
-							{#if styleStatus.kind === 'failed'}
-								<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{styleStatus.message}</p>
-							{/if}
 							<DropdownMenu.Item
 								class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
 								closeOnSelect={false}
@@ -730,12 +747,11 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
+				{/if}
 			<span id="writer-style-status" aria-label="Style status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
 				{#if styleStatus.kind !== 'off'}<span>{'Style: '}</span>{styleStatus.kind}{/if}
+				{#if styleStatus.kind === 'failed'}<span>. {styleStatus.message}</span>{/if}
 			</span>
-			{#if styleStatus.kind === 'failed'}
-				<button type="button" class="ml-1 min-h-6 cursor-pointer rounded px-1.5 text-[0.72rem] leading-none text-muted underline-offset-4 transition-colors hover:text-accent-ink hover:underline focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1" aria-label="Retry style" title={styleStatus.message} onclick={onRetryStyle}>Retry</button>
-			{/if}
 			</div>
 
 			<!-- 9. Search (Toggle Action Button) -->

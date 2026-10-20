@@ -103,8 +103,8 @@ async function expectToolLoading(tool: 'Syntax' | 'Style'): Promise<void> {
 
 async function expectToolFailure(tool: 'Syntax' | 'Style'): Promise<void> {
 	await expect
-		.element(page.getByLabelText(`${tool} status`, { exact: true }))
-		.toHaveTextContent(`${tool}: failed`);
+		.poll(() => page.getByLabelText(`${tool} status`, { exact: true }).element().textContent)
+		.toContain(`${tool}: failed`);
 	await expect
 		.element(page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true }))
 		.toBeVisible();
@@ -356,43 +356,64 @@ for (const tool of ['Syntax', 'Style'] as const) {
 	});
 }
 
-test('injected persistent analysis failure stops after one automatic retry and allows a manual retry', async () => {
-	vi.mocked(analyzeStyle)
-		.mockRejectedValueOnce(new Error('Injected style analysis failure'))
-		.mockRejectedValueOnce(new Error('Injected repeated style analysis failure'));
-	await render(WriterWorkspace);
-	await userEvent.type(editorBox(), 'A very good draft.');
-	await page.getByRole('button', { name: 'Focus', exact: true }).click();
-	await page.getByRole('menuitemradio', { name: 'Sentence', exact: true }).click();
-	await userEvent.keyboard('{Escape}');
-	await toggleTool('Style');
-	await expectToolFailure('Style');
-	expect(getComputedStyle(page.getByLabelText('Writing controls').element()).opacity).toBe('1');
-	expect(
-		page
-			.getByRole('button', { name: 'Style', exact: true })
-			.element()
-			.getAttribute('aria-describedby')
-	).toBe('writer-style-status');
-	expect(
-		page
-			.getByRole('button', { name: 'Retry style', exact: true })
-			.element()
-			.closest('[aria-label="Style controls"]')
-	).not.toBeNull();
-	await expect
-		.element(page.getByRole('button', { name: 'Retry style', exact: true }))
-		.toBeVisible();
-	await userEvent.type(editorBox(), ' More writing.');
-	// Longer than the editor's 900ms quiet period: failed state is not an automatic retry loop.
-	await new Promise((resolve) => setTimeout(resolve, 1000));
-	expect(analyzeStyle).toHaveBeenCalledTimes(2);
-	await expectToolFailure('Style');
-	await page.getByRole('button', { name: 'Retry style', exact: true }).click();
-	await expectToolReady('Style');
-	expect(analyzeStyle).toHaveBeenCalledTimes(3);
-	expect(vi.mocked(analyzeStyle).mock.calls[2]?.[0]).toBe('A very good draft. More writing.');
-});
+for (const tool of ['Syntax', 'Style'] as const) {
+	test(`injected persistent ${tool} failure replaces settings with a red retry control`, async () => {
+		const analyze = tool === 'Syntax' ? vi.mocked(analyzeSyntax) : vi.mocked(analyzeStyle);
+		analyze
+			.mockRejectedValueOnce(new Error('Injected analysis failure'))
+			.mockRejectedValueOnce(new Error('Injected repeated analysis failure'));
+		await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'A very good draft.');
+		await page.getByRole('button', { name: 'Focus', exact: true }).click();
+		await page.getByRole('menuitemradio', { name: 'Sentence', exact: true }).click();
+		await userEvent.keyboard('{Escape}');
+		await toggleTool(tool);
+		await expectToolFailure(tool);
+		expect(getComputedStyle(page.getByLabelText('Writing controls').element()).opacity).toBe('1');
+		expect(
+			page
+				.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true })
+				.element()
+				.getAttribute('aria-describedby')
+		).toBe(`writer-${tool.toLowerCase()}-status`);
+		expect(
+			page
+				.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true })
+				.element()
+				.closest(`[aria-label="${tool} controls"]`)
+		).not.toBeNull();
+		const retry = page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true });
+		const control = page.getByRole('button', { name: tool, exact: true });
+		expect(retry.element().textContent?.trim()).toBe(tool);
+		expect(retry.element().querySelector('svg')).not.toBeNull();
+		await expect.element(control).not.toBeInTheDocument();
+		expect(getComputedStyle(retry.element()).color).toBe('rgb(166, 56, 75)');
+		expect(page.getByLabelText(`${tool} status`, { exact: true }).element().textContent).toContain(
+			'Injected repeated analysis failure'
+		);
+		await userEvent.type(editorBox(), ' More writing.');
+		// Longer than the editor's 900ms quiet period: failed state is not an automatic retry loop.
+		await new Promise((resolve) => setTimeout(resolve, 1000));
+		expect(analyze).toHaveBeenCalledTimes(2);
+		await expectToolFailure(tool);
+		if (tool === 'Syntax') {
+			retry.element().focus();
+			await userEvent.keyboard('{Enter}');
+		} else {
+			await retry.click();
+		}
+		await expectToolReady(tool);
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+		expect(analyze).toHaveBeenCalledTimes(3);
+		expect(analyze.mock.calls[2]?.[0]).toBe('A very good draft. More writing.');
+		await expect.element(retry).not.toBeInTheDocument();
+		expect(control.element().querySelector('svg')).not.toBeNull();
+		await expect.poll(() => getComputedStyle(control.element()).color).toBe('rgb(19, 99, 89)');
+		await control.click();
+		await expect.element(page.getByRole('menu')).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+	});
+}
 
 for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] as const) {
 	test(`injected obsolete syntax failure is ignored after ${change} changes`, async () => {
@@ -570,7 +591,15 @@ for (const width of [1280, 850, 360]) {
 			return {
 				headerHeight: rect.height,
 				headerRight: rect.right,
-				editorTop: surface.getBoundingClientRect().top
+				editorTop: surface.getBoundingClientRect().top,
+				syntaxWidth: page
+					.getByLabelText('Syntax controls', { exact: true })
+					.element()
+					.getBoundingClientRect().width,
+				styleWidth: page
+					.getByLabelText('Style controls', { exact: true })
+					.element()
+					.getBoundingClientRect().width
 			};
 		};
 		const before = geometry();
@@ -585,6 +614,7 @@ for (const width of [1280, 850, 360]) {
 			.element(page.getByRole('button', { name: 'Retry syntax', exact: true }))
 			.toBeVisible();
 		expect(geometry()).toEqual(before);
+		expectCompactToolGaps();
 		await page.getByRole('button', { name: 'Retry syntax', exact: true }).click();
 		await expectToolReady('Syntax');
 		expect(geometry()).toEqual(before);
