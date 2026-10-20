@@ -431,7 +431,7 @@ describe('workspace controller document actions (controlled capabilities)', () =
 		expect(await replacing).toEqual({ kind: 'replaced' });
 		expect(f.target.committed.get('a.md')).toBe('draft');
 		expect(f.controller.getView().dirty).toBe(false);
-		expect(f.controller.getView().fileName).toBe('draft.md');
+		expect(f.controller.getView().fileName).toBe('Untitled');
 		expect(f.controller.getView().sessionChange?.kind).toBe('fresh-history-clear-note-selection');
 	});
 

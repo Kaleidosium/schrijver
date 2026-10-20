@@ -122,7 +122,7 @@
 
     const sentenceSegmentation = resolveSentenceSegmentation();
     const RECOVERY_KEY = "schrijver:recovery:v1";
-    const DEFAULT_FILE_NAME = "draft.md";
+    const DEFAULT_FILE_NAME = "Untitled";
     const ZOOM_STEP = 10;
     const setFocusScope = StateEffect.define<FocusScope>();
     const focusScopeField = StateField.define<FocusScope>({

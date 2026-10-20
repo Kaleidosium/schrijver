@@ -947,7 +947,7 @@ export function createWriterController(
 						? failed('prepare', work.failure)
 						: yield* install(
 								id,
-								{ work: work.success, fileName: 'draft.md', directory: null },
+								{ work: work.success, fileName: 'Untitled', directory: null },
 								'new'
 							);
 				})
