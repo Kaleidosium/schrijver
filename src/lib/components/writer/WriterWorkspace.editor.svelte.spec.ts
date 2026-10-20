@@ -87,7 +87,7 @@ async function newManuscript(): Promise<void> {
 		.getByRole('dialog', { name: 'Unsaved changes' })
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
-	await expect.element(page.getByTestId('save-status')).toHaveTextContent('New manuscript');
+	await expect.poll(() => page.getByTestId('save-status').element().textContent).toBe('');
 }
 async function readerMode(): Promise<void> {
 	await page.getByRole('button', { name: 'View', exact: true }).click();
@@ -128,6 +128,13 @@ test('injected failed Cut keeps text; failed Paste is distinct from an empty cli
 	await userEvent.keyboard(shortcut('a'));
 	await editAction('Cut');
 	await expect.element(clipboardStatus()).toHaveTextContent('Cut failed: Injected copy denial');
+	expect(clipboardStatus().element().closest('button')?.getAttribute('aria-label')).toBe('Edit');
+	expect(page.getByLabelText('Manuscript header').element().textContent).not.toContain('failed');
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect
+		.element(page.getByRole('menu').getByText('Cut failed: Injected copy denial', { exact: true }))
+		.toBeVisible();
+	await userEvent.keyboard('{Escape}');
 	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
 	expect(clipboard.writeText).toHaveBeenCalledWith('Keep this draft');
 	await editAction('Paste');
@@ -202,7 +209,7 @@ for (const change of ['selection', 'permission', 'replacement', 'closed'] as con
 			await expect.element(editorBox()).not.toBeInTheDocument();
 		} else if (change === 'replacement') {
 			expect(editorView().state.doc.toString()).toBe('');
-			await expect.element(clipboardStatus()).toHaveTextContent('');
+			await expect.poll(() => clipboardStatus().element().textContent).toBe('');
 		} else {
 			expect(view.state.doc.toString()).toBe('Original draft');
 			await expect
@@ -299,8 +306,24 @@ test('injected analysis-boundary failure exposes retry and does not retry automa
 	vi.mocked(analyzeStyle).mockRejectedValueOnce(new Error('Injected style analysis failure'));
 	await render(WriterWorkspace);
 	await userEvent.type(editorBox(), 'A very good draft.');
+	await page.getByRole('button', { name: 'Focus', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'Sentence', exact: true }).click();
+	await userEvent.keyboard('{Escape}');
 	await toggleTool('Style');
 	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
+	expect(getComputedStyle(page.getByLabelText('Writing controls').element()).opacity).toBe('1');
+	expect(
+		page
+			.getByRole('button', { name: 'Style', exact: true })
+			.element()
+			.getAttribute('aria-describedby')
+	).toBe('writer-style-status');
+	expect(
+		page
+			.getByRole('button', { name: 'Retry style', exact: true })
+			.element()
+			.closest('[aria-label="Style controls"]')
+	).not.toBeNull();
 	await expect
 		.element(page.getByRole('button', { name: 'Retry style', exact: true }))
 		.toBeVisible();
@@ -454,6 +477,14 @@ for (const width of [1280, 360]) {
 		await expect.element(page.getByText('Syntax: ready', { exact: true })).toBeVisible();
 		expect(geometry()).toEqual(before);
 		expect(before.headerRight).toBeLessThanOrEqual(width);
+		expect(before.headerHeight).toBe(24);
+		const clipboard = injectedClipboard();
+		clipboard.readText.mockRejectedValueOnce(new Error('Injected clipboard denial'));
+		await editAction('Paste');
+		await expect
+			.element(clipboardStatus())
+			.toHaveTextContent('Paste failed: Injected clipboard denial');
+		expect(geometry()).toEqual(before);
 	});
 }
 

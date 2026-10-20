@@ -94,6 +94,7 @@
         NoteView,
         PartOfSpeech,
         ReviewCheck,
+        ToolStatus,
     } from "./writer-types";
 
     import { Result } from "effect";
@@ -289,8 +290,7 @@
         newerSnapshotEdits ||
         writer.work.baseline?.kind === "saved"
     )));
-    const saveStatus = $derived(newerEdits ? "Newer edits are unsaved" : dirty ? "Unsaved changes" :
-        writer?.work.baseline?.kind === "saved" ? "Saved" : writer?.work.baseline?.kind === "opened" ? "Opened" : "New manuscript");
+    const saveStatus = $derived(newerEdits ? "Newer edits are unsaved" : dirty ? "Unsaved" : "");
     const actionStatus = $derived(writer?.action.kind === "saving" ? "Saving snapshot…" :
         writer?.outcome?.kind === "downloads-requested" ? "Downloads requested · work remains unsaved" :
         writer && writer.action.kind !== "idle" ? "Document action in progress…" :
@@ -351,7 +351,6 @@
         eprime: false,
     });
     let selectedText = $state("");
-    type ToolStatus = { readonly kind: "off" | "loading" | "ready" } | { readonly kind: "failed"; readonly message: string };
     let syntaxStatus = $state.raw<ToolStatus>({ kind: "off" });
     let styleStatus = $state.raw<ToolStatus>({ kind: "off" });
     let syntaxRanges: Awaited<ReturnType<typeof analyzeSyntax>> = [];
@@ -1914,8 +1913,21 @@
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
     <div class="min-w-0">
+    <div class="flex h-6 min-w-0 items-center justify-center px-(--editor-inline-space) font-sans text-[0.75rem] font-normal text-muted" aria-label="Manuscript header">
+        <div class="flex min-w-0 max-w-full items-center gap-2">
+            <span class="min-w-0 truncate" title={fileName}>{fileName}</span>
+            {#if saveStatus}<span aria-hidden="true">·</span>{/if}
+            <span class={saveStatus ? "shrink-0 text-accent-ink" : "sr-only"} data-testid="save-status" role="status" aria-live="polite">{saveStatus}</span>
+        </div>
+    </div>
     <WriterToolbar
         {actionBarOpen}
+        {actionStatus}
+        {clipboardStatus}
+        {syntaxStatus}
+        {styleStatus}
+        onRetrySyntax={() => scheduleAnalysis("syntax", 0, true)}
+        onRetryStyle={() => scheduleAnalysis("style", 0, true)}
         {canJumpToEnd}
         {canJumpToTop}
         {canRedo}
@@ -1967,20 +1979,6 @@
         {typewriterMode}
     />
 
-    <div class="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 border-b border-rule px-3 py-1 font-sans text-[0.75rem]" aria-label="Manuscript header">
-        <span class="truncate text-muted" title={fileName}>{fileName}</span>
-        <strong class={dirty ? "text-accent-ink" : "text-muted"} data-testid="save-status">{saveStatus}</strong>
-        <div class="col-span-2 flex h-4 min-w-0 items-center gap-3 overflow-x-auto whitespace-nowrap text-muted" role="status">
-            {#if actionStatus}<span>{actionStatus}</span>{/if}
-            <span aria-label="Clipboard status">{clipboardStatus}</span>
-            {#if syntaxStatus.kind !== "off"}
-                <span title={syntaxStatus.kind === "failed" ? syntaxStatus.message : undefined}>Syntax: {syntaxStatus.kind}{#if syntaxStatus.kind === "failed"} · <button class="underline" onclick={() => scheduleAnalysis("syntax", 0, true)}>Retry syntax</button>{/if}</span>
-            {/if}
-            {#if styleStatus.kind !== "off"}
-                <span title={styleStatus.kind === "failed" ? styleStatus.message : undefined}>Style: {styleStatus.kind}{#if styleStatus.kind === "failed"} · <button class="underline" onclick={() => scheduleAnalysis("style", 0, true)}>Retry style</button>{/if}</span>
-            {/if}
-        </div>
-    </div>
     {#if actionProblem || recoveryProblem}
         <aside class="border-b border-rule bg-paper px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
             {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>Retry Save</button> · <button class="underline" onclick={saveAsProject}>Save As</button> · <button class="underline" onclick={openProject}>Try Open</button>{/if}

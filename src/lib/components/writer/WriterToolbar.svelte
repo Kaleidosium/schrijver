@@ -3,10 +3,16 @@
 	import { DropdownMenu, Toolbar, Tooltip } from 'bits-ui';
 	import { ChevronDown } from '@lucide/svelte';
 	import { APP_SHORTCUTS } from './writer-commands';
-	import type { FocusScope, PartOfSpeech, ReviewCheck } from './writer-types';
+	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
 
 	interface Props {
 		readonly actionBarOpen: boolean;
+		readonly actionStatus: string;
+		readonly clipboardStatus: string;
+		readonly syntaxStatus: ToolStatus;
+		readonly styleStatus: ToolStatus;
+		readonly onRetrySyntax: () => void;
+		readonly onRetryStyle: () => void;
 		readonly canJumpToEnd?: boolean;
 		readonly canJumpToTop?: boolean;
 		readonly canRedo?: boolean;
@@ -79,6 +85,12 @@
 
 	const {
 		actionBarOpen,
+		actionStatus,
+		clipboardStatus,
+		syntaxStatus,
+		styleStatus,
+		onRetrySyntax,
+		onRetryStyle,
 		canJumpToEnd = false,
 		canJumpToTop = false,
 		canRedo = false,
@@ -129,11 +141,29 @@
 		syntaxParts,
 		typewriterMode
 	}: Props = $props();
+
+	const clipboardLabel = $derived(
+		clipboardStatus.includes('context changed') ? 'Action cancelled' :
+		clipboardStatus.includes('failed:') ? clipboardStatus.split(':')[0] :
+		clipboardStatus === 'Clipboard is empty.' ? 'Clipboard empty' :
+		clipboardStatus.includes('restricted') ? 'Restricted' : clipboardStatus
+	);
+	const actionLabel = $derived(
+		actionStatus === 'Saving snapshot…' ? 'Saving…' :
+		actionStatus.startsWith('Downloads requested') ? 'Downloads' :
+		actionStatus.startsWith('Recovered') ? 'Recovered' : actionStatus ? 'Working…' : ''
+	);
+	const feedbackIssue = $derived(
+		syntaxStatus.kind === 'failed' || styleStatus.kind === 'failed' ||
+		/failed:|cancelled|context changed|empty|restricted/.test(clipboardStatus)
+	);
 </script>
 
 <header
 	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between border-b border-rule bg-page/92 px-2xs py-1.5 font-sans text-muted backdrop-blur-md transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
 	aria-label="Writing controls"
+	style:opacity={feedbackIssue ? 1 : undefined}
+	style:transition={feedbackIssue ? 'none' : undefined}
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
 		<Toolbar.Root
@@ -148,10 +178,16 @@
 					{#snippet child({ props: triggerProps })}
 						<Toolbar.Button
 							{...triggerProps}
+							aria-label="File"
+							aria-describedby="writer-file-status"
 							class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink"
 							type="button"
 						>
-							<span>File</span>
+							<span class="flex h-6 w-14 min-w-0 flex-col items-start justify-center">
+								<span class="leading-3">File</span>
+								<span aria-live="polite" class="block w-full shrink-0 overflow-x-auto whitespace-nowrap text-[0.65rem] font-normal leading-3"
+									style:height={actionStatus ? '0.75rem' : '0'} title={actionStatus}><span aria-hidden="true">{actionLabel}</span><span id="writer-file-status" aria-label="File status" class="sr-only">{actionStatus}</span></span>
+							</span>
 							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 						</Toolbar.Button>
 					{/snippet}
@@ -163,6 +199,10 @@
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
 						sideOffset={6}
 					>
+						{#if actionStatus}
+							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{actionStatus}</p>
+							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+						{/if}
 						<DropdownMenu.Item
 							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded px-1 py-1 select-none outline-none data-highlighted:bg-page data-highlighted:text-ink"
 							onSelect={onNew}
@@ -202,10 +242,16 @@
 						<Toolbar.Button
 							{...triggerProps}
 							disabled={readerMode}
+							aria-label="Edit"
+							aria-describedby="writer-edit-status"
 							class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
 							type="button"
 						>
-							<span>Edit</span>
+							<span class="flex h-6 w-20 min-w-0 flex-col items-start justify-center">
+								<span class="leading-3">Edit</span>
+								<span aria-live="polite" class="block w-full shrink-0 overflow-x-auto whitespace-nowrap text-[0.65rem] font-normal leading-3"
+									style:height={clipboardStatus ? '0.75rem' : '0'} title={clipboardStatus}><span aria-hidden="true">{clipboardLabel}</span><span id="writer-edit-status" aria-label="Clipboard status" class="sr-only">{clipboardStatus}</span></span>
+							</span>
 							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
 						</Toolbar.Button>
 					{/snippet}
@@ -217,6 +263,10 @@
 						class="z-50 min-w-54 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
 						sideOffset={6}
 					>
+						{#if clipboardStatus}
+							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{clipboardStatus}</p>
+							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+						{/if}
 						<DropdownMenu.Item
 							disabled={!canUndo}
 							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded px-1 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-35 data-highlighted:bg-page data-highlighted:text-ink"
@@ -557,117 +607,141 @@
 			</Tooltip.Root>
 
 			<!-- 7. Syntax (Dropdown Menu) -->
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger disabled={readerMode}>
-					{#snippet child({ props: triggerProps })}
-						<Toolbar.Button
-							{...triggerProps}
-							aria-pressed={syntaxMode}
-							disabled={readerMode}
-							class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
-							data-mode={syntaxMode ? 'on' : 'off'}
+			<div class="flex shrink-0 items-center" aria-label="Syntax controls">
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger disabled={readerMode}>
+						{#snippet child({ props: triggerProps })}
+							<Toolbar.Button
+								{...triggerProps}
+								aria-label="Syntax"
+								aria-describedby="writer-syntax-status"
+								aria-pressed={syntaxMode}
+								disabled={readerMode}
+								class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
+								data-mode={syntaxMode ? 'on' : 'off'}
+							>
+								<span class="w-22 whitespace-nowrap text-left text-[0.72rem]" id="writer-syntax-status" aria-live="polite" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>Syntax{#if syntaxStatus.kind !== 'off'}: {syntaxStatus.kind}{/if}</span>
+								<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+							</Toolbar.Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content
+							align="start"
+							collisionPadding={8}
+							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
+							sideOffset={6}
 						>
-							<span>Syntax</span>
-							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
-						</Toolbar.Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content
-						align="start"
-						collisionPadding={8}
-						class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={6}
-					>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
-							closeOnSelect={false}
-							onSelect={() => void onSyntaxModeChange(!syntaxMode)}
-						>
-							<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-								{syntaxMode ? '✓' : ''}
-							</span>
-							<span>{syntaxMode ? 'Hide syntax' : 'Show syntax'}</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-						<DropdownMenu.Group>
-							{#each syntaxOptions as option (option.part)}
-								<DropdownMenu.CheckboxItem
-									checked={syntaxParts[option.part]}
-									class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
-									closeOnSelect={false}
-									disabled={!syntaxMode}
-									onCheckedChange={(checked) => onSyntaxPartChange(option.part, checked)}
-								>
-									{#snippet children({ checked })}
-										<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-											{checked ? '✓' : ''}
-										</span>
-										<span class={option.className}>{option.label}</span>
-									{/snippet}
-								</DropdownMenu.CheckboxItem>
-							{/each}
-						</DropdownMenu.Group>
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
-			</DropdownMenu.Root>
+							{#if syntaxStatus.kind === 'failed'}
+								<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{syntaxStatus.message}</p>
+							{/if}
+							<DropdownMenu.Item
+								class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								closeOnSelect={false}
+								onSelect={() => void onSyntaxModeChange(!syntaxMode)}
+							>
+								<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
+									{syntaxMode ? '✓' : ''}
+								</span>
+								<span>{syntaxMode ? 'Hide syntax' : 'Show syntax'}</span>
+							</DropdownMenu.Item>
+							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+							<DropdownMenu.Group>
+								{#each syntaxOptions as option (option.part)}
+									<DropdownMenu.CheckboxItem
+										checked={syntaxParts[option.part]}
+										class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+										closeOnSelect={false}
+										disabled={!syntaxMode}
+										onCheckedChange={(checked) => onSyntaxPartChange(option.part, checked)}
+									>
+										{#snippet children({ checked })}
+											<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
+												{checked ? '✓' : ''}
+											</span>
+											<span class={option.className}>{option.label}</span>
+										{/snippet}
+									</DropdownMenu.CheckboxItem>
+								{/each}
+							</DropdownMenu.Group>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			<span class="inline-flex w-6 shrink-0">
+				{#if syntaxStatus.kind === 'failed'}
+					<button type="button" class="text-[0.7rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry syntax" onclick={onRetrySyntax}>Retry</button>
+				{/if}
+			</span>
+			</div>
 
 			<!-- 8. Style (Dropdown Menu, formerly Review) -->
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger disabled={readerMode}>
-					{#snippet child({ props: triggerProps })}
-						<Toolbar.Button
-							{...triggerProps}
-							aria-pressed={reviewMode}
-							disabled={readerMode}
-							class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
-							data-mode={reviewMode ? 'on' : 'off'}
+			<div class="flex shrink-0 items-center" aria-label="Style controls">
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger disabled={readerMode}>
+						{#snippet child({ props: triggerProps })}
+							<Toolbar.Button
+								{...triggerProps}
+								aria-label="Style"
+								aria-describedby="writer-style-status"
+								aria-pressed={reviewMode}
+								disabled={readerMode}
+								class="group flex h-7 min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
+								data-mode={reviewMode ? 'on' : 'off'}
+							>
+								<span class="w-22 whitespace-nowrap text-left text-[0.72rem]" id="writer-style-status" aria-live="polite" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>Style{#if styleStatus.kind !== 'off'}: {styleStatus.kind}{/if}</span>
+								<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+							</Toolbar.Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content
+							align="start"
+							collisionPadding={8}
+							class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
+							sideOffset={6}
 						>
-							<span>Style</span>
-							<ChevronDown size={11} class="opacity-60 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
-						</Toolbar.Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content
-						align="start"
-						collisionPadding={8}
-						class="z-50 min-w-56 max-w-[calc(100vw-1rem)] rounded-md border border-rule bg-paper/98 px-1 py-1.5 font-sans text-[0.82rem] text-ink shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md outline-none"
-						sideOffset={6}
-					>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
-							closeOnSelect={false}
-							onSelect={() => void onReviewModeChange(!reviewMode)}
-						>
-							<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-								{reviewMode ? '✓' : ''}
-							</span>
-							<span>{reviewMode ? 'Disable style checks' : 'Enable style checks'}</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-						<DropdownMenu.Group>
-							{#each reviewOptions as option (option.check)}
-								<DropdownMenu.CheckboxItem
-									checked={reviewChecks[option.check]}
-									class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
-									closeOnSelect={false}
-									disabled={!reviewMode}
-									onCheckedChange={(checked) =>
-										void onReviewCheckChange(option.check, checked)}
-								>
-									{#snippet children({ checked })}
-										<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-											{checked ? '✓' : ''}
-										</span>
-										<span>{option.label}</span>
-									{/snippet}
-								</DropdownMenu.CheckboxItem>
-							{/each}
-						</DropdownMenu.Group>
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
-			</DropdownMenu.Root>
+							{#if styleStatus.kind === 'failed'}
+								<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{styleStatus.message}</p>
+							{/if}
+							<DropdownMenu.Item
+								class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								closeOnSelect={false}
+								onSelect={() => void onReviewModeChange(!reviewMode)}
+							>
+								<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
+									{reviewMode ? '✓' : ''}
+								</span>
+								<span>{reviewMode ? 'Disable style checks' : 'Enable style checks'}</span>
+							</DropdownMenu.Item>
+							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+							<DropdownMenu.Group>
+								{#each reviewOptions as option (option.check)}
+									<DropdownMenu.CheckboxItem
+										checked={reviewChecks[option.check]}
+										class="flex min-h-8 cursor-default items-center gap-2 rounded px-1 py-1 select-none outline-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+										closeOnSelect={false}
+										disabled={!reviewMode}
+										onCheckedChange={(checked) =>
+											void onReviewCheckChange(option.check, checked)}
+									>
+										{#snippet children({ checked })}
+											<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
+												{checked ? '✓' : ''}
+											</span>
+											<span>{option.label}</span>
+										{/snippet}
+									</DropdownMenu.CheckboxItem>
+								{/each}
+							</DropdownMenu.Group>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			<span class="inline-flex w-6 shrink-0">
+				{#if styleStatus.kind === 'failed'}
+					<button type="button" class="text-[0.7rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry style" onclick={onRetryStyle}>Retry</button>
+				{/if}
+			</span>
+			</div>
 
 			<!-- 9. Search (Toggle Action Button) -->
 			<Tooltip.Root>

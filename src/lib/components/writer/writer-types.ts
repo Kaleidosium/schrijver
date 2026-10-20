@@ -19,3 +19,7 @@ export interface NoteView {
 	readonly orphaned: boolean;
 	readonly top: number;
 }
+
+export type ToolStatus =
+	| { readonly kind: 'off' | 'loading' | 'ready' }
+	| { readonly kind: 'failed'; readonly message: string };

@@ -363,7 +363,7 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	await enterSaveName();
 	await entered.promise;
 	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(wideTop);
-	await expect.element(page.getByRole('status')).toHaveTextContent('Saving snapshot…');
+	await expect.element(page.getByLabelText('File status')).toHaveTextContent('Saving snapshot…');
 	await note.click();
 	await userEvent.keyboard('{End} newer note');
 	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
@@ -385,7 +385,9 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	expect(getComputedStyle(saveStatus().element()).animationName).toBe('none');
 	pause.resolve();
 	delay = false;
-	await expect.element(page.getByRole('status')).not.toHaveTextContent('Saving snapshot…');
+	await expect
+		.element(page.getByLabelText('File status'))
+		.not.toHaveTextContent('Saving snapshot…');
 	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
 	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(narrowTop);
 	await page.viewport(1280, 800);
@@ -394,10 +396,17 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	expect(await readFile(folder, 'scratch.schrijver.json')).not.toContain('newer note');
 	expect(recoveryText()).toContain('newer note');
 	await fileAction(/^Save manuscript/);
-	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(folder, 'scratch.md')).toBe('Snapshot newer text');
 	expect(await readFile(folder, 'scratch.schrijver.json')).toContain('Snapshot note newer note');
 	expect(recoveryText()).toBe('');
+	await note.click();
+	await userEvent.keyboard('{End} note-only edit');
+	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
+	await expect.element(note).toHaveFocus();
+	await fileAction(/^Save manuscript/);
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
+	expect(await readFile(folder, 'scratch.schrijver.json')).toContain('note-only edit');
 });
 
 test('note-only New uses Cancel, then Save in the same choice gesture before replacement', async () => {
@@ -434,7 +443,7 @@ test('note-only New uses Cancel, then Save in the same choice gesture before rep
 	);
 	await choice.click();
 	await enterSaveName('notes-only');
-	await expect.element(saveStatus()).toHaveTextContent('New manuscript');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	await expect.element(editorBox()).toHaveFocus();
 	await expect
 		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
@@ -462,10 +471,10 @@ test('injected download-only Save before New retains notes and recovery until ex
 		.getByRole('button', { name: 'Download', exact: true })
 		.click();
 	await expect
-		.poll(() => document.querySelector('[role=status]')?.textContent)
+		.poll(() => document.querySelector('[aria-label="File status"]')?.textContent)
 		.toContain('Downloads requested');
 	await replacementDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
-	await expect.element(saveStatus()).toHaveTextContent('Unsaved changes');
+	await expect.element(saveStatus()).toHaveTextContent('Unsaved');
 	await expect
 		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
 		.toHaveTextContent('Keep after download');
@@ -473,7 +482,7 @@ test('injected download-only Save before New retains notes and recovery until ex
 	expect(recoveryText()).toContain('Keep after download');
 	await fileAction(/^New /);
 	await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
-	await expect.element(saveStatus()).toHaveTextContent('New manuscript');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(recoveryText()).toBe('');
 });
 
@@ -514,13 +523,13 @@ test('injected second-file Save As failure reports partial changes and retains t
 	await expect
 		.poll(() => page.getByLabelText('Manuscript header').element().textContent)
 		.toContain('original.md');
-	await expect.element(saveStatus()).toHaveTextContent('Unsaved changes');
+	await expect.element(saveStatus()).toHaveTextContent('Unsaved');
 	expect(await readFile(candidate, 'candidate.md')).toBe('Original changed');
 	expect(await readFile(candidate, 'candidate.schrijver.json')).toBe('');
 	expect(await readFile(original, 'original.md')).toBe('Original');
 	expect(recoveryText()).toContain('Original changed');
 	await page.getByRole('button', { name: 'Retry Save', exact: true }).click();
-	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(original, 'original.md')).toBe('Original changed');
 	expect(picker).toHaveBeenCalledTimes(2);
 });
@@ -577,7 +586,7 @@ test('startup restores the controller-decoded normalized recovery before editor 
 	);
 	const component = await render(WriterWorkspace);
 	await expect.element(editorBox()).toHaveTextContent('Recovered text');
-	await expect.element(saveStatus()).toHaveTextContent('Unsaved changes');
+	await expect.element(saveStatus()).toHaveTextContent('Unsaved');
 	await expect.element(notices()).not.toBeInTheDocument();
 	await expect
 		.element(page.getByRole('button', { name: 'Outline', exact: true }))
@@ -644,7 +653,7 @@ test('injected unavailable storage stays explicit while edits and manual file sa
 	await userEvent.type(editorBox(), 'Still editable');
 	await fileAction(/^Save manuscript/);
 	await enterSaveName();
-	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(folder, 'scratch.md')).toBe('Still editable');
 	await expect.poll(() => notices().element().textContent).toContain('Recovery unavailable');
 });
@@ -679,7 +688,7 @@ test('injected read-only picker preserves empty-folder, direct sole-file, matchi
 	await expect
 		.poll(() => notices().element().textContent)
 		.toContain('No manuscripts found in this folder');
-	await expect.element(saveStatus()).toHaveTextContent('New manuscript');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	await fileAction(/^Open /);
 	await expect.element(editorBox()).toHaveTextContent('Sole text');
 	await expect
@@ -716,7 +725,7 @@ test('injected picker cancellation and write permission denial leave files, reco
 	const before = recoveryText();
 	await fileAction(/^Save manuscript/);
 	await expect
-		.element(page.getByRole('status'))
+		.element(page.getByLabelText('File status'))
 		.not.toHaveTextContent('Document action in progress…');
 	await expect.element(editorBox()).toHaveTextContent('Keep current draft');
 	expect(recoveryText()).toBe(before);
@@ -779,13 +788,13 @@ test('reconnecting recovered work asks for incomplete v1 evidence, retains histo
 	);
 	await expect.element(editorBox()).toHaveTextContent('Recovered edits');
 	await fileAction(/^Save manuscript/);
-	await expect.element(saveStatus()).toHaveTextContent('Saved');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(folder, 'scratch.md')).toBe('Recovered edits');
 	await fileAction(/^Open /);
 	await expect
 		.element(page.getByRole('dialog', { name: 'Reconnect recovered work' }))
 		.not.toBeInTheDocument();
-	await expect.element(saveStatus()).toHaveTextContent('Opened');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	await editorBox().click();
 	await userEvent.keyboard(
 		navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
@@ -1109,5 +1118,78 @@ for (const exit of ['reader-close', 'unmount'] as const) {
 		expect(target.classList.contains('footnote-target-highlight')).toBe(false);
 		link.click();
 		expect(scroll).toHaveBeenCalledTimes(1);
+	});
+}
+
+for (const width of [1280, 360]) {
+	test(`quiet filename stays centered above the toolbar through rails, zoom, focus and reader mode at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		const name =
+			'A very long manuscript filename that still leaves the unsaved warning readable.md';
+		await page
+			.getByLabelText('Open file', { exact: true })
+			.upload(new File(['# Heading\n\nA quiet draft.'], name));
+		await expect.poll(() => saveStatus().element().textContent).toBe('');
+		const header = page.getByLabelText('Manuscript header');
+		const cleanFilename = header.element().querySelector('[title]')?.getBoundingClientRect();
+		if (!cleanFilename) {
+			throw new Error('Missing filename');
+		}
+		expect(Math.abs((cleanFilename.left + cleanFilename.right) / 2 - width / 2)).toBeLessThan(1);
+		const geometry = () => ({
+			height: header.element().getBoundingClientRect().height,
+			top: document.getElementById('writing-surface')?.getBoundingClientRect().top
+		});
+		const before = geometry();
+		await userEvent.type(editorBox(), ' More');
+		await expect.element(saveStatus()).toHaveTextContent('Unsaved');
+		expect(header.element().textContent).toContain('·');
+		await expect.element(editorBox()).toHaveFocus();
+		expect(geometry()).toEqual(before);
+		expect(header.element().querySelector('[title]')?.getAttribute('title')).toBe(name);
+		const assertAlignment = async () => {
+			const group = header.element().firstElementChild;
+			if (!group) {
+				throw new Error('Missing filename line');
+			}
+			const rect = group.getBoundingClientRect();
+			expect(Math.abs((rect.left + rect.right) / 2 - width / 2)).toBeLessThan(1);
+			expect(header.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+				page.getByLabelText('Writing controls').element().getBoundingClientRect().top
+			);
+
+			const warning = saveStatus().element().getBoundingClientRect();
+			expect(warning.right).toBeLessThanOrEqual(width);
+			expect(header.element().getBoundingClientRect().height).toBe(24);
+			expect(getComputedStyle(header.element()).borderBottomWidth).toBe('0px');
+			expect(getComputedStyle(header.element()).animationName).toBe('none');
+			expect(getComputedStyle(saveStatus().element()).fontWeight).toBe('400');
+		};
+		await assertAlignment();
+		await page.getByRole('button', { name: 'Notes', exact: true }).click();
+		await assertAlignment();
+		await page.getByRole('button', { name: 'Outline', exact: true }).click();
+		await assertAlignment();
+		if (width < 1024) {
+			await page.getByRole('button', { name: 'Notes', exact: true }).click();
+			await page.getByRole('button', { name: 'Outline', exact: true }).click();
+		}
+		await editorBox().click();
+		await userEvent.keyboard(
+			navigator.platform.includes('Mac') ? '{Meta>}={/Meta}' : '{Control>}={/Control}'
+		);
+		await assertAlignment();
+		await page.getByRole('button', { name: 'Focus', exact: true }).click();
+		await page.getByRole('menuitemradio', { name: 'Sentence', exact: true }).click();
+		await userEvent.keyboard('{Escape}');
+		await assertAlignment();
+		await editorBox().click();
+		await userEvent.keyboard('{End}!');
+		await expect.element(editorBox()).toHaveFocus();
+		await page.getByRole('button', { name: 'View', exact: true }).click();
+		await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+		await userEvent.keyboard('{Escape}');
+		await assertAlignment();
 	});
 }
