@@ -95,6 +95,21 @@ async function readerMode(): Promise<void> {
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('article')).toBeVisible();
 }
+async function expectToolLoading(tool: 'Syntax' | 'Style'): Promise<void> {
+	const status = page.getByLabelText(`${tool} status`, { exact: true });
+	await expect.element(status).toHaveTextContent(`${tool}: loading`);
+	expect(status.element().classList.contains('sr-only')).toBe(true);
+}
+
+async function expectToolFailure(tool: 'Syntax' | 'Style'): Promise<void> {
+	await expect
+		.element(page.getByLabelText(`${tool} status`, { exact: true }))
+		.toHaveTextContent(`${tool}: failed`);
+	await expect
+		.element(page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true }))
+		.toBeVisible();
+}
+
 async function expectToolReady(tool: 'Syntax' | 'Style'): Promise<void> {
 	const status = page.getByLabelText(`${tool} status`, { exact: true });
 	await expect.element(status).toHaveTextContent(`${tool}: ready`);
@@ -319,7 +334,7 @@ test('injected analysis-boundary failure exposes retry and does not retry automa
 	await page.getByRole('menuitemradio', { name: 'Sentence', exact: true }).click();
 	await userEvent.keyboard('{Escape}');
 	await toggleTool('Style');
-	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
+	await expectToolFailure('Style');
 	expect(getComputedStyle(page.getByLabelText('Writing controls').element()).opacity).toBe('1');
 	expect(
 		page
@@ -340,7 +355,7 @@ test('injected analysis-boundary failure exposes retry and does not retry automa
 	// Longer than the editor's 900ms quiet period: failed state is not an automatic retry loop.
 	await new Promise((resolve) => setTimeout(resolve, 1000));
 	expect(analyzeStyle).toHaveBeenCalledTimes(1);
-	await expect.element(page.getByText(/Style: failed/)).toBeVisible();
+	await expectToolFailure('Style');
 	await page.getByRole('button', { name: 'Retry style', exact: true }).click();
 	await expectToolReady('Style');
 	expect(analyzeStyle).toHaveBeenCalledTimes(2);
@@ -357,7 +372,7 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 		await userEvent.type(editorBox(), 'An initial draft.');
 		await toggleTool('Syntax');
 		await expect.poll(() => vi.mocked(analyzeSyntax).mock.calls.length).toBe(1);
-		await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+		await expectToolLoading('Syntax');
 		if (change === 'settings') {
 			await page.getByRole('button', { name: 'Syntax', exact: true }).click();
 			await page.getByRole('menuitemcheckbox', { name: 'Nouns', exact: true }).click();
@@ -443,7 +458,7 @@ test('injected obsolete successful syntax projection cannot render after disable
 	await render(WriterWorkspace);
 	await userEvent.type(editorBox(), 'Draft');
 	await toggleTool('Syntax');
-	await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+	await expectToolLoading('Syntax');
 	await toggleTool('Syntax', false);
 	pause.resolve([{ from: 0, to: 5, part: 'Noun' }]);
 	await settleBrowser();
@@ -474,7 +489,24 @@ function expectAdjacentChevrons(): void {
 	}
 }
 
-for (const width of [1280, 360]) {
+function expectCompactToolGaps(): void {
+	const syntax = page
+		.getByLabelText('Syntax controls', { exact: true })
+		.element()
+		.getBoundingClientRect();
+	const style = page
+		.getByLabelText('Style controls', { exact: true })
+		.element()
+		.getBoundingClientRect();
+	const search = page
+		.getByRole('button', { name: 'Search', exact: true })
+		.element()
+		.getBoundingClientRect();
+	expect(style.left - syntax.right).toBeCloseTo(4);
+	expect(search.left - style.right).toBeCloseTo(4);
+}
+
+for (const width of [1280, 850, 360]) {
 	test(`injected tool loading/failure/retry keeps header and editor geometry fixed at ${width}px`, async () => {
 		const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
 		vi.mocked(analyzeSyntax)
@@ -497,9 +529,10 @@ for (const width of [1280, 360]) {
 			};
 		};
 		const before = geometry();
+		expectCompactToolGaps();
 		expectAdjacentChevrons();
 		await toggleTool('Syntax');
-		await expect.element(page.getByText('Syntax: loading', { exact: true })).toBeVisible();
+		await expectToolLoading('Syntax');
 		expectAdjacentChevrons();
 		expect(geometry()).toEqual(before);
 		pause.reject(new Error('Injected compact tool failure'));
@@ -512,6 +545,7 @@ for (const width of [1280, 360]) {
 		expect(geometry()).toEqual(before);
 		expect(before.headerRight).toBeLessThanOrEqual(width);
 		expect(before.headerHeight).toBe(24);
+		expectCompactToolGaps();
 		expectAdjacentChevrons();
 		const clipboard = injectedClipboard();
 		clipboard.readText.mockRejectedValueOnce(new Error('Injected clipboard denial'));

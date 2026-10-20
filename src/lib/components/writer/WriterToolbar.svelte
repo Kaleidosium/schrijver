@@ -163,8 +163,9 @@
 	style:transition={feedbackIssue ? 'none' : undefined}
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
+		<!-- Keep keyboard focus rings inside the scroller without changing the toolbar bounds. -->
 		<Toolbar.Root
-			class="flex w-full flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain scrollbar-none [&::-webkit-scrollbar]:hidden min-[42.01rem]:flex-wrap min-[42.01rem]:overflow-visible"
+			class="-m-1 flex w-[calc(100%+0.5rem)] flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain p-1 scrollbar-none [&::-webkit-scrollbar]:hidden"
 			loop={false}
 		>
 			<!-- LEFT CLUSTER: File, Edit, View, Outline, Notes -->
@@ -659,14 +660,12 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span class="inline-flex w-16 shrink-0 items-center gap-1 whitespace-nowrap text-[0.65rem] font-normal">
-				<span id="writer-syntax-status" aria-label="Syntax status" aria-live="polite" class={syntaxStatus.kind === 'ready' || syntaxStatus.kind === 'off' ? 'sr-only' : undefined} title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
-					{#if syntaxStatus.kind !== 'off'}<span class="sr-only">{'Syntax: '}</span>{syntaxStatus.kind}{/if}
-				</span>
-				{#if syntaxStatus.kind === 'failed'}
-					<button type="button" class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry syntax" onclick={onRetrySyntax}>Retry</button>
-				{/if}
+			<span id="writer-syntax-status" aria-label="Syntax status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
+				{#if syntaxStatus.kind !== 'off'}<span>{'Syntax: '}</span>{syntaxStatus.kind}{/if}
 			</span>
+			{#if syntaxStatus.kind === 'failed'}
+				<button type="button" class="ml-1 text-[0.65rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry syntax" title={syntaxStatus.message} onclick={onRetrySyntax}>Retry</button>
+			{/if}
 			</div>
 
 			<!-- 8. Style (Dropdown Menu, formerly Review) -->
@@ -731,14 +730,12 @@
 						</DropdownMenu.Content>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span class="inline-flex w-16 shrink-0 items-center gap-1 whitespace-nowrap text-[0.65rem] font-normal">
-				<span id="writer-style-status" aria-label="Style status" aria-live="polite" class={styleStatus.kind === 'ready' || styleStatus.kind === 'off' ? 'sr-only' : undefined} title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
-					{#if styleStatus.kind !== 'off'}<span class="sr-only">{'Style: '}</span>{styleStatus.kind}{/if}
-				</span>
-				{#if styleStatus.kind === 'failed'}
-					<button type="button" class="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry style" onclick={onRetryStyle}>Retry</button>
-				{/if}
+			<span id="writer-style-status" aria-label="Style status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
+				{#if styleStatus.kind !== 'off'}<span>{'Style: '}</span>{styleStatus.kind}{/if}
 			</span>
+			{#if styleStatus.kind === 'failed'}
+				<button type="button" class="ml-1 text-[0.65rem] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent" aria-label="Retry style" title={styleStatus.message} onclick={onRetryStyle}>Retry</button>
+			{/if}
 			</div>
 
 			<!-- 9. Search (Toggle Action Button) -->
