@@ -333,6 +333,53 @@ function publishOther(raw: string): void {
 	window.dispatchEvent(new StorageEvent('storage', { key: scratch.key, newValue: raw }));
 }
 
+test('new manuscript titles keep the Untitled fallback and unsaved indicators', async () => {
+	await render(WriterWorkspace);
+	const header = page.getByLabelText('Manuscript header');
+	await expect
+		.element(header.getByTitle('Untitled', { exact: true }))
+		.toHaveTextContent('Untitled');
+	await expect.poll(() => document.title).toBe('Untitled | schrijver');
+	await userEvent.type(editorBox(), 'New draft');
+	await expect.element(saveStatus()).toHaveTextContent('Unsaved');
+	await expect.poll(() => document.title).toBe('• Untitled | schrijver');
+});
+
+test.each([
+	['My novel.md', 'My novel'],
+	['My.novel.v2.md', 'My.novel.v2'],
+	['My.md.novel.MD', 'My.md.novel'],
+	['My.md.md', 'My.md'],
+	['My.md.txt', 'My.md.txt'],
+	['My.md.markdown', 'My.md.markdown']
+])(
+	'manuscript titles display %s as %s while saving to the original filename',
+	async (name, displayName) => {
+		const folder = await scratchDirectory({ [name]: 'Original' });
+		vi.stubGlobal('showDirectoryPicker', vi.fn().mockResolvedValue(folder));
+		await render(WriterWorkspace);
+		await fileAction(/^Open /);
+		await expect.element(editorBox()).toHaveTextContent('Original');
+		const title = page.getByLabelText('Manuscript header').getByTitle(displayName, { exact: true });
+		await expect.element(title).toBeVisible();
+		expect(title.element().textContent).toBe(displayName);
+		await expect.poll(() => document.title).toBe(`${displayName} | schrijver`);
+		await expect.poll(() => saveStatus().element().textContent).toBe('');
+
+		await editorBox().click();
+		await userEvent.keyboard('{End} changed');
+		await expect.element(saveStatus()).toHaveTextContent('Unsaved');
+		await expect.poll(() => document.title).toBe(`• ${displayName} | schrijver`);
+		window.dispatchEvent(new Event('pagehide'));
+		expect(JSON.parse(recoveryText())).toMatchObject({ fileName: name });
+
+		await fileAction(/^Save manuscript/);
+		await expect.poll(() => saveStatus().element().textContent).toBe('');
+		await expect.poll(() => document.title).toBe(`${displayName} | schrijver`);
+		expect(await readFile(folder, name)).toBe('Original changed');
+	}
+);
+
 // Picker handoffs, permissions, delays, and faults below are injected. File streams/readback are real OPFS.
 test('actual workspace saves one captured pair, keeps newer text and note edits, and then saves the latest pair', async () => {
 	const folder = await scratchDirectory();
@@ -539,7 +586,9 @@ test('Save As shortcut prompts for a new pair and preserves the original manuscr
 			: '{Control>}{Shift>}s{/Shift}{/Control}'
 	);
 	await enterSaveName('candidate', 'save-as');
-	await expect.element(page.getByLabelText('Manuscript header')).toHaveTextContent('candidate.md');
+	await expect
+		.element(page.getByLabelText('Manuscript header').getByTitle('candidate', { exact: true }))
+		.toHaveTextContent('candidate');
 	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(candidate, 'candidate.md')).toBe('Original changed');
 	expect(await readFile(candidate, 'candidate.schrijver.json')).toContain(
@@ -583,8 +632,10 @@ test('injected second-file Save As failure reports partial changes and retains t
 		.poll(() => notices().element().textContent)
 		.toContain('Markdown committed. Notes open failed. An empty file entry may have been created.');
 	await expect
-		.poll(() => page.getByLabelText('Manuscript header').element().textContent)
-		.toContain('original.md');
+		.poll(
+			() => page.getByLabelText('Manuscript header').element().querySelector('[title]')?.textContent
+		)
+		.toBe('original');
 	await expect.element(saveStatus()).toHaveTextContent('Unsaved');
 	expect(await readFile(candidate, 'candidate.md')).toBe('Original changed');
 	expect(await readFile(candidate, 'candidate.schrijver.json')).toBe('');
@@ -1239,7 +1290,9 @@ for (const width of [1280, 360]) {
 		expect(header.element().textContent).toContain('·');
 		await expect.element(editorBox()).toHaveFocus();
 		expect(geometry()).toEqual(before);
-		expect(header.element().querySelector('[title]')?.getAttribute('title')).toBe(name);
+		expect(header.element().querySelector('[title]')?.getAttribute('title')).toBe(
+			name.slice(0, -3)
+		);
 		const assertAlignment = async () => {
 			const group = header.element().firstElementChild;
 			if (!group) {

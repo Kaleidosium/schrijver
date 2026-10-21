@@ -281,7 +281,7 @@
     const manuscript = $derived(writer?.work.manuscript);
     const editingSession = $derived(writer?.work.sessionId);
     const draft = $derived(manuscript?.text ?? "");
-    const fileName = $derived(writer?.fileName ?? DEFAULT_FILE_NAME);
+    const displayName = $derived((writer?.fileName ?? DEFAULT_FILE_NAME).replace(/\.md$/i, ""));
     const dirty = $derived(writer?.dirty ?? false);
     let pendingDialogs = $state.raw<readonly PendingWriterDialog[]>([]);
     const pendingDialog = $derived(pendingDialogs[0]);
@@ -1923,7 +1923,7 @@
 </script>
 
 <svelte:head>
-	<title>{dirty ? '• ' : ''}{fileName} | schrijver</title>
+	<title>{dirty ? '• ' : ''}{displayName} | schrijver</title>
 </svelte:head>
 
 <a
@@ -1941,7 +1941,7 @@
     <div class="min-w-0">
     <div class="flex h-6 min-w-0 items-center justify-center border-b border-rule px-(--editor-inline-space) font-sans text-[0.75rem] font-normal text-muted" aria-label="Manuscript header">
         <div class="flex min-w-0 max-w-full items-center gap-2">
-            <span class="min-w-0 truncate" title={fileName}>{fileName}</span>
+            <span class="min-w-0 truncate" title={displayName}>{displayName}</span>
             {#if saveStatus}<span aria-hidden="true">·</span>{/if}
             <span class={saveStatus ? "shrink-0 text-accent-ink" : "sr-only"} data-testid="save-status" role="status" aria-live="polite">{saveStatus}</span>
             {#if actionLabel}<span aria-hidden="true">·</span>{/if}
