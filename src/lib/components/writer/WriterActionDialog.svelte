@@ -65,7 +65,6 @@
 						<form onsubmit={(event) => { event.preventDefault(); const name = new FormData(event.currentTarget).get('fileName'); answer(typeof name === 'string' && name.trim() ? name.trim() : null); }}>
 							<input
 								required
-								autofocus
 								name="fileName"
 								aria-label="File name"
 								class="mt-4 w-full rounded border border-rule bg-page px-3.5 py-2 text-sm text-ink outline-none transition-colors placeholder:text-muted/60 focus:border-accent focus:ring-1 focus:ring-accent"

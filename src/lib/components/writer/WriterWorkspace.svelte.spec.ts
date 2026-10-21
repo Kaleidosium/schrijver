@@ -311,6 +311,7 @@ async function enterSaveName(name = 'scratch', intent: 'save' | 'save-as' = 'sav
 				? 'Enter a file name for the new manuscript and notes pair.'
 				: 'Enter a file name for the manuscript and notes pair.'
 		);
+	await expect.element(dialog.getByRole('textbox', { name: 'File name' })).toHaveFocus();
 	await dialog.getByRole('textbox', { name: 'File name' }).fill(name);
 	await dialog.getByRole('button', { name: saveAs ? 'Save as' : 'Save', exact: true }).click();
 }
@@ -511,6 +512,7 @@ test.each([/^Save manuscript/, /^Save as/])(
 		await fileAction(action);
 		const dialog = page.getByRole('dialog', { name: 'Download manuscript', exact: true });
 		await expect.element(dialog).toBeVisible();
+		await expect.element(dialog.getByRole('textbox', { name: 'File name' })).toHaveFocus();
 		await expect
 			.element(dialog.getByRole('button', { name: 'Download', exact: true }))
 			.toBeVisible();
