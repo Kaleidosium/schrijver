@@ -11,7 +11,13 @@
 	const title = $derived(request?.kind === 'replacement' ? 'Unsaved changes' :
 		request?.kind === 'reconnect' ? 'Reconnect recovered work' :
 		request?.kind === 'manuscript' ? 'Open manuscript' :
-		request?.kind === 'name' && request.download ? 'Download manuscript' : 'Save manuscript');
+		request?.kind === 'name'
+			? request.download
+				? 'Download manuscript'
+				: request.intent === 'save-as'
+					? 'Save manuscript as'
+					: 'Save manuscript'
+			: 'Save manuscript');
 	const dateFormatter = new Intl.DateTimeFormat('en-US', {
 		month: 'short',
 		day: 'numeric',
@@ -51,6 +57,7 @@
 					{#if request.kind === 'replacement'}Save unsaved text and notes before {request.intent === 'new' ? 'creating a new manuscript' : request.intent === 'restore' ? 'restoring the other recovery copy' : 'opening another manuscript'}?
 					{:else if request.kind === 'reconnect'}The original file pair cannot be confirmed. Keep recovered work and attach this folder, use the disk copy, or cancel.
 					{:else if request.kind === 'manuscript'}Select a manuscript to open. Matching notes load automatically.
+					{:else if request.kind === 'name' && request.intent === 'save-as'}Enter a file name for the new manuscript and notes pair.
 					{:else}Enter a file name for the manuscript and notes pair.{/if}
 				</Dialog.Description>
 				{#if request.kind === 'name'}
@@ -77,7 +84,7 @@
 									class="cursor-pointer rounded border border-accent bg-accent px-3.5 py-1.5 text-[0.78rem] font-medium text-paper hover:bg-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 									type="submit"
 								>
-									{request.download ? 'Download' : 'Save'}
+									{request.download ? 'Download' : request.intent === 'save-as' ? 'Save as' : 'Save'}
 								</button>
 							</div>
 						</form>

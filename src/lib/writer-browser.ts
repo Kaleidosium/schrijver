@@ -45,7 +45,12 @@ export interface WriterDownloads {
 }
 export type WriterDialog =
 	| { readonly kind: 'replacement'; readonly intent: 'new' | 'open' | 'restore' }
-	| { readonly kind: 'name'; readonly defaultValue: string; readonly download: boolean }
+	| {
+			readonly kind: 'name';
+			readonly defaultValue: string;
+			readonly download: boolean;
+			readonly intent?: 'save' | 'save-as';
+	  }
 	| {
 			readonly kind: 'manuscript';
 			readonly candidates: readonly {

@@ -436,7 +436,8 @@ export function createWriterController(
 					capabilities.dialogs.ask({
 						kind: 'name',
 						defaultValue: fileName.replace(/\.(?:md|markdown|txt)$/i, ''),
-						download: !target
+						download: !target,
+						intent: saveAs ? 'save-as' : 'save'
 					})
 				);
 				if (name === null) {

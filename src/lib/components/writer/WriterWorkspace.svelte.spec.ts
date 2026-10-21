@@ -298,10 +298,21 @@ function deferred() {
 	});
 	return { promise, resolve };
 }
-async function enterSaveName(name = 'scratch'): Promise<void> {
-	const dialog = page.getByRole('dialog', { name: 'Save manuscript', exact: true });
+async function enterSaveName(name = 'scratch', intent: 'save' | 'save-as' = 'save'): Promise<void> {
+	const saveAs = intent === 'save-as';
+	const dialog = page.getByRole('dialog', {
+		name: saveAs ? 'Save manuscript as' : 'Save manuscript',
+		exact: true
+	});
+	await expect
+		.element(dialog)
+		.toHaveAccessibleDescription(
+			saveAs
+				? 'Enter a file name for the new manuscript and notes pair.'
+				: 'Enter a file name for the manuscript and notes pair.'
+		);
 	await dialog.getByRole('textbox', { name: 'File name' }).fill(name);
-	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+	await dialog.getByRole('button', { name: saveAs ? 'Save as' : 'Save', exact: true }).click();
 }
 function recoveryWire(text: string, extra: Readonly<Record<string, unknown>> = {}): string {
 	const { projectId = 'recovered-id', ...rest } = extra;
@@ -492,6 +503,49 @@ test('injected download-only Save before New retains notes and recovery until ex
 	expect(recoveryText()).toBe('');
 });
 
+test.each([/^Save manuscript/, /^Save as/])(
+	'download fallback keeps Download labels for %s',
+	async (action) => {
+		await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'Download draft');
+		await fileAction(action);
+		const dialog = page.getByRole('dialog', { name: 'Download manuscript', exact: true });
+		await expect.element(dialog).toBeVisible();
+		await expect
+			.element(dialog.getByRole('button', { name: 'Download', exact: true }))
+			.toBeVisible();
+		await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect.element(editorBox()).toHaveTextContent('Download draft');
+	}
+);
+
+test('Save As shortcut prompts for a new pair and preserves the original manuscript', async () => {
+	const original = await scratchDirectory({ 'original.md': 'Original' });
+	const candidate = await scratchDirectory();
+	vi.stubGlobal(
+		'showDirectoryPicker',
+		vi.fn().mockResolvedValueOnce(original).mockResolvedValueOnce(candidate)
+	);
+	await render(WriterWorkspace);
+	await fileAction(/^Open /);
+	await expect.element(editorBox()).toHaveTextContent('Original');
+	await editorBox().click();
+	await userEvent.keyboard('{End} changed');
+	await userEvent.keyboard(
+		navigator.platform.includes('Mac')
+			? '{Meta>}{Shift>}s{/Shift}{/Meta}'
+			: '{Control>}{Shift>}s{/Shift}{/Control}'
+	);
+	await enterSaveName('candidate', 'save-as');
+	await expect.element(page.getByLabelText('Manuscript header')).toHaveTextContent('candidate.md');
+	await expect.poll(() => saveStatus().element().textContent).toBe('');
+	expect(await readFile(candidate, 'candidate.md')).toBe('Original changed');
+	expect(await readFile(candidate, 'candidate.schrijver.json')).toContain(
+		'"markdownFile": "candidate.md"'
+	);
+	expect(await readFile(original, 'original.md')).toBe('Original');
+});
+
 test('injected second-file Save As failure reports partial changes and retains the original target', async () => {
 	const original = await scratchDirectory({ 'original.md': 'Original' });
 	const candidate = await scratchDirectory();
@@ -522,7 +576,7 @@ test('injected second-file Save As failure reports partial changes and retains t
 	await userEvent.keyboard('{End} changed');
 	window.dispatchEvent(new Event('pagehide'));
 	await fileAction(/^Save as/);
-	await enterSaveName('candidate');
+	await enterSaveName('candidate', 'save-as');
 	await expect
 		.poll(() => notices().element().textContent)
 		.toContain('Markdown committed. Notes open failed. An empty file entry may have been created.');
