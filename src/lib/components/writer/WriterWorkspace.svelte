@@ -281,7 +281,9 @@
     const manuscript = $derived(writer?.work.manuscript);
     const editingSession = $derived(writer?.work.sessionId);
     const draft = $derived(manuscript?.text ?? "");
-    const displayName = $derived((writer?.fileName ?? DEFAULT_FILE_NAME).replace(/\.(?:md|markdown|txt)$/i, ""));
+    const displayName = $derived(
+        (writer?.fileName ?? DEFAULT_FILE_NAME).replace(/\.(?:md|markdown|txt)$/i, "") || DEFAULT_FILE_NAME
+    );
     const dirty = $derived(writer?.dirty ?? false);
     let pendingDialogs = $state.raw<readonly PendingWriterDialog[]>([]);
     const pendingDialog = $derived(pendingDialogs[0]);

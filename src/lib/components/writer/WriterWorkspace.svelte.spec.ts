@@ -346,6 +346,12 @@ test('new manuscript titles keep the Untitled fallback and unsaved indicators', 
 });
 
 test.each([
+	['.md', 'Untitled'],
+	['.MD', 'Untitled'],
+	['.markdown', 'Untitled'],
+	['.MARKDOWN', 'Untitled'],
+	['.txt', 'Untitled'],
+	['.TXT', 'Untitled'],
 	['My novel.md', 'My novel'],
 	['My novel.markdown', 'My novel'],
 	['My novel.txt', 'My novel'],
