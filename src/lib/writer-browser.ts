@@ -48,7 +48,11 @@ export type WriterDialog =
 	| { readonly kind: 'name'; readonly defaultValue: string; readonly download: boolean }
 	| {
 			readonly kind: 'manuscript';
-			readonly candidates: readonly { readonly name: string; readonly modifiedAt: number }[];
+			readonly candidates: readonly {
+				readonly name: string;
+				readonly modifiedAt: number;
+				readonly hasNotes?: boolean;
+			}[];
 	  }
 	| { readonly kind: 'reconnect' };
 export interface PendingWriterDialog {

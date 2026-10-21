@@ -45,6 +45,7 @@ import {
 	type WriterDialogs,
 	type WriterDirectory,
 	type WriterDownloads,
+	type WriterFile,
 	type WriterFiles,
 	type WriterLifecycle,
 	type WriterRecoveryAccess
@@ -717,12 +718,24 @@ export function createWriterController(
 			const target = picked.success;
 			const listed = yield* Effect.promise(() =>
 				browserPromise(async () => {
-					const candidates = [];
+					const files: WriterFile[] = [];
+					const existingNames = new Set<string>();
 					for await (const file of target.values()) {
-						if (file.kind === 'file' && isManuscriptFileName(file.name)) {
-							const snapshot = await file.getFile();
-							candidates.push({ name: file.name, modifiedAt: snapshot.lastModified });
+						if (file.kind === 'file') {
+							existingNames.add(file.name);
+							if (isManuscriptFileName(file.name)) {
+								files.push(file);
+							}
 						}
+					}
+					const candidates = [];
+					for (const file of files) {
+						const snapshot = await file.getFile();
+						candidates.push({
+							name: file.name,
+							modifiedAt: snapshot.lastModified,
+							hasNotes: existingNames.has(sidecarName(file.name))
+						});
 					}
 					return candidates.sort(
 						(a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name)

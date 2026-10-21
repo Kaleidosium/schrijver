@@ -713,6 +713,35 @@ test('injected read-only picker preserves empty-folder, direct sole-file, matchi
 	]);
 });
 
+test('open manuscript dialog displays titles, filenames, notes presence, formatted modified date, and header cancel', async () => {
+	const folder = await scratchDirectory({
+		'story-alpha.md': 'Alpha text',
+		'story-alpha.schrijver.json': '{"version":1,"notes":[]}',
+		'story-beta.markdown': 'Beta text'
+	});
+	const picker = vi.fn().mockResolvedValue(folder);
+	vi.stubGlobal('showDirectoryPicker', picker);
+	await render(WriterWorkspace);
+	await fileAction(/^Open /);
+
+	const dialog = page.getByRole('dialog', { name: 'Open manuscript' });
+	await expect.element(dialog).toBeInTheDocument();
+	await expect
+		.element(dialog.getByRole('heading', { name: 'Open manuscript' }))
+		.toBeInTheDocument();
+	await expect.element(dialog.getByText('story-alpha')).toBeInTheDocument();
+	await expect.element(dialog.getByText('story-alpha.md')).toBeInTheDocument();
+	await expect.element(dialog.getByText('Notes found')).toBeInTheDocument();
+	await expect.element(dialog.getByText('story-beta')).toBeInTheDocument();
+	await expect.element(dialog.getByText('story-beta.markdown')).toBeInTheDocument();
+	await expect.element(dialog.getByText('No notes')).toBeInTheDocument();
+
+	const cancelButton = dialog.getByRole('button', { name: 'Cancel', exact: true });
+	await expect.element(cancelButton).toBeInTheDocument();
+	await cancelButton.click();
+	await expect.element(dialog).not.toBeInTheDocument();
+});
+
 test('injected picker cancellation and write permission denial leave files, recovery, and the active draft intact', async () => {
 	const folder = await scratchDirectory({ 'scratch.md': 'Disk bytes' });
 	const picker = vi

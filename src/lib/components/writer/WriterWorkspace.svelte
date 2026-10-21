@@ -2121,11 +2121,11 @@
             <Dialog.Portal>
                 <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
                 <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
+                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
-                            <Dialog.Title class="text-[1.1rem] font-bold text-pretty">
+                            <Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty text-ink">
                                 {confirmModal.title}
                             </Dialog.Title>
                             <Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
@@ -2135,7 +2135,7 @@
                     </header>
                     <div class="mt-6 flex items-center justify-end gap-2">
                         <button
-                            class="cursor-pointer rounded border border-rule bg-paper px-3 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
+                            class="cursor-pointer rounded border border-rule bg-paper px-3.5 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
                             type="button"
                             onclick={() => handleConfirmResult(false)}
                         >
@@ -2171,11 +2171,11 @@
             <Dialog.Portal>
                 <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
                 <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
+                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
-                            <Dialog.Title class="text-[1.1rem] font-bold text-pretty">
+                            <Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty text-ink">
                                 {alertModal.title}
                             </Dialog.Title>
                             <Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
