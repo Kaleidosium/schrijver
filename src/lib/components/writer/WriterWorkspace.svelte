@@ -771,6 +771,18 @@
 
                             if (!loadingProject) {scheduleRecovery();}
                         }
+
+                        if (
+                            !loadingProject &&
+                            update.docChanged &&
+                            update.state.field(typewriterModeField) &&
+                            update.state.selection.main.head > update.startState.doc.length
+                        ) {
+                            // CodeMirror clips transaction scroll targets to the previous document length.
+                            update.view.dispatch({
+                                effects: EditorView.scrollIntoView(update.state.selection.main.head, { y: "center" }),
+                            });
+                        }
                     }),
                     Prec.highest(
                         keymap.of([
