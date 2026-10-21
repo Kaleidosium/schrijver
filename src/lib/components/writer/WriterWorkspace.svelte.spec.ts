@@ -347,11 +347,13 @@ test('new manuscript titles keep the Untitled fallback and unsaved indicators', 
 
 test.each([
 	['My novel.md', 'My novel'],
+	['My novel.markdown', 'My novel'],
 	['My.novel.v2.md', 'My.novel.v2'],
 	['My.md.novel.MD', 'My.md.novel'],
+	['My.markdown.novel.MARKDOWN', 'My.markdown.novel'],
 	['My.md.md', 'My.md'],
 	['My.md.txt', 'My.md.txt'],
-	['My.md.markdown', 'My.md.markdown']
+	['My.md.markdown', 'My.md']
 ])(
 	'manuscript titles display %s as %s while saving to the original filename',
 	async (name, displayName) => {
