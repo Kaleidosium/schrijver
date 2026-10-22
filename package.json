@@ -53,7 +53,7 @@
 		"@lucide/svelte": "^1.60.0",
 		"@tanstack/svelte-hotkeys": "^0.16.0",
 		"@vitest/browser-playwright": "catalog:",
-		"bits-ui": "^2.19.5",
+		"bits-ui": "^2.20.0",
 		"compromise": "^14.19.0",
 		"effect": "4.0.5",
 		"lesetid": "^2.1.1",
