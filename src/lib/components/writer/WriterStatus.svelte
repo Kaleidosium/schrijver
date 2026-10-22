@@ -19,6 +19,7 @@
 	} from '@lucide/svelte';
 	import type { DocumentStats, SelectionStats } from '#lib/writing.js';
 	import { APP_SHORTCUTS, type HeadingLevel, type InlineFormat } from './writer-commands';
+	import WriterButton from './WriterButton.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
 
@@ -166,13 +167,10 @@
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						{#snippet child({ props: tooltipProps })}
-							<button
+							<WriterButton variant="quiet"
 								{...tooltipProps}
-								class={[
-									'flex h-7 min-h-7 shrink-0 cursor-pointer items-center justify-center rounded border border-transparent bg-transparent leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40',
-									btnLabel ? 'gap-1.5 px-2 text-[0.78rem] font-medium' : 'w-7 text-[0.80rem]',
-									extraClass
-								]}
+								size={btnLabel ? 'control' : 'icon'}
+								class={extraClass}
 								type="button"
 								aria-label={label}
 								disabled={btnDisabled}
@@ -182,7 +180,7 @@
 								{#if btnLabel}
 									<span>{btnLabel}</span>
 								{/if}
-							</button>
+							</WriterButton>
 						{/snippet}
 					</Tooltip.Trigger>
 					<Tooltip.Portal>

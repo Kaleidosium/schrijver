@@ -60,6 +60,7 @@
     import { createHotkey, createHotkeys } from "@tanstack/svelte-hotkeys";
     import { tick, untrack } from "svelte";
     import WriterActionDialog from "./WriterActionDialog.svelte";
+    import WriterButton from "./WriterButton.svelte";
     import { createWriterController, type WriterController, type WriterView } from "#lib/writer-controller.js";
     import { createWriterBrowser, createWriterDialogs, type PendingWriterDialog, type WriterDialogBridge } from "#lib/writer-browser.js";
     import { prepareWork, type PersistenceIssue } from "#lib/writer-persistence.js";
@@ -2136,25 +2137,22 @@
                         </div>
                     </header>
                     <div class="mt-6 flex items-center justify-end gap-2">
-                        <button
-                            class="cursor-pointer rounded border border-rule bg-paper px-3.5 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
+                        <WriterButton
+                            size="action"
                             type="button"
                             onclick={() => handleConfirmResult(false)}
                         >
                             Cancel
-                        </button>
-                        <button
-                            class={[
-                                "cursor-pointer rounded px-3.5 py-1.5 text-[0.78rem] font-medium text-paper transition-colors focus-visible:outline-2 focus-visible:outline-offset-1",
-                                confirmModal.destructive
-                                    ? "border border-mark bg-mark hover:opacity-90 focus-visible:outline-mark"
-                                    : "border border-accent bg-accent hover:bg-accent-ink focus-visible:outline-accent",
-                            ]}
+                        </WriterButton>
+                        <WriterButton
+                            variant="primary"
+                            size="action"
+                            destructive={confirmModal.destructive ?? false}
                             type="button"
                             onclick={() => handleConfirmResult(true)}
                         >
                             {confirmModal.confirmLabel ?? "Confirm"}
-                        </button>
+                        </WriterButton>
                     </div>
                 </Dialog.Content>
             </Dialog.Portal>
@@ -2186,13 +2184,14 @@
                         </div>
                     </header>
                     <div class="mt-6 flex items-center justify-end">
-                        <button
-                            class="cursor-pointer rounded border border-accent bg-accent px-3.5 py-1.5 text-[0.78rem] font-medium text-paper hover:bg-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
+                        <WriterButton
+                            variant="primary"
+                            size="action"
                             type="button"
                             onclick={handleAlertClose}
                         >
                             OK
-                        </button>
+                        </WriterButton>
                     </div>
                 </Dialog.Content>
             </Dialog.Portal>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WriterButton from './WriterButton.svelte';
 	import { Dialog } from 'bits-ui';
 	import type { PendingWriterDialog } from '#lib/writer-browser.js';
 
@@ -44,13 +45,12 @@
 				<header class="flex items-center justify-between gap-s">
 					<Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty text-ink">{title}</Dialog.Title>
 					{#if request.kind === 'manuscript'}
-						<button
+						<WriterButton
 							type="button"
-							class="cursor-pointer rounded border border-rule bg-paper px-2.5 py-1 text-[0.76rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 							onclick={() => answer(null)}
 						>
 							Cancel
-						</button>
+						</WriterButton>
 					{/if}
 				</header>
 				<Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
@@ -72,19 +72,17 @@
 								value={titleOf(request.defaultValue)}
 							/>
 							<div class="mt-6 flex items-center justify-end gap-2">
-								<button
+								<WriterButton size="action"
 									type="button"
-									class="cursor-pointer rounded border border-rule bg-paper px-3.5 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 									onclick={() => answer(null)}
 								>
 									Cancel
-								</button>
-								<button
-									class="cursor-pointer rounded border border-accent bg-accent px-3.5 py-1.5 text-[0.78rem] font-medium text-paper hover:bg-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
+								</WriterButton>
+								<WriterButton variant="primary" size="action"
 									type="submit"
 								>
 									{request.download ? 'Download' : request.intent === 'save-as' ? 'Save as' : 'Save'}
-								</button>
+								</WriterButton>
 							</div>
 						</form>
 					{/key}
@@ -116,43 +114,38 @@
 					</div>
 				{:else}
 					<div class="mt-6 flex flex-wrap items-center justify-end gap-2">
-						<button
+						<WriterButton size="action"
 							type="button"
-							class="cursor-pointer rounded border border-rule bg-paper px-3.5 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 							onclick={() => answer('cancel')}
 						>
 							Cancel
-						</button>
+						</WriterButton>
 						{#if request.kind === 'replacement'}
-							<button
+							<WriterButton destructive size="action"
 								type="button"
-								class="cursor-pointer rounded border border-rule bg-paper px-3.5 py-1.5 text-[0.78rem] font-medium text-muted hover:border-mark hover:text-mark focus-visible:outline-2 focus-visible:outline-mark focus-visible:outline-offset-1 transition-colors"
 								onclick={() => answer('discard')}
 							>
 								Discard
-							</button>
-							<button
+							</WriterButton>
+							<WriterButton variant="primary" size="action"
 								type="button"
-								class="cursor-pointer rounded border border-accent bg-accent px-3.5 py-1.5 text-[0.78rem] font-medium text-paper hover:bg-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 								onclick={() => answer('save')}
 							>
 								Save
-							</button>
+							</WriterButton>
 						{:else}
-							<button
+							<WriterButton size="action"
 								type="button"
-								class="cursor-pointer rounded border border-rule bg-paper px-3.5 py-1.5 text-[0.78rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 								onclick={() => answer('use-disk')}
 							>
 								Use disk copy
-							</button>
-							<button
+							</WriterButton>
+							<WriterButton variant="primary" size="action"
 								type="button"
-								class="cursor-pointer rounded border border-accent bg-accent px-3.5 py-1.5 text-[0.78rem] font-medium text-paper hover:bg-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 								onclick={() => answer('keep-recovered')}
 							>
 								Keep recovered work
-							</button>
+							</WriterButton>
 						{/if}
 					</div>
 				{/if}

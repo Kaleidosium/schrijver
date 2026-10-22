@@ -2,6 +2,7 @@
 	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { DropdownMenu, Toolbar, Tooltip } from 'bits-ui';
 	import { APP_SHORTCUTS } from './writer-commands';
+	import WriterButton from './WriterButton.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
@@ -439,16 +440,15 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<Toolbar.Button
+						<WriterButton toolbar variant="quiet"
 							{...tooltipProps}
 							aria-pressed={outlineOpen}
-							class="flex h-7 min-h-7 shrink-0 cursor-pointer items-center rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink"
-							data-mode={outlineOpen ? 'on' : 'off'}
+							active={outlineOpen}
 							type="button"
 							onclick={() => onOutlineOpenChange(!outlineOpen)}
 						>
 							Outline
-						</Toolbar.Button>
+						</WriterButton>
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
@@ -467,17 +467,16 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<Toolbar.Button
+						<WriterButton toolbar variant="quiet"
 							{...tooltipProps}
 							aria-pressed={notesOpen}
 							disabled={readerMode}
-							class="flex h-7 min-h-7 shrink-0 cursor-pointer items-center rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
-							data-mode={notesOpen ? 'on' : 'off'}
+							active={notesOpen}
 							type="button"
 							onclick={() => onNotesOpenChange(!notesOpen)}
 						>
 							Notes
-						</Toolbar.Button>
+						</WriterButton>
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
@@ -582,17 +581,16 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<Toolbar.Button
+						<WriterButton toolbar variant="quiet"
 							{...tooltipProps}
 							aria-pressed={hemingwayMode}
 							disabled={readerMode}
-							class="flex h-7 min-h-7 shrink-0 cursor-pointer items-center rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
-							data-mode={hemingwayMode ? 'on' : 'off'}
+							active={hemingwayMode}
 							type="button"
 							onclick={() => onHemingwayModeChange(!hemingwayMode)}
 						>
 							Hemingway
-						</Toolbar.Button>
+						</WriterButton>
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
@@ -754,17 +752,16 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<Toolbar.Button
+						<WriterButton toolbar variant="quiet"
 							{...tooltipProps}
 							aria-pressed={searchOpen}
 							disabled={readerMode}
-							class="flex h-7 min-h-7 shrink-0 cursor-pointer items-center rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 data-[mode=on]:border-rule data-[mode=on]:bg-paper data-[mode=on]:text-accent-ink disabled:pointer-events-none disabled:opacity-40"
-							data-mode={searchOpen ? 'on' : 'off'}
+							active={searchOpen}
 							type="button"
 							onclick={onSearch}
 						>
 							Search
-						</Toolbar.Button>
+						</WriterButton>
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
@@ -783,14 +780,13 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<Toolbar.Button
+						<WriterButton toolbar variant="quiet"
 							{...tooltipProps}
-							class="flex h-7 min-h-7 shrink-0 cursor-pointer items-center rounded border border-transparent bg-transparent px-2 text-[0.78rem] font-medium leading-none text-muted transition-colors select-none hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
 							type="button"
 							onclick={onGuideOpen}
 						>
 							Shortcuts
-						</Toolbar.Button>
+						</WriterButton>
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>

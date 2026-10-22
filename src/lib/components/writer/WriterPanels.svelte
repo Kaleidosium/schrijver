@@ -1,4 +1,5 @@
 <script lang="ts">
+	import WriterButton from './WriterButton.svelte';
 	import type { OutlineItem } from '#lib/writer-document.js';
 	import { NotebookPen } from '@lucide/svelte';
 	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
@@ -102,15 +103,14 @@
 				Writer's notes
 			</h2>
 			{#if onAddNote}
-				<button
+				<WriterButton
 					aria-label="Add manuscript note"
-					class="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-rule bg-paper px-2 py-0.5 text-[0.72rem] font-medium text-muted whitespace-nowrap hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 					type="button"
 					onclick={onAddNote}
 				>
 					<NotebookPen size={12} strokeWidth={2} aria-hidden="true" />
 					<span>Add note</span>
-				</button>
+				</WriterButton>
 			{/if}
 		</div>
 		{#if noteViews.length === 0}
@@ -157,32 +157,29 @@
 						{/key}
 						<div class="flex justify-end gap-3xs">
 							{#if view.orphaned}
-								<button
+								<WriterButton
 									aria-label={`Reattach annotation: ${view.anchorLabel}`}
-									class="cursor-pointer rounded border border-rule bg-paper px-2 py-1 text-[0.74rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 									type="button"
 									onclick={() => onReattachNote(view.note.id)}
 								>
 									Reattach
-								</button>
+								</WriterButton>
 							{:else}
-								<button
+								<WriterButton
 									aria-label={`${view.note.resolved ? 'Reopen' : 'Resolve'} ${view.note.kind === 'annotation' ? 'annotation' : 'note'}: ${view.anchorLabel}`}
-									class="cursor-pointer rounded border border-rule bg-paper px-2 py-1 text-[0.74rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 									type="button"
 									onclick={() => onResolveNote(view.note.id, !view.note.resolved)}
 								>
 									{view.note.resolved ? 'Reopen' : 'Resolve'}
-								</button>
+								</WriterButton>
 							{/if}
-							<button
+							<WriterButton destructive
 								aria-label={`Delete ${view.note.kind === 'annotation' ? 'annotation' : 'note'}: ${view.anchorLabel}`}
-								class="cursor-pointer rounded border border-rule bg-paper px-2 py-1 text-[0.74rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 								type="button"
 								onclick={() => onDeleteNote(view.note.id)}
 							>
 								Delete
-							</button>
+							</WriterButton>
 						</div>
 					</article>
 				{/each}
@@ -199,12 +196,10 @@
 		>
 			<header class="flex items-center justify-between gap-s">
 				<Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty">Keyboard shortcuts</Dialog.Title>
-				<Dialog.Close
-					aria-label="Close keyboard shortcuts"
-					class="cursor-pointer rounded border border-rule bg-paper px-2.5 py-1 text-[0.76rem] font-medium text-muted hover:border-accent hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
-					type="button"
-				>
-					Close
+				<Dialog.Close>
+					{#snippet child({ props })}
+						<WriterButton {...props} aria-label="Close keyboard shortcuts">Close</WriterButton>
+					{/snippet}
 				</Dialog.Close>
 			</header>
 			<Dialog.Description class="sr-only">
