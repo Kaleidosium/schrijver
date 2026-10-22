@@ -153,7 +153,7 @@
 
 			{#snippet toolBtn({
 				label,
-				shortcut,
+				hint,
 				onclick,
 				disabled: btnDisabled = false,
 				icon,
@@ -161,7 +161,7 @@
 				btnLabel
 			}: {
 				label: string;
-				shortcut?: string | undefined;
+				hint?: string | undefined;
 				onclick?: (() => void) | undefined;
 				disabled?: boolean | undefined;
 				icon: import('svelte').Snippet;
@@ -197,9 +197,9 @@
 							class="z-50 flex items-center gap-2 rounded-md border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 						>
 							<span>{label}</span>
-							{#if shortcut}
+							{#if hint}
 								<kbd class="rounded border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.70rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">
-									{formatForDisplay(shortcut)}
+									{hint}
 								</kbd>
 							{/if}
 						</Tooltip.Content>
@@ -209,7 +209,7 @@
 
 			{@render toolBtn({
 				label: 'Bullet list',
-				shortcut: '-',
+				hint: '-',
 				onclick: onToggleBulletList,
 				icon: listIcon
 			})}
@@ -217,7 +217,7 @@
 
 			{@render toolBtn({
 				label: 'Numbered list',
-				shortcut: '1.',
+				hint: '1.',
 				onclick: onToggleNumberedList,
 				icon: listOrdIcon
 			})}
@@ -225,7 +225,7 @@
 
 			{@render toolBtn({
 				label: 'Task checklist',
-				shortcut: '[ ]',
+				hint: '[ ]',
 				onclick: onToggleTaskList,
 				icon: taskIcon
 			})}
@@ -233,7 +233,7 @@
 
 			{@render toolBtn({
 				label: 'Blockquote',
-				shortcut: '>',
+				hint: '>',
 				onclick: onToggleBlockquote,
 				icon: quoteIcon
 			})}
@@ -244,7 +244,7 @@
 			<!-- Group 2: Emphasis (Inline: Bold, Italic, Strikethrough) -->
 			{@render toolBtn({
 				label: 'Bold',
-				shortcut: 'Mod+B',
+				hint: formatForDisplay('Mod+B'),
 				extraClass: 'font-bold',
 				onclick: () => onToggleFormat('**'),
 				icon: boldIcon
@@ -253,7 +253,7 @@
 
 			{@render toolBtn({
 				label: 'Italic',
-				shortcut: 'Mod+I',
+				hint: formatForDisplay('Mod+I'),
 				extraClass: 'italic',
 				onclick: () => onToggleFormat('*'),
 				icon: italicIcon
@@ -272,7 +272,7 @@
 			<!-- Group 3: Inserts & References (Link, Inline code, Code block, Footnote) -->
 			{@render toolBtn({
 				label: 'Link',
-				shortcut: 'Mod+K',
+				hint: formatForDisplay('Mod+K'),
 				onclick: onInsertLink,
 				icon: linkIcon
 			})}
@@ -280,7 +280,7 @@
 
 			{@render toolBtn({
 				label: 'Inline code',
-				shortcut: '`',
+				hint: '`',
 				onclick: () => onToggleFormat('`'),
 				icon: codeIcon
 			})}
@@ -288,7 +288,7 @@
 
 			{@render toolBtn({
 				label: 'Code block',
-				shortcut: '```',
+				hint: '```',
 				onclick: onInsertCodeBlock,
 				icon: squareCodeIcon
 			})}
@@ -296,7 +296,7 @@
 
 			{@render toolBtn({
 				label: 'Footnote',
-				shortcut: '[^1]',
+				hint: '[^1]',
 				onclick: onInsertFootnote,
 				icon: footnoteIcon
 			})}
@@ -307,7 +307,7 @@
 
 			{@render toolBtn({
 				label: hasSelection ? 'Add annotation to selection' : 'Select text to annotate',
-				shortcut: APP_SHORTCUTS.addNote,
+				hint: formatForDisplay(APP_SHORTCUTS.addNote),
 				btnLabel: 'Add annotation',
 				disabled: disabled || addNoteDisabled || !hasSelection,
 				onclick: onAddAnnotation ?? onAddNote,

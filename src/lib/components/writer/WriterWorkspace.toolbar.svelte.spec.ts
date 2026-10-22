@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
+import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
@@ -131,4 +132,37 @@ test('ordinary toolbar hover hints remain available without an open menu', async
 		await page.getByLabelText('Manuscript header').hover();
 		await expect.element(page.getByText(hint, { exact: true })).not.toBeInTheDocument();
 	}
+});
+
+test('formatting tooltips preserve Markdown hints and usable checklist controls', async () => {
+	await render(WriterWorkspace);
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	await userEvent.type(editor, 'Draft');
+	for (const [label, hint] of [
+		['Task checklist', '[ ]'],
+		['Footnote', '[^1]'],
+		['Bullet list', '-'],
+		['Numbered list', '1.'],
+		['Blockquote', '>'],
+		['Inline code', '`'],
+		['Code block', '```'],
+		['Bold', formatForDisplay('Mod+B')],
+		['Italic', formatForDisplay('Mod+I')],
+		['Link', formatForDisplay('Mod+K')]
+	] as const) {
+		await page.getByRole('button', { name: label, exact: true }).hover();
+		const tooltip = page.getByText(label, { exact: true });
+		await expect.element(tooltip).toBeVisible();
+		expect(
+			tooltip.element().closest('[data-tooltip-content]')?.querySelector('kbd')?.textContent?.trim()
+		).toBe(hint);
+		await page.getByLabelText('Manuscript header').hover();
+		await expect.element(tooltip).not.toBeInTheDocument();
+	}
+	await page.getByRole('button', { name: 'Task checklist', exact: true }).click();
+	await expect.element(editor).toHaveTextContent('- [ ] Draft');
+	await expect.element(editor).toHaveFocus();
+	const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
+	await userEvent.keyboard(`{${modifier}>}{Shift>}c{/Shift}{/${modifier}}`);
+	await expect.element(editor).toHaveTextContent('Draft');
 });
