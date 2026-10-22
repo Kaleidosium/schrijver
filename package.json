@@ -7,16 +7,12 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vp dev",
-		"build": "vp build",
-		"preview": "vp preview",
 		"prepare": "vp config && svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test:unit": "vp test",
 		"test": "npm run test:unit -- --run",
 		"lint": "vp fmt --check . && vp lint .",
-		"format": "vp fmt .",
 		"deploy": "vp build && (ORIGIN=$(git remote get-url origin); unset $(git rev-parse --local-env-vars 2>/dev/null); cd build && rm -rf .git && git init -b sites && git add -A && git commit --no-verify -m \"Deploy to Tangled Sites\" && git push --no-verify -f \"$ORIGIN\" sites)"
 	},
 	"devDependencies": {
