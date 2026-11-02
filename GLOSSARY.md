@@ -8,6 +8,10 @@ Schrijver is a writing workspace for manuscripts and their associated notes.
 A work of writing together with its associated notes. Its identity is independent of its filename or storage location.
 _Avoid_: Project, document when referring to the whole work
 
+**Note**:
+A manuscript note or an annotation.
+_Avoid_: Writer's note
+
 **Manuscript note**:
 A note about the manuscript as a whole, without an attachment to a particular passage.
 _Avoid_: Annotation when no passage is attached

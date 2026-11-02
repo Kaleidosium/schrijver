@@ -31,3 +31,5 @@ vite.config.ts.timestamp-*
 .agents/
 skills-lock.json
 .scratch/
+.claude/
+.kiro/

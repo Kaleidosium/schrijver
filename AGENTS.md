@@ -39,3 +39,7 @@ Use the five default triage roles. Read `docs/agents/triage-labels.md` before tr
 ### Domain docs
 
 Use a single-context layout with root `GLOSSARY.md` and `docs/adr/`. Read `docs/agents/domain.md` before exploring the codebase.
+
+### Standing UI requirements
+
+Before changing or planning any UI, read the user's standing requirements at the top of `.scratch/ui-consistency/spec.md` and follow them. They are the user's own decisions. One of them is the on state: every on control is a solid `muted` chip with `paper` text, never an underline. Don't replace these requirements, propose alternatives or reopen them unless the user asks.
