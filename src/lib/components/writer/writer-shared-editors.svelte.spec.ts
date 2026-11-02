@@ -216,7 +216,7 @@ for (const change of ['autofocus', 'resolved', 'unmount'] as const) {
 	test(`injected late note autofocus cannot target its editor after ${change} changes`, async () => {
 		const onAutofocus = vi.fn();
 		const component = await render(WriterNoteEditor, { note, onAutofocus, onUpdate: vi.fn() });
-		const element = page.getByRole('textbox', { name: "Writer's note", exact: true }).element();
+		const element = page.getByRole('textbox', { name: 'Manuscript note', exact: true }).element();
 		if (!(element instanceof HTMLElement)) {
 			throw new Error('Missing mounted note editor');
 		}
@@ -252,12 +252,12 @@ for (const change of ['autofocus', 'resolved', 'unmount'] as const) {
 		if (change !== 'unmount') {
 			await component.rerender({ autofocus: true, note });
 			await expect
-				.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+				.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 				.toHaveFocus();
 			expect(onAutofocus).toHaveBeenCalledExactlyOnceWith(note.id);
 		} else {
 			await expect
-				.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+				.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 				.not.toHaveFocus();
 		}
 	});

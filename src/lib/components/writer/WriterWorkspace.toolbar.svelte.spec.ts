@@ -75,7 +75,9 @@ test('every toolbar dropdown suspends hints and restores ordinary hover hints on
 	for (const label of ['File', 'Edit', 'View', 'Focus', 'Syntax', 'Style']) {
 		const trigger = page.getByRole('button', { name: label, exact: true });
 		await notes.hover();
-		await expect.element(page.getByText("Writer's notes", { exact: true })).toBeVisible();
+		await expect
+			.element(page.getByText('Manuscript notes and annotations', { exact: true }))
+			.toBeVisible();
 		await trigger.click();
 		await expect.element(page.getByRole('menu')).toBeVisible();
 		await notes.hover({ force: true });
@@ -86,7 +88,9 @@ test('every toolbar dropdown suspends hints and restores ordinary hover hints on
 		await page.getByLabelText('Manuscript header').hover();
 	}
 	await notes.hover();
-	await expect.element(page.getByText("Writer's notes", { exact: true })).toBeVisible();
+	await expect
+		.element(page.getByText('Manuscript notes and annotations', { exact: true }))
+		.toBeVisible();
 });
 
 test('keyboard roving focus, tooltips, menu navigation and Escape remain available', async () => {
@@ -122,9 +126,9 @@ test('ordinary toolbar hover hints remain available without an open menu', async
 	await render(WriterWorkspace);
 	for (const [label, hint] of [
 		['Outline', 'Manuscript outline'],
-		['Notes', "Writer's notes"],
+		['Notes', 'Manuscript notes and annotations'],
 		['Hemingway', 'Hemingway mode (forward-only writing)'],
-		['Search', 'Find in manuscript'],
+		['Find', 'Find in manuscript'],
 		['Shortcuts', 'Keyboard shortcuts']
 	] as const) {
 		await page.getByRole('button', { name: label, exact: true }).hover();

@@ -57,6 +57,12 @@
 	function parseShortcutKeys(shortcut: string): string[] {
 		return formatForDisplay(shortcut, { separatorToken: '|' }).split('|');
 	}
+
+	function controlName(verb: string, view: NoteView): string {
+		return view.note.kind === 'annotation'
+			? `${verb} annotation: ${view.passage}`
+			: `${verb} manuscript note`;
+	}
 </script>
 
 {#if outlineOpen}
@@ -65,7 +71,7 @@
 			'absolute bottom-0 left-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-r border-rule bg-page/96 p-s font-sans text-[0.8rem] text-muted shadow-[0_0.75rem_2rem_rgba(0,0,0,0.06)] backdrop-blur-md transition-[top] duration-150 lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
-		aria-label="Manuscript outline"
+		aria-label="Outline"
 		data-rail="outline"
 	>
 		<h2 class="mb-xs text-[0.72rem] font-bold tracking-wider text-ink uppercase">Outline</h2>
@@ -95,21 +101,20 @@
 			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page/96 px-xs py-s font-sans text-[0.8rem] text-muted shadow-[0_0.75rem_2rem_rgba(0,0,0,0.06)] backdrop-blur-md transition-[top] duration-150 lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
-		aria-label="Writer's notes"
+		aria-label="Notes"
 		data-rail="notes"
 	>
 		<div class="mb-xs flex items-center justify-between gap-xs">
 			<h2 class="shrink-0 text-[0.72rem] font-bold tracking-wider text-ink uppercase whitespace-nowrap">
-				Writer's notes
+				Notes
 			</h2>
 			{#if onAddNote}
 				<WriterButton
-					aria-label="Add manuscript note"
 					type="button"
 					onclick={onAddNote}
 				>
 					<NotebookPen size={12} strokeWidth={2} aria-hidden="true" />
-					<span>Add note</span>
+					<span>Add manuscript note</span>
 				</WriterButton>
 			{/if}
 		</div>
@@ -131,7 +136,7 @@
 					>
 						{#if view.note.kind === 'annotation'}
 							<button
-								aria-label={`Jump to annotation: ${view.orphaned ? 'Missing anchor' : view.anchorLabel}`}
+								aria-label={controlName('Jump to', view)}
 								class={[
 									'truncate border-0 bg-transparent p-0 text-left text-[0.7rem] text-muted cursor-pointer hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1',
 									view.orphaned && 'text-mark'
@@ -139,11 +144,11 @@
 								type="button"
 								onclick={() => onJumpToNote(view.note.id)}
 							>
-								{view.orphaned ? 'Missing anchor' : view.anchorLabel}
+								{view.label}
 							</button>
 						{:else}
 							<span class="truncate text-[0.7rem] font-medium text-muted">
-								{view.anchorLabel}
+								{view.label}
 							</span>
 						{/if}
 						{#key editingSessionId}
@@ -158,7 +163,7 @@
 						<div class="flex justify-end gap-3xs">
 							{#if view.orphaned}
 								<WriterButton
-									aria-label={`Reattach annotation: ${view.anchorLabel}`}
+									aria-label={controlName('Reattach', view)}
 									type="button"
 									onclick={() => onReattachNote(view.note.id)}
 								>
@@ -166,7 +171,7 @@
 								</WriterButton>
 							{:else}
 								<WriterButton
-									aria-label={`${view.note.resolved ? 'Reopen' : 'Resolve'} ${view.note.kind === 'annotation' ? 'annotation' : 'note'}: ${view.anchorLabel}`}
+									aria-label={controlName(view.note.resolved ? 'Reopen' : 'Resolve', view)}
 									type="button"
 									onclick={() => onResolveNote(view.note.id, !view.note.resolved)}
 								>
@@ -174,7 +179,7 @@
 								</WriterButton>
 							{/if}
 							<WriterButton destructive
-								aria-label={`Delete ${view.note.kind === 'annotation' ? 'annotation' : 'note'}: ${view.anchorLabel}`}
+								aria-label={controlName('Delete', view)}
 								type="button"
 								onclick={() => onDeleteNote(view.note.id)}
 							>

@@ -81,7 +81,7 @@
 								<WriterButton variant="primary" size="action"
 									type="submit"
 								>
-									{request.download ? 'Download' : request.intent === 'save-as' ? 'Save as' : 'Save'}
+									{request.download ? 'Download' : 'Save'}
 								</WriterButton>
 							</div>
 						</form>

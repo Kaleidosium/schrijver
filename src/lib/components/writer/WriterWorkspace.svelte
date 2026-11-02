@@ -79,6 +79,7 @@
         insertLink,
         insertParagraphBreak,
         paragraphNavigationKeymap,
+        quotePassage,
         toggleBlockquote,
         toggleBulletList,
         toggleHeading,
@@ -296,7 +297,7 @@
     const saveStatus = $derived(newerEdits ? "Newer edits are unsaved" : dirty ? "Unsaved" : "");
     const actionStatus = $derived(writer?.action.kind === "saving" ? "Saving snapshot…" :
         writer?.outcome?.kind === "downloads-requested" ? "Downloads requested · work remains unsaved" :
-        writer && writer.action.kind !== "idle" ? "Document action in progress…" :
+        writer && writer.action.kind !== "idle" ? "File action in progress…" :
         writer?.work.recoveredFrom && dirty && !writer.work.location ? "Recovered work · save to files when ready" : "");
     const actionLabel = $derived(writer?.action.kind === "saving" ? "Saving…" :
         writer?.outcome?.kind === "downloads-requested" ? "Downloads requested" :
@@ -1388,13 +1389,13 @@
         const note = notes.find((candidate) => candidate.id === id);
         if (!note || !owner || session === undefined) { return; }
         const isAnnotation = Boolean(note?.selection);
-        const quoteSnippet = note?.selection?.quote?.trim();
-        const description = quoteSnippet
-            ? `Delete annotation on "${quoteSnippet.slice(0, 40)}${quoteSnippet.length > 40 ? "…" : ""}"?`
+        const passage = quotePassage(note?.selection?.quote ?? "");
+        const description = passage
+            ? `Delete annotation on ${passage}?`
             : "Delete this manuscript note?";
 
         const confirmed = await showConfirm({
-            title: isAnnotation ? "Delete annotation" : "Delete note",
+            title: isAnnotation ? "Delete annotation" : "Delete manuscript note",
             description,
             confirmLabel: "Delete",
             destructive: true,
@@ -1538,7 +1539,14 @@
     }
 
     function buildNoteViews(): NoteView[] {
-        return notes.map((note) => ({ note, ...projectNoteAnchor(note, draft), top: noteTops[note.id] ?? 0 }));
+        return notes.map((note) => {
+            const { anchorLabel, orphaned, range } = projectNoteAnchor(note, draft);
+            const label = note.kind !== "annotation" ? anchorLabel :
+                range ? quotePassage(draft.slice(range.from, range.to)) || "Empty paragraph" :
+                "Passage not found";
+            const passage = quotePassage(note.selection?.quote ?? "") || "Passage not found";
+            return { note, label, passage, orphaned, top: noteTops[note.id] ?? 0 };
+        });
     }
 
     function cancelEditorFrames(): void {
@@ -2016,12 +2024,12 @@
             {#if recoveryProblem}
                 <p>{recoveryProblem}</p>
                 {#if writer?.recovery.observed?.kind === "readable"}
-                    <button class="underline" onclick={() => void controller?.restoreRecovery()}>Restore other copy</button> ·
+                    <button class="underline" onclick={() => void controller?.restoreRecovery()}>Restore other recovery copy</button> ·
                 {/if}
                 {#if writer?.recovery.observed?.kind === "unreadable"}
-                    <button class="underline" onclick={() => controller?.discardUnreadable()}>Discard unreadable recovery</button>
+                    <button class="underline" onclick={() => controller?.discardUnreadable()}>Discard unreadable recovery copy</button>
                 {:else}
-                    <button class="underline" onclick={() => controller?.keepThisTab()}>Keep this tab</button>
+                    <button class="underline" onclick={() => controller?.keepThisTab()}>Keep this tab’s work</button>
                 {/if}
                 · <button class="underline" onclick={() => controller?.flushRecovery()}>Retry recovery</button>
             {/if}

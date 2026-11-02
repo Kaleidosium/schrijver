@@ -18,6 +18,7 @@ import {
 	insertLink,
 	insertParagraphBreak,
 	paragraphNavigation,
+	quotePassage,
 	stripMarkdownFormatting,
 	toggleBlockquote,
 	toggleBulletList,
@@ -419,6 +420,24 @@ describe('formatting commands', () => {
 		expect(stripMarkdownFormatting('Note with footnote[^1]')).toBe('Note with footnote');
 	});
 
+	it('quotes passages without Markdown, cut at 48 characters on a word boundary', () => {
+		expect(quotePassage('# A morning by the river')).toBe('“A morning by the river”');
+		expect(quotePassage('> The **ancient**   boat\n\n- drifted')).toBe(
+			'“The ancient boat drifted”'
+		);
+		expect(quotePassage('The ancient boat drifted quietly past the bridge')).toBe(
+			'“The ancient boat drifted quietly past the bridge”'
+		);
+		expect(quotePassage('The ancient boat drifted quietly past the weathered bridge.')).toBe(
+			'“The ancient boat drifted quietly past the…”'
+		);
+		expect(quotePassage('The ancient boat drifted quietly past the bridge and on')).toBe(
+			'“The ancient boat drifted quietly past the bridge…”'
+		);
+		expect(quotePassage('x'.repeat(60))).toBe(`“${'x'.repeat(48)}…”`);
+		expect(quotePassage(' ** ** ')).toBe('');
+	});
+
 	it('clears formatting on selection and whole lines', () => {
 		const view = createEditorContext('This is **bold** and *italic* text.', {
 			anchor: 8,
@@ -455,7 +474,7 @@ describe('formatting commands', () => {
 
 	it('defines editor shortcuts for markdown formatting and replace in command help', () => {
 		const shortcutsByLabel = new Map(COMMAND_HELP.map((cmd) => [cmd.label, cmd.shortcut]));
-		expect(shortcutsByLabel.get('Find & replace')).toBe('Mod+H');
+		expect(shortcutsByLabel.get('Find and replace')).toBe('Mod+H');
 		expect(shortcutsByLabel.get('Inline code')).toBe('Mod+E');
 		expect(shortcutsByLabel.get('Strikethrough')).toBe('Mod+Shift+X');
 		expect(shortcutsByLabel.get('Code block')).toBe('Mod+Shift+K');

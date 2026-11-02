@@ -63,6 +63,9 @@
 	const hasSelection = $derived(
 		Boolean(selectionStats && (selectionStats.words > 0 || selectionStats.characters > 0))
 	);
+	const wordCount = $derived(
+		`${documentStats.words.toLocaleString()} ${documentStats.words === 1 ? 'word' : 'words'}`
+	);
 </script>
 
 <footer
@@ -172,7 +175,7 @@
 								size={btnLabel ? 'control' : 'icon'}
 								class={extraClass}
 								type="button"
-								aria-label={label}
+								aria-label={btnLabel ? undefined : label}
 								disabled={btnDisabled}
 								{onclick}
 							>
@@ -299,7 +302,7 @@
 			<span class="mx-1 h-4 w-px bg-rule" aria-hidden="true"></span>
 
 			{@render toolBtn({
-				label: hasSelection ? 'Add annotation to selection' : 'Select text to annotate',
+				label: 'Add annotation to selection',
 				hint: formatForDisplay(APP_SHORTCUTS.addNote),
 				btnLabel: 'Add annotation',
 				disabled: disabled || addNoteDisabled || !hasSelection,
@@ -318,9 +321,9 @@
 					toolbar={false}
 					{...triggerProps}
 					type="button"
-					aria-label="Show manuscript statistics"
+					aria-label={`${wordCount}: manuscript statistics`}
 				>
-					<span class="tabular-nums">{documentStats.words.toLocaleString()} {documentStats.words === 1 ? 'word' : 'words'}</span>
+					<span class="tabular-nums">{wordCount}</span>
 				</WriterMenuTrigger>
 			{/snippet}
 		</Popover.Trigger>

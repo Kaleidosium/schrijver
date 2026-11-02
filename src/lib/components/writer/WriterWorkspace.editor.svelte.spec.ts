@@ -283,7 +283,7 @@ test('actual workspace and note editor share formatting commands and retain keyb
 	await expect.element(editorBox()).toHaveFocus();
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Add manuscript note' }).click();
-	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
 	await expect.element(note).toHaveFocus();
 	await userEvent.type(note, 'Note');
 	await userEvent.keyboard(shortcut('a'));
@@ -598,7 +598,7 @@ function expectCompactToolGaps(): void {
 		.element()
 		.getBoundingClientRect();
 	const search = page
-		.getByRole('button', { name: 'Search', exact: true })
+		.getByRole('button', { name: 'Find', exact: true })
 		.element()
 		.getBoundingClientRect();
 	expect(style.left - syntax.right).toBeCloseTo(4);
@@ -671,7 +671,7 @@ for (const width of [1280, 850, 360]) {
 test('injected search-count failure is visible in the actual panel and recovers through invalid regex and normal counts', async () => {
 	await render(WriterWorkspace);
 	await userEvent.type(editorBox(), 'word other word');
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('button', { name: 'Find', exact: true }).click();
 	const find = page.getByRole('textbox', { name: 'Find', exact: true });
 	await find.fill('word');
 	await expect

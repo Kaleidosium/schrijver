@@ -82,7 +82,7 @@ export function projectNoteAnchor(note: WriterNote, text: string): NoteAnchorPro
 		? text.slice(range.from, range.to).replace(/\s+/g, ' ').trim().slice(0, 54)
 		: note.selection.quote
 			? `"${note.selection.quote.replace(/\s+/g, ' ').trim().slice(0, 48)}"`
-			: 'Unattached note';
+			: 'Passage not found';
 	return {
 		anchorLabel: label || 'Empty paragraph',
 		orphaned: !range,

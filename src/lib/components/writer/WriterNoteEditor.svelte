@@ -22,7 +22,8 @@
 	import {
 		insertParagraphBreak,
 		markdownFormattingKeymap,
-		paragraphNavigationKeymap
+		paragraphNavigationKeymap,
+		quotePassage
 	} from './writer-commands';
 	import { markdownHighlightStyle, writerNoteTheme } from './writer-editor-theme';
 
@@ -145,11 +146,11 @@
 
 		$effect(() => {
 			const body = note.body;
-			const anchor = note.selection?.quote.replace(/\s+/g, ' ').trim().slice(0, 54);
+			const passage = quotePassage(note.selection?.quote ?? '');
 
 			editor.contentDOM.setAttribute(
 				'aria-label',
-				anchor ? `Annotation for "${anchor}"` : "Writer's note"
+				passage ? `Annotation on ${passage}` : 'Manuscript note'
 			);
 
 			if (body === editor.state.doc.toString()) {

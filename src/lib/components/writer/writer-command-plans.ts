@@ -515,6 +515,22 @@ export function stripMarkdownFormatting(text: string): string {
 		.replace(/(\*\*|__|\*|_|~~|`)/g, '');
 }
 
+const QUOTED_PASSAGE_LENGTH = 48;
+
+// Display only: text anchors keep the raw passage.
+export function quotePassage(text: string): string {
+	const plain = stripMarkdownFormatting(text).replace(/\s+/g, ' ').trim();
+	if (!plain) {
+		return '';
+	}
+	if (plain.length <= QUOTED_PASSAGE_LENGTH) {
+		return `“${plain}”`;
+	}
+	const space = plain.lastIndexOf(' ', QUOTED_PASSAGE_LENGTH);
+	const cut = space > 0 ? space : QUOTED_PASSAGE_LENGTH;
+	return `“${plain.slice(0, cut)}…”`;
+}
+
 export function planClearFormatting(state: EditorState): EditorCommandPlan {
 	if (state.readOnly) {
 		return { handled: false };

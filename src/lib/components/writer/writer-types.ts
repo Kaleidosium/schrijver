@@ -15,7 +15,8 @@ export type ReviewCheck =
 
 export interface NoteView {
 	readonly note: WriterNote;
-	readonly anchorLabel: string;
+	readonly label: string;
+	readonly passage: string;
 	readonly orphaned: boolean;
 	readonly top: number;
 }

@@ -80,7 +80,7 @@ test('Escape closes the topmost menu or dialog before leaving reader mode', asyn
 
 test('Escape still closes manuscript search', async () => {
 	await render(WriterWorkspace);
-	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('button', { name: 'Find', exact: true }).click();
 	await expect.element(page.getByRole('textbox', { name: 'Find', exact: true })).toBeVisible();
 
 	await userEvent.keyboard('{Escape}');
@@ -110,7 +110,7 @@ test('manuscript notes keep editor focus while immutable bodies update and encod
 	await render(WriterWorkspace);
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Add manuscript note' }).click();
-	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
 	await expect.element(note).toHaveFocus();
 	await userEvent.type(note, 'A thought');
 	await userEvent.keyboard(' continues');
@@ -118,10 +118,10 @@ test('manuscript notes keep editor focus while immutable bodies update and encod
 	await expect.element(note).toHaveFocus();
 	await expect.poll(recoveryText).toContain('"body":"A thought continues"');
 	await expect.poll(recoveryText).not.toContain('"kind"');
-	await page.getByRole('button', { name: 'Resolve note: Manuscript note' }).click();
+	await page.getByRole('button', { name: 'Resolve manuscript note' }).click();
 	await expect.element(note).toHaveAttribute('aria-readonly', 'true');
 	await expect.poll(recoveryText).toContain('"resolved":true');
-	await page.getByRole('button', { name: 'Reopen note: Manuscript note' }).click();
+	await page.getByRole('button', { name: 'Reopen manuscript note' }).click();
 	await expect.element(note).toHaveAttribute('aria-readonly', 'false');
 });
 
@@ -146,7 +146,7 @@ test('imported annotations remap live passages, refresh highlights, orphan, and 
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: Draft' }))
+		.element(page.getByRole('button', { name: 'Jump to annotation: “Draft”' }))
 		.toBeVisible();
 	// Import resolves a historical location before CodeMirror maps it.
 	await editor.click();
@@ -156,22 +156,22 @@ test('imported annotations remap live passages, refresh highlights, orphan, and 
 		.poll(() => document.querySelector('.cm-writer-note-anchor')?.textContent)
 		.toBe('DrXaft');
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: DrXaft' }))
+		.element(page.getByRole('button', { name: 'Jump to annotation: “DrXaft”' }))
 		.toBeVisible();
 	await expect.poll(recoveryText).toContain('"markdownFile":"renamed.txt"');
 	await expect.poll(recoveryText).toContain('"createdAt":"yesterday","updatedAt":""');
 	await userEvent.keyboard(selectAll);
 	await userEvent.keyboard('{Backspace}');
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: Missing anchor' }))
-		.toBeVisible();
+		.element(page.getByRole('button', { name: 'Jump to annotation: “DrXaft”' }))
+		.toHaveTextContent('Passage not found');
 	await expect.poll(() => document.querySelector('.cm-writer-note-anchor')).toBeNull();
 	await expect.poll(recoveryText).toContain('"quote":"DrXaft"');
 	await userEvent.keyboard('Replacement');
 	await userEvent.keyboard(selectAll);
 	await page.getByRole('button', { name: /Reattach annotation/ }).click();
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: Replacement' }))
+		.element(page.getByRole('button', { name: 'Jump to annotation: “Replacement”' }))
 		.toBeVisible();
 	await expect
 		.poll(() => document.querySelector('.cm-writer-note-anchor')?.textContent)
@@ -183,17 +183,17 @@ test('new annotations capture the selected passage and retain note-editor typing
 	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
 	await userEvent.type(editor, 'Selected passage');
 	await userEvent.keyboard(selectAll);
-	await page.getByRole('button', { name: 'Add annotation to selection', exact: true }).click();
-	const note = page.getByRole('textbox', { name: 'Annotation for "Selected passage"' });
+	await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+	const note = page.getByRole('textbox', { name: 'Annotation on “Selected passage”' });
 	await expect.element(note).toHaveFocus();
 	await userEvent.type(note, 'Revise this');
 	await userEvent.keyboard(' later');
 	await expect.element(note).toHaveTextContent('Revise this later');
 	await expect.element(note).toHaveFocus();
 	await expect.poll(recoveryText).toContain('"quote":"Selected passage"');
-	await page.getByRole('button', { name: 'Resolve annotation: Selected passage' }).click();
+	await page.getByRole('button', { name: 'Resolve annotation: “Selected passage”' }).click();
 	await expect.poll(() => document.querySelector('.cm-writer-note-anchor')).toBeNull();
-	await page.getByRole('button', { name: 'Delete annotation: Selected passage' }).click();
+	await page.getByRole('button', { name: 'Delete annotation: “Selected passage”' }).click();
 	await page
 		.getByRole('dialog', { name: 'Delete annotation' })
 		.getByRole('button', { name: 'Delete', exact: true })
@@ -208,7 +208,7 @@ test('malformed notes imports retain the current draft, notes, recovery, and ori
 	await userEvent.type(editor, 'Keep my draft');
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Add manuscript note' }).click();
-	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
 	await userEvent.type(note, 'Keep my note');
 	await expect.poll(recoveryText).toContain('"body":"Keep my note"');
 	const before = recoveryText();
@@ -313,7 +313,7 @@ async function enterSaveName(name = 'scratch', intent: 'save' | 'save-as' = 'sav
 		);
 	await expect.element(dialog.getByRole('textbox', { name: 'File name' })).toHaveFocus();
 	await dialog.getByRole('textbox', { name: 'File name' }).fill(name);
-	await dialog.getByRole('button', { name: saveAs ? 'Save as' : 'Save', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 }
 function recoveryWire(text: string, extra: Readonly<Record<string, unknown>> = {}): string {
 	const { projectId = 'recovered-id', ...rest } = extra;
@@ -425,7 +425,7 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	await userEvent.type(editorBox(), 'Snapshot');
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Add manuscript note' }).click();
-	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
 	await userEvent.type(note, 'Snapshot note');
 	const wideTop = document.getElementById('writing-surface')?.getBoundingClientRect().top;
 	await fileAction(/^Save manuscript/);
@@ -498,13 +498,13 @@ test('note-only New uses Cancel, then Save in the same choice gesture before rep
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Add manuscript note' }).click();
 	await userEvent.type(
-		page.getByRole('textbox', { name: "Writer's note", exact: true }),
+		page.getByRole('textbox', { name: 'Manuscript note', exact: true }),
 		'Only notes'
 	);
 	await fileAction(/^New /);
 	await replacementDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.toHaveTextContent('Only notes');
 	expect(picker).not.toHaveBeenCalled();
 	await fileAction(/^New /);
@@ -521,7 +521,7 @@ test('note-only New uses Cancel, then Save in the same choice gesture before rep
 	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	await expect.element(editorBox()).toHaveFocus();
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.not.toBeInTheDocument();
 	expect(picker).toHaveBeenCalledTimes(1);
 	expect(await readFile(folder, 'notes-only.md')).toBe('');
@@ -535,7 +535,7 @@ test('injected download-only Save before New retains notes and recovery until ex
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Add manuscript note' }).click();
 	await userEvent.type(
-		page.getByRole('textbox', { name: "Writer's note", exact: true }),
+		page.getByRole('textbox', { name: 'Manuscript note', exact: true }),
 		'Keep after download'
 	);
 	window.dispatchEvent(new Event('pagehide'));
@@ -551,7 +551,7 @@ test('injected download-only Save before New retains notes and recovery until ex
 	await replacementDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect.element(saveStatus()).toHaveTextContent('Unsaved');
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.toHaveTextContent('Keep after download');
 	expect(download).toHaveBeenCalledTimes(2);
 	expect(recoveryText()).toContain('Keep after download');
@@ -742,7 +742,7 @@ test('equal-counter foreign recovery pauses writes and Restore rechecks bytes af
 	await userEvent.keyboard('{End} retained');
 	window.dispatchEvent(new Event('pagehide'));
 	expect(recoveryText()).toBe(other);
-	await page.getByRole('button', { name: 'Restore other copy' }).click();
+	await page.getByRole('button', { name: 'Restore other recovery copy' }).click();
 	await expect.element(replacementDialog()).toBeVisible();
 	const newest = recoveryWire('Newest work', { projectId: 'newest-id', revision: counter });
 	// No notification: the awaited choice must still re-read actual storage.
@@ -753,7 +753,7 @@ test('equal-counter foreign recovery pauses writes and Restore rechecks bytes af
 		.poll(() => notices().element().textContent)
 		.toContain('Could not complete the parse step');
 	expect(recoveryText()).toBe(newest);
-	await page.getByRole('button', { name: 'Restore other copy' }).click();
+	await page.getByRole('button', { name: 'Restore other recovery copy' }).click();
 	await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
 	await expect.element(editorBox()).toHaveTextContent('Newest work');
 });
@@ -878,7 +878,7 @@ test('injected picker cancellation and write permission denial leave files, reco
 	await fileAction(/^Save manuscript/);
 	await expect
 		.element(page.getByLabelText('File status'))
-		.not.toHaveTextContent('Document action in progress…');
+		.not.toHaveTextContent('File action in progress…');
 	await expect.element(editorBox()).toHaveTextContent('Keep current draft');
 	expect(recoveryText()).toBe(before);
 	await fileAction(/^Save manuscript/);
@@ -916,7 +916,7 @@ test('reconnecting recovered work asks for incomplete v1 evidence, retains histo
 	await editorBox().click();
 	await userEvent.keyboard('{End} more');
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
-	const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
 	await note.click();
 	await userEvent.keyboard('{End} edited');
 	await expect.element(note).toHaveTextContent('Recovered note edited');
@@ -1032,7 +1032,7 @@ test('fallback file selection consumes the matching companion even when an unrel
 	await expect.element(editorBox()).toHaveTextContent('Matched manuscript');
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.toHaveTextContent('Matching note');
 });
 
@@ -1073,7 +1073,7 @@ test.each(['open', 'restore'] as const)(
 		await render(WriterWorkspace);
 		await importFiles('Same manuscript text', sidecar('First body'));
 		await page.getByRole('button', { name: 'Notes', exact: true }).click();
-		const note = page.getByRole('textbox', { name: "Writer's note", exact: true });
+		const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
 		await note.click();
 		await userEvent.keyboard('{End} edited');
 		await expect.element(note).toHaveTextContent('First body edited');
@@ -1087,7 +1087,7 @@ test.each(['open', 'restore'] as const)(
 					context: { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: true }
 				})
 			);
-			await page.getByRole('button', { name: 'Restore other copy' }).click();
+			await page.getByRole('button', { name: 'Restore other recovery copy' }).click();
 		}
 		await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
 		await expect.element(note).toHaveTextContent('Second body');
@@ -1135,8 +1135,8 @@ test('a pending note confirmation is cancelled when delayed Open replaces reused
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await fileAction(/^Open /);
 	await expect.poll(() => reading).toBe(true);
-	await page.getByRole('button', { name: 'Delete note: Manuscript note' }).click();
-	const confirmation = page.getByRole('dialog', { name: 'Delete note', exact: true });
+	await page.getByRole('button', { name: 'Delete manuscript note' }).click();
+	const confirmation = page.getByRole('dialog', { name: 'Delete manuscript note', exact: true });
 	await expect.element(confirmation).toBeVisible();
 	pause.resolve();
 	await expect.element(editorBox()).toHaveTextContent('Second text');
@@ -1146,13 +1146,13 @@ test('a pending note confirmation is cancelled when delayed Open replaces reused
 		await notesToggle.click();
 	}
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.toHaveTextContent('Second note');
 	// A fresh confirmation still works; the replaced request cannot consume its answer.
-	await page.getByRole('button', { name: 'Delete note: Manuscript note' }).click();
+	await page.getByRole('button', { name: 'Delete manuscript note' }).click();
 	await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.toHaveTextContent('Second note');
 });
 
@@ -1161,21 +1161,21 @@ test('unmount settles a note confirmation and remount restores the final retaine
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Add manuscript note' }).click();
 	await userEvent.type(
-		page.getByRole('textbox', { name: "Writer's note", exact: true }),
+		page.getByRole('textbox', { name: 'Manuscript note', exact: true }),
 		'Retained note'
 	);
-	await page.getByRole('button', { name: 'Delete note: Manuscript note' }).click();
+	await page.getByRole('button', { name: 'Delete manuscript note' }).click();
 	await expect
-		.element(page.getByRole('dialog', { name: 'Delete note', exact: true }))
+		.element(page.getByRole('dialog', { name: 'Delete manuscript note', exact: true }))
 		.toBeVisible();
 	await component.unmount();
 	expect(recoveryText()).toContain('Retained note');
 	await render(WriterWorkspace);
 	await expect
-		.element(page.getByRole('dialog', { name: 'Delete note', exact: true }))
+		.element(page.getByRole('dialog', { name: 'Delete manuscript note', exact: true }))
 		.not.toBeInTheDocument();
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.toHaveTextContent('Retained note');
 });
 
@@ -1223,7 +1223,7 @@ test('pending editor layout, annotation refresh and navigation frames are cancel
 	await render(WriterWorkspace);
 	await expect.poll(() => editorBox().element().textContent).toContain('Passage latest');
 	await expect
-		.element(page.getByRole('textbox', { name: "Writer's note", exact: true }))
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
 		.toHaveTextContent('A note');
 });
 

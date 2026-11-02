@@ -76,8 +76,8 @@
 	const reviewOptions = [
 		{ check: 'weasel', label: 'Weasel words' },
 		{ check: 'illusion', label: 'Repeated words' },
-		{ check: 'so', label: 'Starts with "so"' },
-		{ check: 'thereIs', label: '"There is" or "there are"' },
+		{ check: 'so', label: 'Starts with “so”' },
+		{ check: 'thereIs', label: '“There is” or “there are”' },
 		{ check: 'passive', label: 'Passive voice' },
 		{ check: 'adverb', label: 'Weak adverbs' },
 		{ check: 'tooWordy', label: 'Wordy phrases' },
@@ -485,8 +485,7 @@
 						sideOffset={12}
 						class="z-50 flex items-center gap-2 rounded-surface border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
 					>
-						<span>Writer's notes</span>
-						<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.addNote)}</kbd>
+						<span>Manuscript notes and annotations</span>
 					</Tooltip.Content>
 				</Tooltip.Portal>
 			</Tooltip.Root>
@@ -748,7 +747,7 @@
 			</span>
 			</div>
 
-			<!-- 9. Search (Toggle Action Button) -->
+			<!-- 9. Find (Toggle Action Button) -->
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
@@ -760,7 +759,7 @@
 							type="button"
 							onclick={onSearch}
 						>
-							Search
+							Find
 						</WriterButton>
 					{/snippet}
 				</Tooltip.Trigger>

@@ -29,6 +29,7 @@ import {
 } from './writer-command-plans';
 
 export {
+	quotePassage,
 	stripMarkdownFormatting,
 	type HeadingLevel,
 	type InlineFormat
@@ -64,9 +65,10 @@ export const COMMAND_HELP = [
 	{ label: 'Save as…', shortcut: APP_SHORTCUTS.saveAs, scope: 'App' },
 	{ label: 'Toggle focus', shortcut: APP_SHORTCUTS.focus, scope: 'App' },
 	{ label: 'Toggle reader mode', shortcut: APP_SHORTCUTS.preview, scope: 'App' },
-	{ label: 'Add note or annotation', shortcut: APP_SHORTCUTS.addNote, scope: 'App' },
+	{ label: 'Add manuscript note or annotation', shortcut: APP_SHORTCUTS.addNote, scope: 'App' },
 	{ label: 'Toggle outline', shortcut: APP_SHORTCUTS.outline, scope: 'App' },
-	{ label: 'Toggle style', shortcut: APP_SHORTCUTS.review, scope: 'App' },
+	{ label: 'Toggle style checks', shortcut: APP_SHORTCUTS.review, scope: 'App' },
+	{ label: 'Toggle Hemingway mode', shortcut: APP_SHORTCUTS.hemingway, scope: 'App' },
 	{ label: 'Keyboard shortcuts', shortcut: APP_SHORTCUTS.guide, scope: 'App' },
 	{ label: 'Zoom in', shortcut: APP_SHORTCUTS.zoomIn, scope: 'App' },
 	{ label: 'Zoom out', shortcut: APP_SHORTCUTS.zoomOut, scope: 'App' },
@@ -78,7 +80,7 @@ export const COMMAND_HELP = [
 	{ label: 'Paste', shortcut: 'Mod+V', scope: 'Editor' },
 	{ label: 'Select all', shortcut: 'Mod+A', scope: 'Editor' },
 	{ label: 'Find', shortcut: 'Mod+F', scope: 'Editor' },
-	{ label: 'Find & replace', shortcut: 'Mod+H', scope: 'Editor' },
+	{ label: 'Find and replace', shortcut: 'Mod+H', scope: 'Editor' },
 	{ label: 'Bold', shortcut: 'Mod+B', scope: 'Editor' },
 	{ label: 'Italic', shortcut: 'Mod+I', scope: 'Editor' },
 	{ label: 'Inline code', shortcut: 'Mod+E', scope: 'Editor' },
