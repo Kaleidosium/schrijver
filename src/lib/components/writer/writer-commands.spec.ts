@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
 	APP_SHORTCUTS,
 	clearFormatting,
-	COMMAND_HELP,
+	commandHelp,
 	deleteSelection,
 	insertCodeBlock,
 	insertFootnote,
@@ -464,16 +464,38 @@ describe('formatting commands', () => {
 
 	it('defines reader mode preview shortcut in help and shortcuts map', () => {
 		expect(APP_SHORTCUTS.preview).toBe('Mod+Alt+P');
-		expect(COMMAND_HELP.some((cmd) => cmd.label === 'Toggle reader mode')).toBe(true);
+		expect(commandHelp(true).some((cmd) => cmd.label === 'Toggle reader mode')).toBe(true);
 	});
 
 	it('defines new manuscript shortcut in help and shortcuts map', () => {
 		expect(APP_SHORTCUTS.newDocument).toBe('Mod+Alt+N');
-		expect(COMMAND_HELP.some((cmd) => cmd.label === 'New manuscript')).toBe(true);
+		expect(commandHelp(true).some((cmd) => cmd.label === 'New manuscript')).toBe(true);
+	});
+
+	it('names opening and saving by folder access, and lists Save As only with it', () => {
+		const rows = (pickerAvailable: boolean) =>
+			commandHelp(pickerAvailable).map(
+				({ label, shortcut, scope }) => `${scope} ${label} ${shortcut}`
+			);
+
+		expect(rows(true).slice(0, 4)).toEqual([
+			'App New manuscript Mod+Alt+N',
+			'App Open folder… Mod+O',
+			'App Save manuscript Mod+S',
+			'App Save manuscript as… Mod+Shift+S'
+		]);
+		expect(rows(false).slice(0, 3)).toEqual([
+			'App New manuscript Mod+Alt+N',
+			'App Open files… Mod+O',
+			'App Download manuscript… Mod+S'
+		]);
+		expect(rows(false).filter((row) => row.endsWith(' Mod+Shift+S'))).toEqual([]);
+		// Every other row is the same in both modes.
+		expect(rows(false).slice(3)).toEqual(rows(true).slice(4));
 	});
 
 	it('defines editor shortcuts for markdown formatting and replace in command help', () => {
-		const shortcutsByLabel = new Map(COMMAND_HELP.map((cmd) => [cmd.label, cmd.shortcut]));
+		const shortcutsByLabel = new Map(commandHelp(true).map((cmd) => [cmd.label, cmd.shortcut]));
 		expect(shortcutsByLabel.get('Find and replace')).toBe('Mod+H');
 		expect(shortcutsByLabel.get('Inline code')).toBe('Mod+E');
 		expect(shortcutsByLabel.get('Strikethrough')).toBe('Mod+Shift+X');

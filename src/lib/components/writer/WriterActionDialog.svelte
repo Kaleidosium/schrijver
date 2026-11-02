@@ -3,8 +3,10 @@
 	import { Dialog } from 'bits-ui';
 	import type { PendingWriterDialog } from '#lib/writer-browser.js';
 
-	let { pending, onAnswer, onClose }: {
+	let { pending, pickerAvailable, onAnswer, onClose }: {
 		readonly pending: PendingWriterDialog | undefined;
+		// Without folder access the replacement's Save is a download.
+		readonly pickerAvailable: boolean;
 		readonly onAnswer: (id: number, answer: string | null) => void;
 		readonly onClose: () => void;
 	} = $props();
@@ -54,10 +56,10 @@
 					{/if}
 				</header>
 				<Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
-					{#if request.kind === 'replacement'}Save unsaved text and notes before {request.intent === 'new' ? 'creating a new manuscript' : request.intent === 'restore' ? 'restoring the other recovery copy' : 'opening another manuscript'}?
+					{#if request.kind === 'replacement'}{pickerAvailable ? 'Save' : 'Download'} unsaved text and notes before {request.intent === 'new' ? 'creating a new manuscript' : request.intent === 'restore' ? 'restoring the other recovery copy' : 'opening another manuscript'}?
 					{:else if request.kind === 'reconnect'}The original file pair cannot be confirmed. Keep recovered work and attach this folder, use the disk copy, or cancel.
 					{:else if request.kind === 'manuscript'}Select a manuscript to open. Matching notes load automatically.
-					{:else if request.kind === 'name' && request.intent === 'save-as'}Enter a file name for the new manuscript and notes pair.
+					{:else if request.kind === 'name' && request.intent === 'save-as' && !request.download}Enter a file name for the new manuscript and notes pair.
 					{:else}Enter a file name for the manuscript and notes pair.{/if}
 				</Dialog.Description>
 				{#if request.kind === 'name'}
@@ -131,7 +133,7 @@
 								type="button"
 								onclick={() => answer('save')}
 							>
-								Save
+								{pickerAvailable ? 'Save' : 'Download…'}
 							</WriterButton>
 						{:else}
 							<WriterButton size="action"

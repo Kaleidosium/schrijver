@@ -58,11 +58,42 @@ export const APP_SHORTCUTS = {
 	zoomReset: 'Mod+0'
 } as const;
 
-export const COMMAND_HELP = [
-	{ label: 'New manuscript', shortcut: APP_SHORTCUTS.newDocument, scope: 'App' },
-	{ label: 'Open folder', shortcut: APP_SHORTCUTS.open, scope: 'App' },
-	{ label: 'Save manuscript', shortcut: APP_SHORTCUTS.save, scope: 'App' },
-	{ label: 'Save as…', shortcut: APP_SHORTCUTS.saveAs, scope: 'App' },
+export interface FileActionNames {
+	readonly open: string;
+	readonly save: string;
+	readonly saveAs?: string | undefined;
+}
+
+// Opening and saving follow folder access (`capabilities.files.pickerAvailable`, fixed per
+// session). Without it Save and Save As are the same download, so Save As has no name and
+// `Mod+Shift+S` stays unlisted.
+export function fileActionNames(pickerAvailable: boolean): FileActionNames {
+	return pickerAvailable
+		? { open: 'Open folder…', save: 'Save manuscript', saveAs: 'Save manuscript as…' }
+		: { open: 'Open files…', save: 'Download manuscript…' };
+}
+
+export interface CommandHelpRow {
+	readonly label: string;
+	readonly shortcut: string;
+	readonly scope: 'App' | 'Editor';
+}
+
+export function commandHelp(pickerAvailable: boolean): readonly CommandHelpRow[] {
+	const file = fileActionNames(pickerAvailable);
+	return [
+		{ label: 'New manuscript', shortcut: APP_SHORTCUTS.newDocument, scope: 'App' },
+		{ label: file.open, shortcut: APP_SHORTCUTS.open, scope: 'App' },
+		{ label: file.save, shortcut: APP_SHORTCUTS.save, scope: 'App' },
+		...(file.saveAs
+			? [{ label: file.saveAs, shortcut: APP_SHORTCUTS.saveAs, scope: 'App' } as const]
+			: []),
+		...SHARED_COMMAND_HELP
+	];
+}
+
+// The rows that read the same with and without folder access.
+const SHARED_COMMAND_HELP = [
 	{ label: 'Toggle focus', shortcut: APP_SHORTCUTS.focus, scope: 'App' },
 	{ label: 'Toggle reader mode', shortcut: APP_SHORTCUTS.preview, scope: 'App' },
 	{ label: 'Add manuscript note or annotation', shortcut: APP_SHORTCUTS.addNote, scope: 'App' },
@@ -97,7 +128,7 @@ export const COMMAND_HELP = [
 	{ label: 'Clear formatting', shortcut: 'Mod+\\', scope: 'Editor' },
 	{ label: 'Indent line', shortcut: 'Tab', scope: 'Editor' },
 	{ label: 'Unindent line', shortcut: 'Shift+Tab', scope: 'Editor' }
-] as const;
+] as const satisfies readonly CommandHelpRow[];
 
 // Extension callbacks execute only when a live adapter dispatches a prepared plan.
 function applyPlan(view: MarkdownEditorContext, plan: EditorCommandPlan): boolean {

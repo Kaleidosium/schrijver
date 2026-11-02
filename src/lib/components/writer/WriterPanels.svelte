@@ -4,7 +4,7 @@
 	import { NotebookPen } from '@lucide/svelte';
 	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { Dialog } from 'bits-ui';
-	import { COMMAND_HELP } from './writer-commands';
+	import { commandHelp } from './writer-commands';
 	import type { NoteView } from './writer-types';
 	import WriterNoteEditor from './WriterNoteEditor.svelte';
 
@@ -28,6 +28,7 @@
 		readonly onUpdateNote: (id: string, body: string) => void;
 		readonly outline: readonly OutlineItem[];
 		readonly outlineOpen: boolean;
+		readonly pickerAvailable: boolean;
 		readonly searchOpen?: boolean;
 	}
 
@@ -51,8 +52,10 @@
 		onUpdateNote,
 		outline,
 		outlineOpen,
+		pickerAvailable,
 		searchOpen = false
 	}: Props = $props();
+	const help = $derived(commandHelp(pickerAvailable));
 
 	function parseShortcutKeys(shortcut: string): string[] {
 		return formatForDisplay(shortcut, { separatorToken: '|' }).split('|');
@@ -215,7 +218,7 @@
 					{scope}
 				</h3>
 				<dl class="mt-2xs mb-0">
-					{#each COMMAND_HELP.filter((command) => command.scope === scope) as command (command.label)}
+					{#each help.filter((command) => command.scope === scope) as command (command.label)}
 						<div class="flex items-center justify-between gap-s border-b border-rule py-2">
 							<dt class="m-0 text-[0.84rem] text-ink">{command.label}</dt>
 							<dd class="m-0 flex items-center gap-1">

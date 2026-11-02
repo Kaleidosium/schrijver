@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
+import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
@@ -99,7 +100,7 @@ function recoveryText(): string {
 
 async function importFiles(text: string, notes: unknown): Promise<void> {
 	await page
-		.getByLabelText('Open file', { exact: true })
+		.getByLabelText('Open files', { exact: true })
 		.upload([
 			new File([text], 'renamed.txt', { type: 'text/plain' }),
 			new File([JSON.stringify(notes)], 'renamed.schrijver.json', { type: 'application/json' })
@@ -383,7 +384,7 @@ test.each([
 		window.dispatchEvent(new Event('pagehide'));
 		expect(JSON.parse(recoveryText())).toMatchObject({ fileName: name });
 
-		await fileAction(/^Save manuscript/);
+		await fileAction(/^Save manuscript(?! as)/);
 		await expect.poll(() => saveStatus().element().textContent).toBe('');
 		await expect.poll(() => document.title).toBe(`${displayName} | schrijver`);
 		expect(await readFile(folder, name)).toBe('Original changed');
@@ -428,7 +429,7 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
 	await userEvent.type(note, 'Snapshot note');
 	const wideTop = document.getElementById('writing-surface')?.getBoundingClientRect().top;
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await enterSaveName();
 	await entered.promise;
 	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(wideTop);
@@ -470,7 +471,7 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	expect(await readFile(folder, 'scratch.schrijver.json')).toContain('Snapshot note');
 	expect(await readFile(folder, 'scratch.schrijver.json')).not.toContain('newer note');
 	expect(recoveryText()).toContain('newer note');
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(folder, 'scratch.md')).toBe('Snapshot newer text');
 	expect(await readFile(folder, 'scratch.schrijver.json')).toContain('Snapshot note newer note');
@@ -479,7 +480,7 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	await userEvent.keyboard('{End} note-only edit');
 	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
 	await expect.element(note).toHaveFocus();
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(folder, 'scratch.schrijver.json')).toContain('note-only edit');
 });
@@ -540,7 +541,7 @@ test('injected download-only Save before New retains notes and recovery until ex
 	);
 	window.dispatchEvent(new Event('pagehide'));
 	await fileAction(/^New /);
-	await replacementDialog().getByRole('button', { name: 'Save', exact: true }).click();
+	await replacementDialog().getByRole('button', { name: 'Download…', exact: true }).click();
 	await page
 		.getByRole('dialog', { name: 'Download manuscript' })
 		.getByRole('button', { name: 'Download', exact: true })
@@ -561,22 +562,203 @@ test('injected download-only Save before New retains notes and recovery until ex
 	expect(recoveryText()).toBe('');
 });
 
-test.each([/^Save manuscript/, /^Save as/])(
-	'download fallback keeps Download labels for %s',
-	async (action) => {
+const saveAsKeys = navigator.platform.includes('Mac')
+	? '{Meta>}{Shift>}s{/Shift}{/Meta}'
+	: '{Control>}{Shift>}s{/Shift}{/Control}';
+
+test.each([
+	['the Download manuscript… row', () => fileAction(/^Download manuscript…/)],
+	['Mod+Shift+S', () => userEvent.keyboard(saveAsKeys)]
+])('download fallback keeps Download labels for %s', async (_, action) => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Download draft');
+	await action();
+	const dialog = page.getByRole('dialog', { name: 'Download manuscript', exact: true });
+	await expect.element(dialog).toBeVisible();
+	await expect.element(dialog.getByRole('textbox', { name: 'File name' })).toHaveFocus();
+	await expect.element(dialog.getByRole('button', { name: 'Download', exact: true })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect.element(editorBox()).toHaveTextContent('Download draft');
+});
+
+// Approved behaviour change 6: opening and saving follow folder access. Without it Save and
+// Save As are one download, so Save As is hidden and Mod+Shift+S still downloads.
+async function expectFileRows(rows: readonly (readonly [string, string])[]): Promise<void> {
+	await page.getByRole('button', { name: 'File', exact: true }).click();
+	const items = page.getByRole('menuitem');
+	await expect.element(items.first()).toBeVisible();
+	expect(
+		items
+			.elements()
+			.map((row) => [row.querySelector('span')?.textContent, row.querySelector('kbd')?.textContent])
+	).toEqual(rows.map(([label, shortcut]) => [label, formatForDisplay(shortcut)]));
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+}
+async function expectNameDialog(
+	title: string,
+	description: string,
+	confirm: string
+): Promise<void> {
+	const dialog = page.getByRole('dialog', { name: title, exact: true });
+	await expect.element(dialog).toHaveAccessibleDescription(description);
+	expect(
+		dialog
+			.getByRole('button')
+			.elements()
+			.map((button) => button.textContent?.trim())
+	).toEqual(['Cancel', confirm]);
+	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+}
+async function expectReplacementDialog(
+	description: string,
+	buttons: readonly string[]
+): Promise<void> {
+	await expect.element(replacementDialog()).toHaveAccessibleDescription(description);
+	expect(
+		replacementDialog()
+			.getByRole('button')
+			.elements()
+			.map((button) => button.textContent?.trim())
+	).toEqual(buttons);
+	await replacementDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect.element(replacementDialog()).not.toBeInTheDocument();
+}
+const noticeActions = () =>
+	notices()
+		.getByRole('button')
+		.elements()
+		.map((button) => button.textContent?.trim());
+
+test('with folder access, the File menu and dialogs name the folder and offer Save As', async () => {
+	vi.stubGlobal('showDirectoryPicker', vi.fn().mockResolvedValue(await scratchDirectory()));
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Folder draft');
+	await expectFileRows([
+		['New manuscript', 'Mod+Alt+N'],
+		['Open folder…', 'Mod+O'],
+		['Save manuscript', 'Mod+S'],
+		['Save manuscript as…', 'Mod+Shift+S']
+	]);
+	await fileAction(/^Save manuscript(?! as)/);
+	await expectNameDialog(
+		'Save manuscript',
+		'Enter a file name for the manuscript and notes pair.',
+		'Save'
+	);
+	await fileAction(/^Save manuscript as…/);
+	await expectNameDialog(
+		'Save manuscript as',
+		'Enter a file name for the new manuscript and notes pair.',
+		'Save'
+	);
+	await fileAction(/^New manuscript/);
+	await expectReplacementDialog('Save unsaved text and notes before creating a new manuscript?', [
+		'Cancel',
+		'Discard',
+		'Save'
+	]);
+	await expect.element(page.getByLabelText('Open files', { exact: true })).toBeInTheDocument();
+});
+
+test('without folder access, the File menu and dialogs name the download and hide Save As', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Download draft');
+	await expectFileRows([
+		['New manuscript', 'Mod+Alt+N'],
+		['Open files…', 'Mod+O'],
+		['Download manuscript…', 'Mod+S']
+	]);
+	await fileAction(/^Download manuscript…/);
+	await expectNameDialog(
+		'Download manuscript',
+		'Enter a file name for the manuscript and notes pair.',
+		'Download'
+	);
+	await fileAction(/^New manuscript/);
+	await expectReplacementDialog(
+		'Download unsaved text and notes before creating a new manuscript?',
+		['Cancel', 'Discard', 'Download…']
+	);
+	await expect.element(page.getByLabelText('Open files', { exact: true })).toBeInTheDocument();
+});
+
+test('without folder access, Mod+Shift+S still downloads the manuscript and notes pair', async () => {
+	const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+	await render(WriterWorkspace);
+	await userEvent.type(editorBox(), 'Shortcut draft');
+	await userEvent.keyboard(saveAsKeys);
+	const dialog = page.getByRole('dialog', { name: 'Download manuscript', exact: true });
+	await expect
+		.element(dialog)
+		.toHaveAccessibleDescription('Enter a file name for the manuscript and notes pair.');
+	await dialog.getByRole('textbox', { name: 'File name' }).fill('shortcut');
+	await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+	await expect
+		.element(page.getByLabelText('File status'))
+		.toHaveTextContent('Downloads requested · work remains unsaved');
+	expect(download).toHaveBeenCalledTimes(2);
+	expect(download.mock.contexts.map((anchor) => (anchor as HTMLAnchorElement).download)).toEqual([
+		expect.stringMatching(/^shortcut.*\.md$/),
+		expect.stringMatching(/^shortcut.*\.schrijver\.json$/)
+	]);
+});
+
+test('without folder access, a failed Open offers two notice actions and the first downloads', async () => {
+	await render(WriterWorkspace);
+	const wireNote = { id: 'same', body: 'Duplicate', createdAt: '', updatedAt: '', resolved: false };
+	await importFiles('Rejected', {
+		version: 1,
+		projectId: 'bad',
+		markdownFile: 'renamed.txt',
+		notes: [wireNote, wireNote]
+	});
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('Could not complete the parse step');
+	expect(noticeActions()).toEqual(['Download manuscript…', 'Open files…']);
+	await notices().getByRole('button', { name: 'Download manuscript…', exact: true }).click();
+	await expect
+		.element(page.getByRole('dialog', { name: 'Download manuscript', exact: true }))
+		.toBeVisible();
+});
+
+for (const [access, picker, status, unavailable] of [
+	[
+		'with',
+		vi.fn(),
+		'Recovered work · save to files when ready',
+		'Editing and file saving remain available.'
+	],
+	[
+		'without',
+		undefined,
+		'Recovered work · download when ready',
+		'Editing and downloads remain available.'
+	]
+] as const) {
+	test(`recovered work names saving ${access} folder access`, async () => {
+		vi.stubGlobal('showDirectoryPicker', picker);
+		localStorage.setItem(scratch.key, recoveryWire('Recovered text'));
 		await render(WriterWorkspace);
-		await userEvent.type(editorBox(), 'Download draft');
-		await fileAction(action);
-		const dialog = page.getByRole('dialog', { name: 'Download manuscript', exact: true });
-		await expect.element(dialog).toBeVisible();
-		await expect.element(dialog.getByRole('textbox', { name: 'File name' })).toHaveFocus();
-		await expect
-			.element(dialog.getByRole('button', { name: 'Download', exact: true }))
-			.toBeVisible();
-		await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-		await expect.element(editorBox()).toHaveTextContent('Download draft');
-	}
-);
+		await expect.element(editorBox()).toHaveTextContent('Recovered text');
+		await expect.element(page.getByLabelText('File status')).toHaveTextContent(status);
+	});
+
+	test(`unavailable recovery names saving ${access} folder access`, async () => {
+		vi.stubGlobal('showDirectoryPicker', picker);
+		const get = Storage.prototype.getItem.bind(localStorage);
+		vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+			if (key === scratch.key) {
+				throw new DOMException('Injected storage denial', 'SecurityError');
+			}
+			return get(key);
+		});
+		await render(WriterWorkspace);
+		await expect.poll(() => notices().element().textContent).toContain(unavailable);
+	});
+}
 
 test('Save As shortcut prompts for a new pair and preserves the original manuscript', async () => {
 	const original = await scratchDirectory({ 'original.md': 'Original' });
@@ -636,7 +818,7 @@ test('injected second-file Save As failure reports partial changes and retains t
 	await editorBox().click();
 	await userEvent.keyboard('{End} changed');
 	window.dispatchEvent(new Event('pagehide'));
-	await fileAction(/^Save as/);
+	await fileAction(/^Save manuscript as…/);
 	await enterSaveName('candidate', 'save-as');
 	await expect
 		.poll(() => notices().element().textContent)
@@ -651,7 +833,8 @@ test('injected second-file Save As failure reports partial changes and retains t
 	expect(await readFile(candidate, 'candidate.schrijver.json')).toBe('');
 	expect(await readFile(original, 'original.md')).toBe('Original');
 	expect(recoveryText()).toContain('Original changed');
-	await page.getByRole('button', { name: 'Retry Save', exact: true }).click();
+	expect(noticeActions()).toEqual(['Save manuscript', 'Save manuscript as…', 'Open folder…']);
+	await notices().getByRole('button', { name: 'Save manuscript', exact: true }).click();
 	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(original, 'original.md')).toBe('Original changed');
 	expect(picker).toHaveBeenCalledTimes(2);
@@ -675,7 +858,7 @@ test('fallback Open holds its action through cancel/selection and resets history
 	await fileAction(/^Open /);
 	expect(click).toHaveBeenCalledTimes(2);
 	await page
-		.getByLabelText('Open file', { exact: true })
+		.getByLabelText('Open files', { exact: true })
 		.upload(new File(['New session'], 'new.markdown'));
 	await replacementDialog().getByRole('button', { name: 'Discard', exact: true }).click();
 	await expect.element(editorBox()).toHaveTextContent('New session');
@@ -774,7 +957,7 @@ test('injected unavailable storage stays explicit while edits and manual file sa
 	await render(WriterWorkspace);
 	await expect.poll(() => notices().element().textContent).toContain('Recovery unavailable');
 	await userEvent.type(editorBox(), 'Still editable');
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await enterSaveName();
 	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(folder, 'scratch.md')).toBe('Still editable');
@@ -875,13 +1058,13 @@ test('injected picker cancellation and write permission denial leave files, reco
 	await userEvent.type(editorBox(), 'Keep current draft');
 	window.dispatchEvent(new Event('pagehide'));
 	const before = recoveryText();
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await expect
 		.element(page.getByLabelText('File status'))
 		.not.toHaveTextContent('File action in progress…');
 	await expect.element(editorBox()).toHaveTextContent('Keep current draft');
 	expect(recoveryText()).toBe(before);
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await enterSaveName();
 	await expect
 		.poll(() => notices().element().textContent)
@@ -939,7 +1122,7 @@ test('reconnecting recovered work asks for incomplete v1 evidence, retains histo
 		navigator.platform.includes('Mac') ? '{Meta>}z{/Meta}' : '{Control>}z{/Control}'
 	);
 	await expect.element(editorBox()).toHaveTextContent('Recovered edits');
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await expect.poll(() => saveStatus().element().textContent).toBe('');
 	expect(await readFile(folder, 'scratch.md')).toBe('Recovered edits');
 	await fileAction(/^Open /);
@@ -987,7 +1170,7 @@ test('unmount flushes final work synchronously and aborts an injected paused sav
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	const component = await render(WriterWorkspace);
 	await userEvent.type(editorBox(), 'Captured text');
-	await fileAction(/^Save manuscript/);
+	await fileAction(/^Save manuscript(?! as)/);
 	await enterSaveName();
 	await expect.poll(() => entered).toBe(true);
 	await editorBox().click();
@@ -1006,7 +1189,7 @@ test('unmount flushes final work synchronously and aborts an injected paused sav
 
 test('fallback file selection consumes the matching companion even when an unrelated malformed sidecar comes first', async () => {
 	await render(WriterWorkspace);
-	await page.getByLabelText('Open file', { exact: true }).upload([
+	await page.getByLabelText('Open files', { exact: true }).upload([
 		new File(['Matched manuscript'], 'matched.md'),
 		new File(['{malformed unrelated'], 'unrelated.schrijver.json'),
 		new File(
@@ -1280,7 +1463,7 @@ for (const width of [1280, 360]) {
 		const name =
 			'A very long manuscript filename that still leaves the unsaved warning readable.md';
 		await page
-			.getByLabelText('Open file', { exact: true })
+			.getByLabelText('Open files', { exact: true })
 			.upload(new File(['# Heading\n\nA quiet draft.'], name));
 		await expect.poll(() => saveStatus().element().textContent).toBe('');
 		await expect.poll(() => page.getByLabelText('File status').element().textContent).toBe('');

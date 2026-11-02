@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { DropdownMenu, Toolbar, Tooltip } from 'bits-ui';
-	import { APP_SHORTCUTS } from './writer-commands';
+	import { APP_SHORTCUTS, fileActionNames } from './writer-commands';
 	import WriterButton from './WriterButton.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
@@ -57,6 +57,7 @@
 		readonly onZoomOut: () => void;
 		readonly onZoomReset: () => void;
 		readonly outlineOpen: boolean;
+		readonly pickerAvailable: boolean;
 		readonly readerMode: boolean;
 		readonly reviewChecks: Record<ReviewCheck, boolean>;
 		readonly reviewMode: boolean;
@@ -135,6 +136,7 @@
 		onZoomOut,
 		onZoomReset,
 		outlineOpen,
+		pickerAvailable,
 		readerMode,
 		reviewChecks,
 		reviewMode,
@@ -143,6 +145,7 @@
 		syntaxParts,
 		typewriterMode
 	}: Props = $props();
+	const fileActions = $derived(fileActionNames(pickerAvailable));
 
 	let fileMenuOpen = $state(false);
 	let editMenuOpen = $state(false);
@@ -235,23 +238,25 @@
 							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
 							onSelect={() => void onOpen()}
 						>
-							<span>Open folder</span>
+							<span>{fileActions.open}</span>
 							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.open)}</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
 							onSelect={() => void onSave()}
 						>
-							<span>Save manuscript</span>
+							<span>{fileActions.save}</span>
 							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.save)}</kbd>
 						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
-							onSelect={() => void onSaveAs()}
-						>
-							<span>Save as…</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.saveAs)}</kbd>
-						</DropdownMenu.Item>
+						{#if fileActions.saveAs}
+							<DropdownMenu.Item
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								onSelect={() => void onSaveAs()}
+							>
+								<span>{fileActions.saveAs}</span>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.saveAs)}</kbd>
+							</DropdownMenu.Item>
+						{/if}
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>

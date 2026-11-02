@@ -71,6 +71,7 @@
     } from "./writer-editor-theme";
     import {
         APP_SHORTCUTS,
+        fileActionNames,
         markdownFormattingKeymap,
         clearFormatting,
         deleteSelection,
@@ -280,6 +281,9 @@
     let controller: WriterController | undefined;
     let dialogs: WriterDialogBridge | undefined;
     let writer = $state.raw<WriterView | null>(null);
+    // Folder access, fixed per session: read from the browser's capabilities on attach.
+    let pickerAvailable = $state(false);
+    const fileActions = $derived(fileActionNames(pickerAvailable));
     const manuscript = $derived(writer?.work.manuscript);
     const editingSession = $derived(writer?.work.sessionId);
     const draft = $derived(manuscript?.text ?? "");
@@ -298,7 +302,7 @@
     const actionStatus = $derived(writer?.action.kind === "saving" ? "Saving snapshot…" :
         writer?.outcome?.kind === "downloads-requested" ? "Downloads requested · work remains unsaved" :
         writer && writer.action.kind !== "idle" ? "File action in progress…" :
-        writer?.work.recoveredFrom && dirty && !writer.work.location ? "Recovered work · save to files when ready" : "");
+        writer?.work.recoveredFrom && dirty && !writer.work.location ? `Recovered work · ${pickerAvailable ? "save to files" : "download"} when ready` : "");
     const actionLabel = $derived(writer?.action.kind === "saving" ? "Saving…" :
         writer?.outcome?.kind === "downloads-requested" ? "Downloads requested" :
         writer && writer.action.kind !== "idle" ? "Working…" : actionStatus ? "Recovered work" : "");
@@ -313,7 +317,7 @@
         return "";
     });
     const recoveryProblem = $derived(writer?.recovery.access === "unavailable" ?
-        `Recovery unavailable. ${writer.recovery.issue?.message ?? "Storage could not be accessed."} Editing and file saving remain available.` :
+        `Recovery unavailable. ${writer.recovery.issue?.message ?? "Storage could not be accessed."} Editing and ${pickerAvailable ? "file saving" : "downloads"} remain available.` :
         writer?.recovery.observed?.kind === "unreadable" ? `Unreadable recovery is retained. ${writer.recovery.observed.message}` :
         writer?.recovery.permission === "choice-required" && !(writer.recovery.observed?.kind === "readable" && writer.work.recoveredFrom?.record === writer.recovery.observed.record) ? "The shared recovery copy changed. Choose which work to keep." :
         writer?.recovery.issue ? `Recovery problem: ${writer.recovery.issue.message}` : "");
@@ -865,6 +869,7 @@
         zoomLevel = initialPreferences.zoom;
         const browser = createWriterBrowser(window, document, RECOVERY_KEY);
         metadata = browser;
+        pickerAvailable = browser.files.pickerAvailable;
         const work = prepareWork(createManuscript(browser.id()), browser.id(), 0, { kind: "new" });
         if (Result.isFailure(work)) {
             throw new Error(work.failure.message);
@@ -2009,6 +2014,7 @@
         onZoomOut={zoomOut}
         onZoomReset={zoomReset}
         {outlineOpen}
+        {pickerAvailable}
         {readerMode}
         {reviewChecks}
         {reviewMode}
@@ -2020,7 +2026,7 @@
 
     {#if actionProblem || recoveryProblem}
         <aside class="border-b border-rule bg-paper px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
-            {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>Retry Save</button> · <button class="underline" onclick={saveAsProject}>Save As</button> · <button class="underline" onclick={openProject}>Try Open</button>{/if}
+            {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>{fileActions.save}</button>{#if fileActions.saveAs} · <button class="underline" onclick={saveAsProject}>{fileActions.saveAs}</button>{/if} · <button class="underline" onclick={openProject}>{fileActions.open}</button>{/if}
             {#if recoveryProblem}
                 <p>{recoveryProblem}</p>
                 {#if writer?.recovery.observed?.kind === "readable"}
@@ -2060,6 +2066,7 @@
             onUpdateNote={updateNote}
             {outline}
             {outlineOpen}
+            {pickerAvailable}
             {searchOpen}
         />
         {#if readerMode}
@@ -2118,7 +2125,7 @@
         ></div>
     </section>
 
-    <WriterActionDialog pending={pendingDialog} onAnswer={(id, answer) => { dialogs?.answer(id, answer); }} onClose={() => { if (!readerMode) { editor?.focus(); } }} />
+    <WriterActionDialog pending={pendingDialog} {pickerAvailable} onAnswer={(id, answer) => { dialogs?.answer(id, answer); }} onClose={() => { if (!readerMode) { editor?.focus(); } }} />
 
     <Dialog.Root
         open={confirmModal !== null}
@@ -2226,7 +2233,7 @@
     <input
         {@attach attachFallbackInput}
         accept=".md,.markdown,.txt,.json,text/markdown,text/plain,application/json"
-        aria-label="Open file"
+        aria-label="Open files"
         class="sr-only"
         multiple
         type="file"

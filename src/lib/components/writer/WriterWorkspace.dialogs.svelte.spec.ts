@@ -23,6 +23,7 @@ beforeEach(async () => {
 afterEach(() => {
 	cleanup();
 	localStorage.removeItem(scratch.key);
+	vi.unstubAllGlobals();
 });
 
 test('the guide lists each toggle and find action by its one name', async () => {
@@ -44,3 +45,59 @@ test('the guide lists each toggle and find action by its one name', async () => 
 		expect(keys, label).toEqual(formatForDisplay(shortcut, { separatorToken: '|' }).split('|'));
 	}
 });
+
+// Each guide row's label, with its keys as the guide shows them.
+function guideRows(guide: HTMLElement | SVGElement): string[] {
+	return Array.from(guide.querySelectorAll('dt'), (term) => {
+		const keys = Array.from(term.parentElement?.querySelectorAll('kbd') ?? [], (key) =>
+			key.textContent?.trim()
+		);
+		return `${term.textContent?.trim()} ${keys.join('')}`;
+	});
+}
+const keyText = (shortcut: string) =>
+	formatForDisplay(shortcut, { separatorToken: '|' }).split('|').join('');
+
+for (const [access, picker, listed, unlisted] of [
+	[
+		'with',
+		vi.fn(),
+		[
+			['Open folder…', 'Mod+O'],
+			['Save manuscript', 'Mod+S'],
+			['Save manuscript as…', 'Mod+Shift+S']
+		],
+		['Open files…', 'Download manuscript…']
+	],
+	[
+		'without',
+		undefined,
+		[
+			['Open files…', 'Mod+O'],
+			['Download manuscript…', 'Mod+S']
+		],
+		['Open folder…', 'Save manuscript', 'Save manuscript as…']
+	]
+] as const) {
+	test(`the guide names opening and saving ${access} folder access`, async () => {
+		vi.stubGlobal('showDirectoryPicker', picker);
+		await render(WriterWorkspace);
+		await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+		const guide = page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true });
+		await expect.element(guide).toBeVisible();
+		const rows = guideRows(guide.element());
+
+		expect(rows).toEqual(
+			expect.arrayContaining(listed.map(([label, shortcut]) => `${label} ${keyText(shortcut)}`))
+		);
+		for (const label of unlisted) {
+			expect(
+				rows.filter((row) => row.startsWith(`${label} `)),
+				label
+			).toEqual([]);
+		}
+		expect(rows.filter((row) => row.endsWith(` ${keyText('Mod+Shift+S')}`))).toHaveLength(
+			access === 'with' ? 1 : 0
+		);
+	});
+}

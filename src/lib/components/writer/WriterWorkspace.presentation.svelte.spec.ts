@@ -24,6 +24,7 @@ afterEach(async () => {
 	cleanup();
 	await page.viewport(1280, 800);
 	localStorage.removeItem(scratch.key);
+	vi.unstubAllGlobals();
 });
 
 function themeTokens(css: string): string[] {
@@ -139,8 +140,13 @@ async function expectLabelsInNames(
 	}
 }
 
-for (const width of [360, 1280]) {
-	test(`every chrome control's name starts with its visible label at ${width}px`, async () => {
+// Both folder-access modes: the File menu's open and save names follow it.
+for (const [width, access, picker, saveName] of [360, 1280].flatMap((width) => [
+	[width, 'with', vi.fn(), 'Save manuscript as…'] as const,
+	[width, 'without', undefined, 'Download manuscript…'] as const
+])) {
+	test(`every chrome control's name starts with its visible label at ${width}px ${access} folder access`, async () => {
+		vi.stubGlobal('showDirectoryPicker', picker);
 		await page.viewport(width, 800);
 		await render(WriterWorkspace);
 		await page.getByRole('button', { name: 'Outline', exact: true }).click();
@@ -174,5 +180,6 @@ for (const width of [360, 1280]) {
 		expect(iconNames).toEqual(
 			expect.arrayContaining(['Bold', 'Footnote', 'Match case', 'Next match', 'Replace all'])
 		);
+		expect([...labels.values()].filter((label) => label.startsWith(saveName))).toHaveLength(1);
 	});
 }
