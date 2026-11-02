@@ -26,6 +26,7 @@ vite.config.ts.timestamp-*
 !.vscode/settings.json
 !.vscode/extensions.json
 .vitest/
+**/__screenshots__/
 
 # Skills
 .agents/
