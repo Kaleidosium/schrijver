@@ -76,7 +76,7 @@
 				{#each outline as item (item.id)}
 					<button
 						aria-label={`Jump to heading: ${item.label}`}
-						class="w-full truncate rounded border-0 bg-transparent py-1.5 pr-2 text-left text-[0.8rem] text-muted cursor-pointer hover:bg-paper hover:text-ink focus-visible:bg-paper focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
+						class="w-full truncate rounded-control border-0 bg-transparent py-1.5 pr-2 text-left text-[0.8rem] text-muted cursor-pointer hover:bg-paper hover:text-ink focus-visible:bg-paper focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
 						style:padding-left={`calc(0.4rem + ${(item.level - 1) * 0.65}rem)`}
 						type="button"
 						onclick={() => onJumpToHeading(item)}
@@ -120,7 +120,7 @@
 				{#each noteViews as view (view.note.id)}
 					<article
 						class={[
-							'mb-2xs grid min-h-36 gap-3xs rounded-md border border-rule bg-paper p-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-[border-color,background-color,opacity,top,box-shadow] duration-150 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0',
+							'mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] transition-[border-color,background-color,opacity,top,box-shadow] duration-150 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0',
 							activeNoteId === view.note.id && 'border-accent shadow-[0_2px_8px_rgba(0,0,0,0.04)]',
 							view.orphaned && 'border-mark/60',
 							view.note.resolved && 'opacity-55'
@@ -192,7 +192,7 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
 		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-51 max-h-[min(38rem,calc(100svh-2rem))] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto overscroll-contain rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
+			class="fixed top-1/2 left-1/2 z-51 max-h-[min(38rem,calc(100svh-2rem))] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto overscroll-contain rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
 		>
 			<header class="flex items-center justify-between gap-s">
 				<Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty">Keyboard shortcuts</Dialog.Title>
@@ -216,7 +216,7 @@
 							<dd class="m-0 flex items-center gap-1">
 								{#each parseShortcutKeys(command.shortcut) as key, i (`${command.label}-${key}-${i}`)}
 									<kbd
-										class="inline-flex min-w-6 items-center justify-center rounded border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.72rem] font-medium text-ink shadow-[0_1px_0_rgba(0,0,0,0.04)]"
+										class="inline-flex min-w-6 items-center justify-center rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.72rem] font-medium text-ink shadow-[0_1px_0_rgba(0,0,0,0.04)]"
 									>
 										{key}
 									</kbd>

@@ -41,7 +41,7 @@
 	{#if pending && request}
 		<Dialog.Portal>
 			<Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-			<Dialog.Content onCloseAutoFocus={(event) => { event.preventDefault(); onClose(); }} class="fixed top-1/2 left-1/2 z-51 max-h-[85vh] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none">
+			<Dialog.Content onCloseAutoFocus={(event) => { event.preventDefault(); onClose(); }} class="fixed top-1/2 left-1/2 z-51 max-h-[85vh] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none">
 				<header class="flex items-center justify-between gap-s">
 					<Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty text-ink">{title}</Dialog.Title>
 					{#if request.kind === 'manuscript'}
@@ -67,7 +67,7 @@
 								required
 								name="fileName"
 								aria-label="File name"
-								class="mt-4 w-full rounded border border-rule bg-page px-3.5 py-2 text-sm text-ink outline-none transition-colors placeholder:text-muted/60 focus:border-accent focus:ring-1 focus:ring-accent"
+								class="mt-4 w-full rounded-control border border-rule bg-page px-3.5 py-2 text-step-0 leading-[1.43] text-ink outline-none transition-colors placeholder:text-muted/60 focus:border-accent focus:ring-1 focus:ring-accent"
 								placeholder={request.defaultValue}
 								value={titleOf(request.defaultValue)}
 							/>
@@ -91,7 +91,7 @@
 						{#each request.candidates as candidate (candidate.name)}
 							<button
 								type="button"
-								class="group flex flex-col rounded-md border border-rule bg-page p-3.5 text-left transition-colors cursor-pointer hover:border-accent hover:bg-page/70 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
+								class="group flex flex-col rounded-surface border border-rule bg-page p-3.5 text-left transition-colors cursor-pointer hover:border-accent hover:bg-page/70 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
 								onclick={() => answer(candidate.name)}
 								aria-label={candidate.name}
 							>

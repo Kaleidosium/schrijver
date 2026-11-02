@@ -27,13 +27,13 @@
 	}: Props = $props();
 
 	const sizes = {
-		control: 'h-7 min-h-7 gap-1.5 px-2',
-		compact: 'h-7 min-h-7 gap-1 px-1.5',
-		icon: 'size-7 min-h-7',
+		control: 'h-(--size-control) min-h-(--size-control) gap-1.5 px-2',
+		compact: 'h-(--size-control) min-h-(--size-control) gap-1 px-1.5',
+		icon: 'size-control min-h-(--size-control)',
 		action: 'min-h-8 gap-1.5 px-3.5 py-1.5'
 	};
 	const classes = $derived([
-		'group inline-flex shrink-0 cursor-pointer items-center justify-center rounded border font-sans text-[0.78rem] font-medium leading-none whitespace-nowrap transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-1 disabled:pointer-events-none disabled:opacity-40',
+		'group inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border font-sans text-[0.78rem] font-medium leading-none whitespace-nowrap transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-1 disabled:pointer-events-none disabled:opacity-40',
 		sizes[size],
 		variant === 'quiet' && 'border-transparent bg-transparent text-muted hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-accent data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink data-[mode=on]:text-accent-ink',
 		variant === 'quiet' && (activeAppearance === 'underline'

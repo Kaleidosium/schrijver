@@ -1,7 +1,12 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
 
-@theme {
+@theme static {
+	--text-*: initial;
+	--radius-*: initial;
+	--shadow-*: initial;
+	--color-*: initial;
+
 	--color-page: #f6f5f2;
 	--color-paper: #f9fafb;
 	--color-ink: #0c0c0c;
@@ -12,11 +17,30 @@
 	--color-mark: #a6384b;
 	--color-selection: rgba(24, 121, 109, 0.14);
 
+	--color-wash: color-mix(in srgb, var(--color-ink) 2%, transparent);
+	--color-page-translucent: color-mix(in oklab, var(--color-page) 96%, transparent);
+	--color-paper-translucent: color-mix(in oklab, var(--color-paper) 98%, transparent);
+	--blur-translucent: 12px;
+
+	--color-on-fill: var(--color-muted);
+	--color-on-border: var(--color-muted);
+	--color-on-text: var(--color-paper);
+	--color-on-fill-washed: color-mix(in srgb, var(--color-ink) 2%, var(--color-on-fill));
+
+	--color-ring: var(--color-accent);
+	--ring-width: 2px;
+	--ring-offset: 1px;
+
 	--color-syntax-adjective: #8f6200;
 	--color-syntax-noun: #b03838;
 	--color-syntax-adverb: #6e4ea1;
 	--color-syntax-verb: #2566ab;
 	--color-syntax-conjunction: #267749;
+	--color-diagnostic: rgba(255, 221, 92, 0.24);
+
+	--text-step--1: clamp(0.7222rem, 0.6995rem + 0.101vw, 0.7778rem);
+	--text-step-0: clamp(0.8125rem, 0.7869rem + 0.1136vw, 0.875rem);
+	--text-step-2: clamp(1.0283rem, 0.996rem + 0.1438vw, 1.1074rem);
 
 	--spacing-3xs: clamp(0.25rem, 0.224rem + 0.114vw, 0.313rem);
 	--spacing-2xs: clamp(0.5rem, 0.449rem + 0.227vw, 0.625rem);
@@ -25,10 +49,39 @@
 	--spacing-m: clamp(1.5rem, 1.347rem + 0.682vw, 1.875rem);
 	--spacing-l: clamp(2rem, 1.795rem + 0.909vw, 2.5rem);
 	--spacing-xl: clamp(3rem, 2.693rem + 1.364vw, 3.75rem);
+	--spacing-bar-inset: max(
+		var(--spacing-2xs),
+		calc((100vw - var(--max-width-shell)) / 2 + var(--spacing-s))
+	);
+	--spacing-control-inline: 0.5rem;
+	--spacing-label-edge: calc(var(--spacing-control-inline) + 1px);
+
+	--size-control: 1.75rem;
+	--size-icon: 1rem;
+	--size-icon-indicator: 0.875rem;
+	--size-icon-inline: 0.75rem;
+	--stroke-icon: calc(1rem / 12);
 
 	--width-rail: clamp(14rem, 18vw, 19rem);
-	--size-control: clamp(1.65rem, 1.609rem + 0.182vw, 1.75rem);
 	--max-width-shell: 70rem;
+	--editor-block-space: clamp(3rem, 2.182rem + 3.636vw, 5rem);
+	--editor-inline-space: clamp(1rem, 0.591rem + 1.818vw, 2rem);
+	--editor-scroll-space: clamp(2.5rem, 2.0909rem + 1.8182vw, 3.5rem);
+	--search-panel-height: 5.25rem;
+
+	--shadow-resting: 0 1px 2px color-mix(in srgb, var(--color-ink) 4%, transparent);
+	--shadow-overlay: 0 0.5rem 1.5rem color-mix(in srgb, var(--color-ink) 5%, transparent);
+	--shadow-floating:
+		0 8px 24px color-mix(in srgb, var(--color-ink) 6%, transparent),
+		0 2px 6px color-mix(in srgb, var(--color-ink) 3%, transparent);
+	--shadow-modal: 0 16px 40px color-mix(in srgb, var(--color-ink) 8%, transparent);
+
+	--radius-control: 0.25rem;
+	--radius-surface: 0.375rem;
+	--radius-mark: 0.08em;
+
+	--default-transition-duration: 150ms;
+	--default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 
 	--font-mono:
 		ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
@@ -106,9 +159,6 @@
 
 :root {
 	color-scheme: light;
-	--editor-block-space: clamp(3rem, 2.182rem + 3.636vw, 5rem);
-	--editor-inline-space: clamp(1rem, 0.591rem + 1.818vw, 2rem);
-	--search-panel-height: 5.25rem;
 }
 
 @media (max-width: 48rem) {

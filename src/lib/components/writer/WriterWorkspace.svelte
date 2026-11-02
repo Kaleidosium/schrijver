@@ -1931,7 +1931,7 @@
 
 <a
 	href="#writing-surface"
-	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:border focus:border-rule focus:bg-paper focus:px-3 focus:py-1.5 focus:font-sans focus:text-[0.78rem] focus:font-medium focus:text-accent-ink focus:shadow-md focus:outline-2 focus:outline-accent"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:border focus:border-rule focus:bg-paper focus:px-3 focus:py-1.5 focus:font-sans focus:text-[0.78rem] focus:font-medium focus:text-accent-ink focus:shadow-floating focus:outline-2 focus:outline-accent"
 >
 	Skip to writing surface
 </a>
@@ -2075,7 +2075,7 @@
         {#if readerMode && footnotePopover}
             <div
                 class={[
-                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] rounded-md border border-rule bg-paper/98 px-3 py-2.5 font-serif text-[0.85rem] leading-relaxed text-ink shadow-[0_10px_28px_rgba(0,0,0,0.08),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md transition-opacity duration-150",
+                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] rounded-surface border border-rule bg-paper/98 px-3 py-2.5 font-serif text-[0.85rem] leading-relaxed text-ink shadow-[0_10px_28px_rgba(0,0,0,0.08),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md transition-opacity duration-150",
                     footnotePopover.placement === "top"
                         ? "-translate-x-1/2 -translate-y-full"
                         : "-translate-x-1/2",
@@ -2124,7 +2124,7 @@
             <Dialog.Portal>
                 <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
                 <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
+                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
@@ -2171,7 +2171,7 @@
             <Dialog.Portal>
                 <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
                 <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
+                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
