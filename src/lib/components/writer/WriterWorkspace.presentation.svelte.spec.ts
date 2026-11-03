@@ -183,3 +183,45 @@ for (const [width, access, picker, saveName] of [360, 1280].flatMap((width) => [
 		expect([...labels.values()].filter((label) => label.startsWith(saveName))).toHaveLength(1);
 	});
 }
+
+const SYNTAX_LEGEND = [
+	['Adjectives', 'adjective'],
+	['Nouns', 'noun'],
+	['Adverbs', 'adverb'],
+	['Verbs', 'verb'],
+	['Conjunctions', 'conjunction']
+] as const;
+
+for (const width of [360, 1280]) {
+	test(`the Syntax legend draws each part in the editor's colour at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+		await userEvent.type(
+			editor,
+			'The old writer quickly wrote a brilliant sentence and then paused.'
+		);
+		await page.getByRole('button', { name: 'Syntax', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Show syntax' }).click();
+		for (const [, part] of SYNTAX_LEGEND) {
+			await expect.poll(() => document.querySelector(`.cm-pos-${part}`)).not.toBeNull();
+		}
+		const ink = getComputedStyle(editor.element()).color;
+
+		for (const [label, part] of SYNTAX_LEGEND) {
+			const row = page.getByRole('menuitemcheckbox', { name: label, exact: true });
+			await expect.element(row).toBeVisible();
+			const swatch = Array.from(row.element().querySelectorAll('span')).find(
+				(span) => span.textContent?.trim() === label
+			);
+			const word = document.querySelector(`.cm-pos-${part}`);
+			if (!swatch || !word) {
+				throw new Error(`Missing the ${part} swatch or word`);
+			}
+			const colour = getComputedStyle(swatch).color;
+
+			expect(colour, part).toBe(getComputedStyle(word).color);
+			expect(colour, part).not.toBe(ink);
+		}
+	});
+}

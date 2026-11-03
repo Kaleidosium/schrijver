@@ -346,7 +346,7 @@ export const writerTheme = EditorView.theme({
 	},
 	'.cm-lintRange.cm-prose-diagnostic': {
 		backgroundImage: 'none',
-		backgroundColor: 'rgba(255, 221, 92, 0.24)',
+		backgroundColor: 'var(--color-diagnostic)',
 		borderRadius: '0.08em',
 		boxDecorationBreak: 'clone',
 		padding: '0 0.04em'
@@ -354,12 +354,12 @@ export const writerTheme = EditorView.theme({
 	'.cm-content ::spelling-error': {
 		textDecorationLine: 'underline',
 		textDecorationStyle: 'dotted',
-		textDecorationColor: '#d13d3d',
+		textDecorationColor: 'var(--color-mark)',
 		textDecorationThickness: '0.08em',
 		textUnderlineOffset: '0.16em',
 		WebkitTextDecorationLine: 'underline',
 		WebkitTextDecorationStyle: 'dotted',
-		WebkitTextDecorationColor: '#d13d3d',
+		WebkitTextDecorationColor: 'var(--color-mark)',
 		WebkitTextUnderlineOffset: '0.16em'
 	},
 	'.cm-focus-dim': {
@@ -374,26 +374,19 @@ export const writerTheme = EditorView.theme({
 		textDecorationLine: 'none'
 	},
 	'.cm-pos-adjective': {
-		color: '#8a6500'
-	},
-	'.cm-lintRange.cm-prose-diagnostic .cm-pos-adjective, .cm-pos-adjective .cm-lintRange.cm-prose-diagnostic':
-		{
-			color: '#5f4700'
-		},
-	'.cm-lintRange.cm-prose-diagnostic.cm-pos-adjective': {
-		color: '#5f4700'
+		color: 'var(--color-syntax-adjective)'
 	},
 	'.cm-pos-noun': {
-		color: '#b84a4a'
+		color: 'var(--color-syntax-noun)'
 	},
 	'.cm-pos-adverb': {
-		color: '#7657a6'
+		color: 'var(--color-syntax-adverb)'
 	},
 	'.cm-pos-verb': {
-		color: '#2f6db5'
+		color: 'var(--color-syntax-verb)'
 	},
 	'.cm-pos-conjunction': {
-		color: '#2f7d4a'
+		color: 'var(--color-syntax-conjunction)'
 	},
 	'.cm-heading-mark': {
 		position: 'relative',

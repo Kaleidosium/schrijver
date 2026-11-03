@@ -31,11 +31,11 @@
 	--ring-width: 2px;
 	--ring-offset: 1px;
 
-	--color-syntax-adjective: #8f6200;
-	--color-syntax-noun: #b03838;
-	--color-syntax-adverb: #6e4ea1;
-	--color-syntax-verb: #2566ab;
-	--color-syntax-conjunction: #267749;
+	--color-syntax-adjective: #875900;
+	--color-syntax-noun: #8c1609;
+	--color-syntax-adverb: #6e4fa1;
+	--color-syntax-verb: #3c407b;
+	--color-syntax-conjunction: #4f6a3e;
 	--color-diagnostic: rgba(255, 221, 92, 0.24);
 
 	--text-step--1: clamp(0.7222rem, 0.6995rem + 0.101vw, 0.7778rem);
