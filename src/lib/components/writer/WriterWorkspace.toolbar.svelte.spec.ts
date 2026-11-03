@@ -138,6 +138,16 @@ test('ordinary toolbar hover hints remain available without an open menu', async
 	}
 });
 
+test('the Notes tooltip shows the Notes toggle shortcut', async () => {
+	await render(WriterWorkspace);
+	await page.getByRole('button', { name: 'Notes', exact: true }).hover();
+	const tooltip = page.getByText('Manuscript notes and annotations', { exact: true });
+	await expect.element(tooltip).toBeVisible();
+	expect(
+		tooltip.element().closest('[data-tooltip-content]')?.querySelector('kbd')?.textContent?.trim()
+	).toBe(formatForDisplay('Mod+Alt+Y'));
+});
+
 test('formatting tooltips preserve Markdown hints and usable checklist controls', async () => {
 	await render(WriterWorkspace);
 	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });

@@ -101,3 +101,18 @@ for (const [access, picker, listed, unlisted] of [
 		);
 	});
 }
+
+for (const [access, picker] of [
+	['with', vi.fn()],
+	['without', undefined]
+] as const) {
+	test(`the guide lists Toggle notes ${access} folder access`, async () => {
+		vi.stubGlobal('showDirectoryPicker', picker);
+		await render(WriterWorkspace);
+		await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+		const guide = page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true });
+		await expect.element(guide).toBeVisible();
+
+		expect(guideRows(guide.element())).toContain(`Toggle notes ${keyText('Mod+Alt+Y')}`);
+	});
+}

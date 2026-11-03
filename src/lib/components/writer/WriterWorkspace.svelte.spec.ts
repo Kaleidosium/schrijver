@@ -92,6 +92,88 @@ test('Escape still closes manuscript search', async () => {
 	await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toHaveFocus();
 });
 
+const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
+const toggleNotesKeys = `{${modifier}>}{Alt>}y{/Alt}{/${modifier}}`;
+const readerModeKeys = `{${modifier}>}{Alt>}p{/Alt}{/${modifier}}`;
+
+test('Mod+Alt+Y opens and closes the Notes rail from the editor', async () => {
+	await render(WriterWorkspace);
+	const notes = page.getByRole('button', { name: 'Notes', exact: true });
+	const rail = page.getByRole('complementary', { name: 'Notes', exact: true });
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	await editor.click();
+	await expect.element(notes).toHaveAttribute('aria-pressed', 'false');
+
+	await userEvent.keyboard(toggleNotesKeys);
+
+	await expect.element(rail).toBeVisible();
+	await expect.element(notes).toHaveAttribute('aria-pressed', 'true');
+
+	await editor.click();
+	await userEvent.keyboard(toggleNotesKeys);
+
+	await expect.element(rail).not.toBeInTheDocument();
+	await expect.element(notes).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Mod+Alt+Y changes nothing in reader mode', async () => {
+	await render(WriterWorkspace);
+	const notes = page.getByRole('button', { name: 'Notes', exact: true });
+	const rail = page.getByRole('complementary', { name: 'Notes', exact: true });
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	for (const open of [false, true]) {
+		if (open) {
+			await notes.click();
+		}
+		await editor.click();
+		await userEvent.keyboard(readerModeKeys);
+		await expect.element(page.getByRole('article')).toBeVisible();
+		await expect.element(notes).toBeDisabled();
+
+		await userEvent.keyboard(toggleNotesKeys);
+
+		await expect.element(notes).toHaveAttribute('aria-pressed', String(open));
+		await userEvent.keyboard('{Escape}');
+		await expect.element(page.getByRole('article')).not.toBeInTheDocument();
+		await expect.element(notes).toHaveAttribute('aria-pressed', String(open));
+		if (open) {
+			await expect.element(rail).toBeVisible();
+		} else {
+			await expect.element(rail).not.toBeInTheDocument();
+		}
+	}
+});
+
+test('Mod+Shift+M and the other toggle shortcuts keep working', async () => {
+	await render(WriterWorkspace);
+	await page.getByRole('textbox', { name: 'Markdown manuscript' }).click();
+	for (const [label, keys] of [
+		['Focus', `{${modifier}>}{Shift>}f{/Shift}{/${modifier}}`],
+		['Outline', `{${modifier}>}{Alt>}o{/Alt}{/${modifier}}`],
+		['Style', `{${modifier}>}{Alt>}r{/Alt}{/${modifier}}`],
+		['Hemingway', '{Alt>}h{/Alt}']
+	] as const) {
+		const toggle = page.getByRole('button', { name: label, exact: true });
+		for (const pressed of ['true', 'false']) {
+			await userEvent.keyboard(keys);
+			await expect.element(toggle, { message: label }).toHaveAttribute('aria-pressed', pressed);
+		}
+	}
+	await userEvent.keyboard(readerModeKeys);
+	await expect.element(page.getByRole('article')).toBeVisible();
+	await userEvent.keyboard(readerModeKeys);
+	await expect.element(page.getByRole('article')).not.toBeInTheDocument();
+
+	await userEvent.keyboard(`{${modifier}>}{Shift>}m{/Shift}{/${modifier}}`);
+
+	await expect
+		.element(page.getByRole('complementary', { name: 'Notes', exact: true }))
+		.toBeVisible();
+	await expect
+		.element(page.getByRole('textbox', { name: 'Manuscript note', exact: true }))
+		.toHaveFocus();
+});
+
 const selectAll = navigator.platform.includes('Mac') ? '{Meta>}a{/Meta}' : '{Control>}a{/Control}';
 
 function recoveryText(): string {

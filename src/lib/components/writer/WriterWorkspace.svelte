@@ -1030,6 +1030,13 @@
                 callback: () => setOutlineOpen(!outlineOpen),
             },
             {
+                hotkey: APP_SHORTCUTS.notes,
+                // Like the Notes toggle, which reader mode disables.
+                callback: () => {
+                    if (!readerMode) { setNotesOpen(!notesOpen); }
+                },
+            },
+            {
                 hotkey: APP_SHORTCUTS.review,
                 callback: () => void setReviewModeValue(!reviewMode),
             },
