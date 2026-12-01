@@ -35,7 +35,7 @@
 	const classes = $derived([
 		'group inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border font-sans text-[0.78rem] font-medium leading-none whitespace-nowrap transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-1 disabled:pointer-events-none disabled:opacity-40',
 		sizes[size],
-		variant === 'quiet' && 'border-transparent bg-transparent text-muted hover:border-rule hover:bg-paper hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-accent data-[state=open]:border-rule data-[state=open]:bg-paper data-[state=open]:text-accent-ink data-[mode=on]:text-accent-ink',
+		variant === 'quiet' && 'border-transparent bg-transparent text-muted hover:border-rule hover:bg-wash hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-accent data-[state=open]:border-rule data-[state=open]:bg-wash data-[state=open]:text-accent-ink data-[mode=on]:text-accent-ink',
 		variant === 'quiet' && (activeAppearance === 'underline'
 			? 'data-[mode=on]:underline data-[mode=on]:decoration-1 data-[mode=on]:underline-offset-4'
 			: 'data-[mode=on]:border-rule data-[mode=on]:bg-paper'),

@@ -29,7 +29,7 @@ export const writerNoteTheme = EditorView.theme({
 	'&': {
 		width: '100%',
 		minHeight: '4.5rem',
-		backgroundColor: 'transparent',
+		backgroundColor: 'var(--color-page)',
 		color: 'var(--color-ink)',
 		fontSize: '0.82rem'
 	},
@@ -124,7 +124,9 @@ export const writerTheme = EditorView.theme({
 		right: '0',
 		zIndex: '20',
 		borderBottom: '1px solid var(--color-rule)',
-		boxShadow: '0 0.35rem 0.9rem rgba(34, 35, 31, 0.05)'
+		backgroundColor: 'var(--color-page-translucent)',
+		backdropFilter: 'blur(var(--blur-translucent))',
+		boxShadow: 'var(--shadow-overlay)'
 	},
 	'.cm-panels-bottom': {
 		borderTop: '1px solid var(--color-rule)'
@@ -143,7 +145,7 @@ export const writerTheme = EditorView.theme({
 			'max(var(--spacing-s), calc((100vw - var(--max-width-shell)) / 2 + var(--spacing-s)))',
 		paddingLeft:
 			'calc(max(var(--spacing-s), calc((100vw - var(--max-width-shell)) / 2 + var(--spacing-s))) + 0.625rem)',
-		backgroundColor: 'color-mix(in srgb, var(--color-page) 92%, var(--color-paper))',
+		backgroundColor: 'transparent',
 		borderBottom: '1px solid var(--color-rule)',
 		fontFamily:
 			"ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
@@ -164,7 +166,7 @@ export const writerTheme = EditorView.theme({
 		height: '2rem',
 		border: '1px solid var(--color-rule)',
 		borderRadius: '4px',
-		backgroundColor: 'color-mix(in srgb, var(--color-paper) 88%, var(--color-page))',
+		backgroundColor: 'var(--color-page)',
 		padding: '0 0.25rem 0 0.55rem',
 		transition: 'border-color 0.12s, box-shadow 0.12s'
 	},
@@ -213,7 +215,7 @@ export const writerTheme = EditorView.theme({
 		transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease'
 	},
 	'.cm-search-toggle-btn:hover': {
-		backgroundColor: 'color-mix(in srgb, var(--color-page) 80%, var(--color-paper))',
+		backgroundColor: 'var(--color-wash)',
 		color: 'var(--color-ink)'
 	},
 	'.cm-search-toggle-btn[aria-pressed="true"]': {
@@ -257,7 +259,7 @@ export const writerTheme = EditorView.theme({
 		transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease'
 	},
 	'.cm-search-action-btn:hover': {
-		backgroundColor: 'var(--color-paper)',
+		backgroundColor: 'var(--color-wash)',
 		borderColor: 'var(--color-rule)',
 		color: 'var(--color-accent-ink)'
 	},
@@ -319,8 +321,9 @@ export const writerTheme = EditorView.theme({
 		padding: '0.55rem 0.75rem',
 		border: '1px solid var(--color-rule)',
 		borderRadius: '6px',
-		backgroundColor: 'color-mix(in srgb, var(--color-paper) 96%, var(--color-page))',
-		boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
+		backgroundColor: 'var(--color-paper-translucent)',
+		backdropFilter: 'blur(var(--blur-translucent))',
+		boxShadow: 'var(--shadow-floating)',
 		color: 'var(--color-ink)',
 		fontFamily: 'var(--font-sans)',
 		fontSize: '0.82rem',
@@ -338,7 +341,7 @@ export const writerTheme = EditorView.theme({
 	'.cm-tooltip-lint .cm-diagnostic + .cm-diagnostic': {
 		marginTop: 'var(--spacing-3xs)',
 		paddingTop: 'var(--spacing-3xs)',
-		borderTop: '1px solid color-mix(in srgb, var(--color-paper) 18%, transparent)'
+		borderTop: '1px solid var(--color-rule)'
 	},
 	'.cm-tooltip-lint .cm-diagnosticText': {
 		display: 'block',

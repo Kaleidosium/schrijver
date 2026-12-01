@@ -225,3 +225,173 @@ for (const width of [360, 1280]) {
 		}
 	});
 }
+
+// A token as the browser computes it for one property, read off a probe so the
+// serialisation matches the element it is compared with.
+function computed(property: 'backgroundColor' | 'color', value: string): string {
+	const probe = document.createElement('div');
+	probe.style[property] = value;
+	document.body.append(probe);
+	const result = getComputedStyle(probe)[property];
+	probe.remove();
+	return result;
+}
+
+// Every element under a row that paints its own text, except key caps, which sit on
+// their own page surface.
+function textElements(row: Element): Element[] {
+	return [row, ...row.querySelectorAll('*')].filter(
+		(element) =>
+			!element.closest('kbd') &&
+			element.getAttribute('aria-hidden') !== 'true' &&
+			Array.from(element.childNodes).some(
+				(child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()
+			)
+	);
+}
+
+const MENU_TRIGGERS = ['File', 'Edit', 'View', 'Focus', 'Syntax', 'Style', 'Heading options'];
+
+for (const width of [360, 1280]) {
+	test(`hover and highlight are the wash, never under muted text, at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+		await userEvent.type(editor, '# Opening{Enter}{Enter}Text.{Enter}{Enter}## Middle');
+		await page.getByRole('button', { name: 'Outline', exact: true }).click();
+		await expect.poll(() => document.querySelector('[data-rail="outline"] button')).not.toBeNull();
+		const wash = computed('backgroundColor', 'var(--color-wash)');
+		const muted = computed('color', 'var(--color-muted)');
+		const failures: string[] = [];
+
+		const bars = [
+			'[aria-label="Writing controls"]',
+			'[aria-label="Formatting and manuscript statistics"]'
+		];
+		const quiet = [
+			...bars.flatMap((bar) =>
+				Array.from(
+					document.querySelectorAll<HTMLElement>(`${bar} button[data-mode="off"]:not(:disabled)`)
+				).filter((button) => getComputedStyle(button).backgroundColor === 'rgba(0, 0, 0, 0)')
+			),
+			...document.querySelectorAll<HTMLElement>('[data-rail="outline"] button')
+		];
+		expect(quiet.length, 'quiet controls found').toBeGreaterThan(10);
+		for (const control of quiet) {
+			await userEvent.hover(control);
+			const name = control.getAttribute('aria-label') ?? normalized(visibleText(control));
+			await expect
+				.poll(() => getComputedStyle(control).backgroundColor, { message: `hovered "${name}"` })
+				.toBe(wash);
+			for (const element of textElements(control)) {
+				if (getComputedStyle(element).color === muted) {
+					failures.push(`hovered "${name}" keeps muted text`);
+				}
+			}
+		}
+		await userEvent.unhover(quiet[quiet.length - 1] as HTMLElement);
+
+		for (const trigger of MENU_TRIGGERS) {
+			await page.getByRole('button', { name: trigger, exact: true }).click();
+			const menu = page.getByRole('menu');
+			await expect.element(menu).toBeVisible();
+			const rows = Array.from(
+				menu
+					.element()
+					.querySelectorAll<HTMLElement>(
+						'[role="menuitem"]:not([data-disabled]), [role="menuitemcheckbox"]:not([data-disabled]), [role="menuitemradio"]:not([data-disabled])'
+					)
+			);
+			expect(rows.length, `${trigger} rows`).toBeGreaterThan(0);
+			for (const row of rows) {
+				await userEvent.hover(row);
+				await expect.poll(() => row.hasAttribute('data-highlighted')).toBe(true);
+				const name = `${trigger} › ${normalized(visibleText(row, (child) => child.localName === 'kbd'))}`;
+				if (getComputedStyle(row).backgroundColor !== wash) {
+					failures.push(`highlighted "${name}" is ${getComputedStyle(row).backgroundColor}`);
+				}
+				for (const element of textElements(row)) {
+					if (getComputedStyle(element).color === muted) {
+						failures.push(`highlighted "${name}" keeps muted text`);
+					}
+				}
+			}
+			await userEvent.keyboard('{Escape}');
+			await expect.element(menu).not.toBeInTheDocument();
+		}
+
+		expect(failures).toEqual([]);
+	});
+}
+
+test('the chrome sits on two surfaces with one translucency each', async () => {
+	vi.stubGlobal('showDirectoryPicker', undefined);
+	await render(WriterWorkspace);
+	const pageColour = computed('backgroundColor', 'var(--color-page)');
+	const paperColour = computed('backgroundColor', 'var(--color-paper)');
+	const pageTranslucent = computed('backgroundColor', 'var(--color-page-translucent)');
+	const paperTranslucent = computed('backgroundColor', 'var(--color-paper-translucent)');
+	const surface = (element: Element) => {
+		const style = getComputedStyle(element);
+		return { background: style.backgroundColor, blur: style.backdropFilter };
+	};
+	const opaque = { background: pageColour, blur: 'none' };
+	const blurred = (background: string) => ({ background, blur: 'blur(12px)' });
+
+	for (const bar of ['Writing controls', 'Formatting and manuscript statistics']) {
+		expect(surface(page.getByLabelText(bar, { exact: true }).element()), bar).toEqual(opaque);
+	}
+
+	await page.getByRole('button', { name: 'View', exact: true }).click();
+	await expect.element(page.getByRole('menu')).toBeVisible();
+	expect(surface(page.getByRole('menu').element()), 'menu').toEqual(blurred(paperTranslucent));
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+
+	page.getByRole('button', { name: 'Bold', exact: true }).element().focus();
+	await expect.poll(() => document.querySelector('[data-tooltip-content]')).not.toBeNull();
+	expect(surface(document.querySelector('[data-tooltip-content]') as Element), 'tooltip').toEqual(
+		blurred(paperTranslucent)
+	);
+	(document.activeElement as HTMLElement | null)?.blur();
+
+	await page.getByRole('button', { name: 'Find', exact: true }).click();
+	await expect.element(page.getByRole('textbox', { name: 'Find', exact: true })).toBeVisible();
+	expect(surface(document.querySelector('.cm-panels-top') as Element), 'search panel').toEqual(
+		blurred(pageTranslucent)
+	);
+	const fields: [string, Element | null][] = [
+		['find field', document.querySelector('.cm-search-input-box')],
+		['replace field', document.querySelector('.cm-replace-input-box')]
+	];
+
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
+	await expect.element(note).toHaveFocus();
+	fields.push(['note editor', note.element().closest('.cm-editor')]);
+	expect(surface(document.querySelector('[data-rail="notes"] article') as Element).background).toBe(
+		paperColour
+	);
+
+	await page.getByLabelText('Open files', { exact: true }).upload([
+		new File(['Rejected'], 'renamed.txt', { type: 'text/plain' }),
+		new File(['{"version":1,"notes":[{},{}]}'], 'renamed.schrijver.json', {
+			type: 'application/json'
+		})
+	]);
+	const notice = page.getByLabelText('Save and recovery notices');
+	await expect.element(notice).toBeVisible();
+	expect(surface(notice.element()).background, 'notice').toBe(pageColour);
+
+	await notice.getByRole('button').first().click();
+	const dialog = page.getByRole('dialog');
+	await expect.element(dialog).toBeVisible();
+	expect(surface(dialog.element()).background, 'dialog').toBe(paperColour);
+	fields.push(['dialog field', dialog.element().querySelector('input')]);
+
+	for (const [name, field] of fields) {
+		expect(field, name).not.toBeNull();
+		expect(getComputedStyle(field as Element).backgroundColor, name).toBe(pageColour);
+	}
+});

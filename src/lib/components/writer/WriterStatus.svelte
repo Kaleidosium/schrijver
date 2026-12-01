@@ -22,6 +22,7 @@
 	import WriterButton from './WriterButton.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
+	import WriterTooltipContent from './WriterTooltipContent.svelte';
 
 	interface Props {
 		readonly addNoteDisabled?: boolean | undefined;
@@ -69,7 +70,7 @@
 </script>
 
 <footer
-	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between gap-x-s border-t border-rule bg-page/92 px-2xs py-1.5 font-sans text-[0.78rem] text-muted backdrop-blur-md transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
+	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between gap-x-s border-t border-rule bg-page px-2xs py-1.5 font-sans text-[0.78rem] text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
 	aria-label="Formatting and manuscript statistics"
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
@@ -98,53 +99,53 @@
 				<DropdownMenu.Portal>
 					<WriterMenuContent compact side="top">
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onclick={() => onToggleHeading(1)}
 						>
 							<span class="font-bold text-[0.88rem]">Heading 1</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">#</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">#</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onclick={() => onToggleHeading(2)}
 						>
 							<span class="font-semibold text-[0.82rem]">Heading 2</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">##</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">##</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onclick={() => onToggleHeading(3)}
 						>
 							<span class="font-medium text-[0.78rem]">Heading 3</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">###</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">###</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onclick={() => onToggleHeading(4)}
 						>
 							<span class="text-[0.76rem]">Heading 4</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">####</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">####</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onclick={() => onToggleHeading(5)}
 						>
 							<span class="text-[0.74rem]">Heading 5</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">#####</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">#####</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onclick={() => onToggleHeading(6)}
 						>
 							<span class="text-[0.72rem]">Heading 6</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">######</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">######</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 text-muted data-highlighted:bg-wash data-highlighted:text-ink"
 							onclick={() => onToggleHeading(0)}
 						>
-							<span class="text-[0.76rem] text-muted">Body text</span>
+							<span class="text-[0.76rem]">Body text</span>
 						</DropdownMenu.Item>
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
@@ -187,18 +188,7 @@
 						{/snippet}
 					</Tooltip.Trigger>
 					<Tooltip.Portal>
-						<Tooltip.Content
-							side="top"
-							sideOffset={12}
-							class="z-50 flex items-center gap-2 rounded-surface border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
-						>
-							<span>{label}</span>
-							{#if hint}
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.70rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">
-									{hint}
-								</kbd>
-							{/if}
-						</Tooltip.Content>
+						<WriterTooltipContent side="top" {label} kbd={hint} />
 					</Tooltip.Portal>
 				</Tooltip.Root>
 			{/snippet}

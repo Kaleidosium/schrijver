@@ -5,6 +5,7 @@
 	import WriterButton from './WriterButton.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
+	import WriterTooltipContent from './WriterTooltipContent.svelte';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
 
 	interface Props {
@@ -189,7 +190,7 @@
 </script>
 
 <header
-	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between border-b border-rule bg-page/92 px-2xs py-1.5 font-sans text-muted backdrop-blur-md transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
+	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between border-b border-rule bg-page px-2xs py-1.5 font-sans text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
 	aria-label="Writing controls"
 	style:opacity={feedbackIssue ? 1 : undefined}
 	style:transition={feedbackIssue ? 'none' : undefined}
@@ -228,33 +229,33 @@
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 						{/if}
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onSelect={onNew}
 						>
 							<span>New manuscript</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.newDocument)}</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.newDocument)}</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onSelect={() => void onOpen()}
 						>
 							<span>{fileActions.open}</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.open)}</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.open)}</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onSelect={() => void onSave()}
 						>
 							<span>{fileActions.save}</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.save)}</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.save)}</kbd>
 						</DropdownMenu.Item>
 						{#if fileActions.saveAs}
 							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={() => void onSaveAs()}
 							>
 								<span>{fileActions.saveAs}</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.saveAs)}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.saveAs)}</kbd>
 							</DropdownMenu.Item>
 						{/if}
 					</WriterMenuContent>
@@ -286,55 +287,55 @@
 							{/if}
 							<DropdownMenu.Item
 								disabled={!canUndo}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onUndo}
 							>
 								<span>Undo</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+Z')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+Z')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
 								disabled={!canRedo}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onRedo}
 							>
 								<span>Redo</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+Shift+Z')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+Shift+Z')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							<DropdownMenu.Item
 								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onCut}
 							>
 								<span>Cut</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+X')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+X')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
 								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onCopy}
 							>
 								<span>Copy</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+C')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+C')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onPaste}
 							>
 								<span>Paste</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+V')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+V')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
 								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onDelete}
 							>
 								<span>Delete</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Delete')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Delete')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
 								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onClearFormatting}
 							>
 								<span>Clear formatting</span>
@@ -342,27 +343,27 @@
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							<DropdownMenu.Item
 								disabled={!canJumpToTop}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onJumpToTop}
 							>
 								<span>Jump to beginning</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+Home')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+Home')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
 								disabled={!canJumpToEnd}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onJumpToEnd}
 							>
 								<span>Jump to end</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+End')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+End')}</kbd>
 							</DropdownMenu.Item>
 							<DropdownMenu.Item
 								disabled={!canSelectAll}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								onSelect={onSelectAll}
 							>
 								<span>Select all</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+A')}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+A')}</kbd>
 							</DropdownMenu.Item>
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
@@ -387,30 +388,30 @@
 				<DropdownMenu.Portal>
 					<WriterMenuContent sticky="always">
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onSelect={onZoomIn}
 						>
 							<span>Zoom in</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.zoomIn)}</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.zoomIn)}</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onSelect={onZoomOut}
 						>
 							<span>Zoom out</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.zoomOut)}</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.zoomOut)}</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							onSelect={onZoomReset}
 						>
 							<span>Restore default zoom</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.zoomReset)}</kbd>
+							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.zoomReset)}</kbd>
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 						<DropdownMenu.CheckboxItem
 							checked={readerMode}
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							closeOnSelect={false}
 							onCheckedChange={onReaderModeToggle}
 						>
@@ -421,12 +422,12 @@
 									</span>
 									<span>Reader mode</span>
 								</div>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.preview)}</kbd>
+								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.preview)}</kbd>
 							{/snippet}
 						</DropdownMenu.CheckboxItem>
 						<DropdownMenu.CheckboxItem
 							checked={actionBarOpen}
-							class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							closeOnSelect={false}
 							onCheckedChange={onActionBarToggle}
 						>
@@ -457,14 +458,7 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<Tooltip.Content
-						side="bottom"
-						sideOffset={12}
-						class="z-50 flex items-center gap-2 rounded-surface border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
-					>
-						<span>Manuscript outline</span>
-						<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.outline)}</kbd>
-					</Tooltip.Content>
+					<WriterTooltipContent side="bottom" label="Manuscript outline" kbd={formatForDisplay(APP_SHORTCUTS.outline)} />
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -485,14 +479,7 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<Tooltip.Content
-						side="bottom"
-						sideOffset={12}
-						class="z-50 flex items-center gap-2 rounded-surface border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
-					>
-						<span>Manuscript notes and annotations</span>
-						<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.notes)}</kbd>
-					</Tooltip.Content>
+					<WriterTooltipContent side="bottom" label="Manuscript notes and annotations" kbd={formatForDisplay(APP_SHORTCUTS.notes)} />
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -528,7 +515,7 @@
 							}}
 						>
 							<DropdownMenu.RadioItem
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								closeOnSelect={false}
 								value="off"
 							>
@@ -540,7 +527,7 @@
 								{/snippet}
 							</DropdownMenu.RadioItem>
 							<DropdownMenu.RadioItem
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								closeOnSelect={false}
 								value="sentence"
 							>
@@ -552,7 +539,7 @@
 								{/snippet}
 							</DropdownMenu.RadioItem>
 							<DropdownMenu.RadioItem
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								closeOnSelect={false}
 								value="paragraph"
 							>
@@ -567,7 +554,7 @@
 						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 						<DropdownMenu.CheckboxItem
 							checked={typewriterMode}
-							class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+							class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							closeOnSelect={false}
 							onCheckedChange={onTypewriterModeChange}
 						>
@@ -599,14 +586,7 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<Tooltip.Content
-						side="bottom"
-						sideOffset={12}
-						class="z-50 flex items-center gap-2 rounded-surface border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
-					>
-						<span>Hemingway mode (forward-only writing)</span>
-						<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.hemingway)}</kbd>
-					</Tooltip.Content>
+					<WriterTooltipContent side="bottom" label="Hemingway mode (forward-only writing)" kbd={formatForDisplay(APP_SHORTCUTS.hemingway)} />
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -644,7 +624,7 @@
 							}}
 						>
 							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								closeOnSelect={false}
 								onSelect={() => void onSyntaxModeChange(!syntaxMode)}
 							>
@@ -658,7 +638,7 @@
 								{#each syntaxOptions as option (option.part)}
 									<DropdownMenu.CheckboxItem
 										checked={syntaxParts[option.part]}
-										class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+										class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 										closeOnSelect={false}
 										disabled={!syntaxMode}
 										onCheckedChange={(checked) => onSyntaxPartChange(option.part, checked)}
@@ -715,7 +695,7 @@
 							}}
 						>
 							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 								closeOnSelect={false}
 								onSelect={() => void onReviewModeChange(!reviewMode)}
 							>
@@ -729,7 +709,7 @@
 								{#each reviewOptions as option (option.check)}
 									<DropdownMenu.CheckboxItem
 										checked={reviewChecks[option.check]}
-										class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-page data-highlighted:text-ink"
+										class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 										closeOnSelect={false}
 										disabled={!reviewMode}
 										onCheckedChange={(checked) =>
@@ -770,14 +750,7 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<Tooltip.Content
-						side="bottom"
-						sideOffset={12}
-						class="z-50 flex items-center gap-2 rounded-surface border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
-					>
-						<span>Find in manuscript</span>
-						<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay('Mod+F')}</kbd>
-					</Tooltip.Content>
+					<WriterTooltipContent side="bottom" label="Find in manuscript" kbd={formatForDisplay('Mod+F')} />
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -795,14 +768,7 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<Tooltip.Content
-						side="bottom"
-						sideOffset={12}
-						class="z-50 flex items-center gap-2 rounded-surface border border-rule bg-paper/98 px-2.5 py-1.5 font-sans text-[0.74rem] text-ink shadow-[0_4px_12px_rgba(0,0,0,0.06)] select-none outline-none backdrop-blur-md"
-					>
-						<span>Keyboard shortcuts</span>
-						<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-[0_1px_0_rgba(0,0,0,0.04)]">{formatForDisplay(APP_SHORTCUTS.guide)}</kbd>
-					</Tooltip.Content>
+					<WriterTooltipContent side="bottom" label="Keyboard shortcuts" kbd={formatForDisplay(APP_SHORTCUTS.guide)} />
 				</Tooltip.Portal>
 			</Tooltip.Root>
 		</Toolbar.Root>

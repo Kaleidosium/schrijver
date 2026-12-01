@@ -122,6 +122,7 @@
     import { planHemingwayTransaction, resolvedAnnotationPassages, projectNoteAnchor, projectFocusRanges } from "#lib/writer-editor-rules.js";
 
     import { createWriterPreferences, DEFAULT_ZOOM } from "./writer-preferences";
+    import { raisedFloat } from "./writer-styles";
 
     const sentenceSegmentation = resolveSentenceSegmentation();
     const RECOVERY_KEY = "schrijver:recovery:v1";
@@ -2032,7 +2033,7 @@
     />
 
     {#if actionProblem || recoveryProblem}
-        <aside class="border-b border-rule bg-paper px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
+        <aside class="border-b border-rule bg-page px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
             {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>{fileActions.save}</button>{#if fileActions.saveAs} · <button class="underline" onclick={saveAsProject}>{fileActions.saveAs}</button>{/if} · <button class="underline" onclick={openProject}>{fileActions.open}</button>{/if}
             {#if recoveryProblem}
                 <p>{recoveryProblem}</p>
@@ -2097,7 +2098,8 @@
         {#if readerMode && footnotePopover}
             <div
                 class={[
-                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] rounded-surface border border-rule bg-paper/98 px-3 py-2.5 font-serif text-[0.85rem] leading-relaxed text-ink shadow-[0_10px_28px_rgba(0,0,0,0.08),0_2px_6px_rgba(0,0,0,0.03)] backdrop-blur-md transition-opacity duration-150",
+                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-3 py-2.5 font-serif text-[0.85rem] leading-relaxed text-ink transition-opacity duration-150",
+                    raisedFloat,
                     footnotePopover.placement === "top"
                         ? "-translate-x-1/2 -translate-y-full"
                         : "-translate-x-1/2",
@@ -2146,7 +2148,7 @@
             <Dialog.Portal>
                 <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
                 <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
+                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none"
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
@@ -2193,7 +2195,7 @@
             <Dialog.Portal>
                 <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
                 <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-[0_16px_40px_rgba(0,0,0,0.08)] outline-none"
+                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none"
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
