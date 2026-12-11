@@ -128,20 +128,16 @@ async function expectToolReady(tool: 'Syntax' | 'Style'): Promise<void> {
 	);
 }
 
+const TOOL_ROWS = { Syntax: 'Show syntax', Style: 'Show style checks' } as const;
+
+function toolRow(tool: 'Syntax' | 'Style') {
+	return page.getByRole('menuitemcheckbox', { name: TOOL_ROWS[tool], exact: true });
+}
+
 async function toggleTool(tool: 'Syntax' | 'Style', enabled = true): Promise<void> {
 	await page.getByRole('button', { name: tool, exact: true }).click();
-	await page
-		.getByRole('menuitem', {
-			name:
-				tool === 'Syntax'
-					? enabled
-						? 'Show syntax'
-						: 'Hide syntax'
-					: enabled
-						? 'Enable style checks'
-						: 'Disable style checks'
-		})
-		.click();
+	await expect.element(toolRow(tool)).toHaveAttribute('aria-checked', String(!enabled));
+	await toolRow(tool).click();
 	await userEvent.keyboard('{Escape}');
 }
 async function settleBrowser(): Promise<void> {
@@ -366,6 +362,38 @@ for (const tool of ['Syntax', 'Style'] as const) {
 }
 
 for (const tool of ['Syntax', 'Style'] as const) {
+	test(`the ${tool} menu opens with a "${TOOL_ROWS[tool]}" checkbox row that turns the tool on and off`, async () => {
+		await render(WriterWorkspace);
+		await userEvent.type(editorBox(), 'The writer quickly wrote a very good sentence.');
+		const marks = () =>
+			document.querySelectorAll(tool === 'Syntax' ? '.cm-pos' : '.cm-lintRange').length;
+		const part = page.getByRole('menuitemcheckbox', {
+			name: tool === 'Syntax' ? 'Adjectives' : 'Weasel words',
+			exact: true
+		});
+		await page.getByRole('button', { name: tool, exact: true }).click();
+		const menu = page.getByRole('menu');
+		expect(menu.getByRole('menuitemcheckbox').elements()[0]).toBe(toolRow(tool).element());
+		for (const old of ['Hide syntax', 'Enable style checks', 'Disable style checks']) {
+			expect(menu.getByText(old).query(), old).toBeNull();
+		}
+		await expect.element(toolRow(tool)).toHaveAttribute('aria-checked', 'false');
+		await expect.element(part).toHaveAttribute('aria-disabled', 'true');
+
+		await toolRow(tool).click();
+		await expectToolReady(tool);
+		await expect.element(toolRow(tool)).toHaveAttribute('aria-checked', 'true');
+		await expect.element(part).not.toHaveAttribute('aria-disabled', 'true');
+		await expect.poll(marks).toBeGreaterThan(0);
+
+		// The keyboard turns it off again, and the menu stays open.
+		toolRow(tool).element().focus();
+		await userEvent.keyboard(' ');
+		await expect.element(toolRow(tool)).toHaveAttribute('aria-checked', 'false');
+		await expect.element(part).toHaveAttribute('aria-disabled', 'true');
+		await expect.poll(marks).toBe(0);
+	});
+
 	test(`injected persistent ${tool} failure replaces settings with a red retry control`, async () => {
 		const analyze = tool === 'Syntax' ? vi.mocked(analyzeSyntax) : vi.mocked(analyzeStyle);
 		analyze

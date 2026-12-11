@@ -208,7 +208,7 @@ for (const width of [360, 1280]) {
 			'The old writer quickly wrote a brilliant sentence and then paused.'
 		);
 		await page.getByRole('button', { name: 'Syntax', exact: true }).click();
-		await page.getByRole('menuitem', { name: 'Show syntax' }).click();
+		await page.getByRole('menuitemcheckbox', { name: 'Show syntax' }).click();
 		for (const [, part] of SYNTAX_LEGEND) {
 			await expect.poll(() => document.querySelector(`.cm-pos-${part}`)).not.toBeNull();
 		}
@@ -419,10 +419,7 @@ async function rest(): Promise<void> {
 
 async function turnMenuRowOn(trigger: string, row: RegExp): Promise<void> {
 	await toolbarButton(trigger).click();
-	await page
-		.getByRole('menu')
-		.getByRole(row.source.includes('Typewriter') ? 'menuitemcheckbox' : 'menuitem', { name: row })
-		.click();
+	await page.getByRole('menu').getByRole('menuitemcheckbox', { name: row }).click();
 	if (document.querySelector('[role="menu"]')) {
 		await userEvent.keyboard('{Escape}');
 	}
@@ -433,7 +430,7 @@ async function turnMenuRowOn(trigger: string, row: RegExp): Promise<void> {
 async function turnEverythingOn(): Promise<void> {
 	await turnMenuRowOn('Focus', /^Typewriter mode/);
 	await turnMenuRowOn('Syntax', /^Show syntax$/);
-	await turnMenuRowOn('Style', /^Enable style checks$/);
+	await turnMenuRowOn('Style', /^Show style checks$/);
 	for (const name of ON_TOGGLES) {
 		await toolbarButton(name).click();
 	}
@@ -556,6 +553,49 @@ for (const width of [360, 1280]) {
 		expect(style.getAttribute('data-state')).toBe('open');
 		await expect.poll(() => paint(style), { message: 'Style open' }).toEqual(washed);
 		await userEvent.keyboard('{Escape}');
+	});
+}
+
+for (const width of [360, 1280]) {
+	test(`the Syntax and Style triggers take the chip when their checkbox row is ticked at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await userEvent.type(
+			page.getByRole('textbox', { name: 'Markdown manuscript' }),
+			'The old writer quickly wrote the sentence.'
+		);
+		const chip = {
+			background: computed('backgroundColor', 'var(--color-on-fill)'),
+			border: computed('borderTopColor', 'var(--color-on-border)'),
+			text: computed('color', 'var(--color-on-text)'),
+			decoration: 'none'
+		};
+		const quiet = {
+			background: 'rgba(0, 0, 0, 0)',
+			border: 'rgba(0, 0, 0, 0)',
+			text: computed('color', 'var(--color-muted)'),
+			decoration: 'none'
+		};
+		for (const [name, row] of [
+			['Syntax', /^Show syntax$/],
+			['Style', /^Show style checks$/]
+		] as const) {
+			const trigger = toolbarButton(name).element();
+			await turnMenuRowOn(name, row);
+			await rest();
+			await expect.element(toolbarButton(name)).toHaveAttribute('data-mode', 'on');
+			await expect.poll(() => paint(trigger), { message: `${name} on` }).toEqual(chip);
+
+			await toolbarButton(name).click();
+			const ticked = page.getByRole('menuitemcheckbox', { name: row });
+			await expect.element(ticked).toHaveAttribute('aria-checked', 'true');
+			await ticked.click();
+			await userEvent.keyboard('{Escape}');
+			await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+			await rest();
+			await expect.element(toolbarButton(name)).not.toHaveAttribute('data-mode', 'on');
+			await expect.poll(() => paint(trigger), { message: `${name} off` }).toEqual(quiet);
+		}
 	});
 }
 

@@ -464,16 +464,14 @@
 								}
 							}}
 						>
-							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
+							<WriterMenuItem
+								kind="checkbox"
+								checked={syntaxMode}
 								closeOnSelect={false}
-								onSelect={() => void onSyntaxModeChange(!syntaxMode)}
+								onCheckedChange={(checked) => void onSyntaxModeChange(checked)}
 							>
-								<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-									{syntaxMode ? '✓' : ''}
-								</span>
-								<span>{syntaxMode ? 'Hide syntax' : 'Show syntax'}</span>
-							</DropdownMenu.Item>
+								Show syntax
+							</WriterMenuItem>
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							<DropdownMenu.Group>
 								{#each syntaxOptions as option (option.part)}
@@ -530,16 +528,14 @@
 								}
 							}}
 						>
-							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
+							<WriterMenuItem
+								kind="checkbox"
+								checked={reviewMode}
 								closeOnSelect={false}
-								onSelect={() => void onReviewModeChange(!reviewMode)}
+								onCheckedChange={(checked) => void onReviewModeChange(checked)}
 							>
-								<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-									{reviewMode ? '✓' : ''}
-								</span>
-								<span>{reviewMode ? 'Disable style checks' : 'Enable style checks'}</span>
-							</DropdownMenu.Item>
+								Show style checks
+							</WriterMenuItem>
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							<DropdownMenu.Group>
 								{#each reviewOptions as option (option.check)}

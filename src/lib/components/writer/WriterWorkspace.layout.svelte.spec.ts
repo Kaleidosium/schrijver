@@ -59,9 +59,9 @@ function geometry(controls: readonly Element[]): Record<string, unknown> {
 	);
 }
 
-async function turnMenuRowOn(trigger: string, role: 'menuitem' | 'menuitemcheckbox', row: RegExp) {
+async function turnMenuRowOn(trigger: string, row: RegExp) {
 	await toolbarButton(trigger).click();
-	await page.getByRole('menu').getByRole(role, { name: row }).click();
+	await page.getByRole('menu').getByRole('menuitemcheckbox', { name: row }).click();
 	if (document.querySelector('[role="menu"]')) {
 		await userEvent.keyboard('{Escape}');
 	}
@@ -92,9 +92,9 @@ for (const view of WINDOWS) {
 		}
 		const off = geometry(controls);
 
-		await turnMenuRowOn('Focus', 'menuitemcheckbox', /^Typewriter mode/);
-		await turnMenuRowOn('Syntax', 'menuitem', /^Show syntax$/);
-		await turnMenuRowOn('Style', 'menuitem', /^Enable style checks$/);
+		await turnMenuRowOn('Focus', /^Typewriter mode/);
+		await turnMenuRowOn('Syntax', /^Show syntax$/);
+		await turnMenuRowOn('Style', /^Show style checks$/);
 		for (const name of ['Outline', 'Notes', 'Hemingway', 'Find']) {
 			await toolbarButton(name).click();
 		}
