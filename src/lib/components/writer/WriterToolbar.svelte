@@ -6,6 +6,7 @@
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
 	import WriterMenuItem from './WriterMenuItem.svelte';
+	import WriterSeparator from './WriterSeparator.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
 
@@ -191,7 +192,7 @@
 </script>
 
 <header
-	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between border-b border-rule bg-page px-2xs py-1.5 font-sans text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
+	class="flex items-center justify-between border-b border-rule bg-page px-bar-inset py-3xs font-sans text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
 	aria-label="Writing controls"
 	style:opacity={feedbackIssue ? 1 : undefined}
 	style:transition={feedbackIssue ? 'none' : undefined}
@@ -204,7 +205,7 @@
 	>
 		<!-- Keep keyboard focus rings inside the scroller without changing the toolbar bounds. -->
 		<Toolbar.Root
-			class="-m-1 flex w-[calc(100%+0.5rem)] flex-nowrap items-center gap-1 overflow-x-auto overscroll-x-contain p-1 scrollbar-none [&::-webkit-scrollbar]:hidden"
+			class="-m-3xs flex w-[calc(100%+2*var(--spacing-3xs))] flex-nowrap items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden"
 			loop={false}
 		>
 			<!-- LEFT CLUSTER: File, Edit, View, Outline, Notes -->
@@ -227,7 +228,7 @@
 					<WriterMenuContent sticky="always">
 						{#if actionStatus}
 							<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{actionStatus}</p>
-							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+							<WriterSeparator kind="menu" />
 						{/if}
 						<WriterMenuItem onSelect={onNew} kbd={formatForDisplay(APP_SHORTCUTS.newDocument)}>New manuscript</WriterMenuItem>
 						<WriterMenuItem onSelect={() => void onOpen()} kbd={formatForDisplay(APP_SHORTCUTS.open)}>{fileActions.open}</WriterMenuItem>
@@ -260,17 +261,17 @@
 						<WriterMenuContent sticky="always">
 							{#if clipboardStatus}
 								<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{clipboardStatus}</p>
-								<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+								<WriterSeparator kind="menu" />
 							{/if}
 							<WriterMenuItem disabled={!canUndo} onSelect={onUndo} kbd={formatForDisplay('Mod+Z')}>Undo</WriterMenuItem>
 							<WriterMenuItem disabled={!canRedo} onSelect={onRedo} kbd={formatForDisplay('Mod+Shift+Z')}>Redo</WriterMenuItem>
-							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+							<WriterSeparator kind="menu" />
 							<WriterMenuItem disabled={!hasSelection} onSelect={onCut} kbd={formatForDisplay('Mod+X')}>Cut</WriterMenuItem>
 							<WriterMenuItem disabled={!hasSelection} onSelect={onCopy} kbd={formatForDisplay('Mod+C')}>Copy</WriterMenuItem>
 							<WriterMenuItem onSelect={onPaste} kbd={formatForDisplay('Mod+V')}>Paste</WriterMenuItem>
 							<WriterMenuItem disabled={!hasSelection} onSelect={onDelete} kbd={formatForDisplay('Delete')}>Delete</WriterMenuItem>
 							<WriterMenuItem disabled={!hasSelection} onSelect={onClearFormatting}>Clear formatting</WriterMenuItem>
-							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+							<WriterSeparator kind="menu" />
 							<WriterMenuItem disabled={!canJumpToTop} onSelect={onJumpToTop} kbd={formatForDisplay('Mod+Home')}>Jump to beginning</WriterMenuItem>
 							<WriterMenuItem disabled={!canJumpToEnd} onSelect={onJumpToEnd} kbd={formatForDisplay('Mod+End')}>Jump to end</WriterMenuItem>
 							<WriterMenuItem disabled={!canSelectAll} onSelect={onSelectAll} kbd={formatForDisplay('Mod+A')}>Select all</WriterMenuItem>
@@ -299,7 +300,7 @@
 						<WriterMenuItem onSelect={onZoomIn} kbd={formatForDisplay(APP_SHORTCUTS.zoomIn)}>Zoom in</WriterMenuItem>
 						<WriterMenuItem onSelect={onZoomOut} kbd={formatForDisplay(APP_SHORTCUTS.zoomOut)}>Zoom out</WriterMenuItem>
 						<WriterMenuItem onSelect={onZoomReset} kbd={formatForDisplay(APP_SHORTCUTS.zoomReset)}>Restore default zoom</WriterMenuItem>
-						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+						<WriterSeparator kind="menu" />
 						<WriterMenuItem
 							kind="checkbox"
 							checked={readerMode}
@@ -362,8 +363,8 @@
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
-			<!-- SPACER: Separates left group from right group on wide screens -->
-			<span class="hidden min-[42.01rem]:block min-[42.01rem]:flex-1 min-[42.01rem]:min-w-xs" aria-hidden="true"></span>
+			<!-- SPACER: Separates the left group from the right group at every width -->
+			<span class="min-w-(--spacing-xs) flex-1" aria-hidden="true"></span>
 
 			<!-- RIGHT CLUSTER: Focus, Hemingway, Syntax, Style, Search, Shortcuts -->
 
@@ -397,7 +398,7 @@
 							<WriterMenuItem kind="radio" closeOnSelect={false} value="sentence">Sentence</WriterMenuItem>
 							<WriterMenuItem kind="radio" closeOnSelect={false} value="paragraph">Paragraph</WriterMenuItem>
 						</DropdownMenu.RadioGroup>
-						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+						<WriterSeparator kind="menu" />
 						<WriterMenuItem
 							kind="checkbox"
 							checked={typewriterMode}
@@ -472,7 +473,7 @@
 							>
 								Show syntax
 							</WriterMenuItem>
-							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+							<WriterSeparator kind="menu" />
 							<DropdownMenu.Group>
 								{#each syntaxOptions as option (option.part)}
 									<WriterMenuItem
@@ -536,7 +537,7 @@
 							>
 								Show style checks
 							</WriterMenuItem>
-							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+							<WriterSeparator kind="menu" />
 							<DropdownMenu.Group>
 								{#each reviewOptions as option (option.check)}
 									<WriterMenuItem

@@ -24,6 +24,7 @@
 	import WriterMenuContent from './WriterMenuContent.svelte';
 	import WriterMenuItem from './WriterMenuItem.svelte';
 	import WriterSectionLabel from './WriterSectionLabel.svelte';
+	import WriterSeparator from './WriterSeparator.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
 
 	interface Props {
@@ -72,13 +73,13 @@
 </script>
 
 <footer
-	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between gap-x-s border-t border-rule bg-page px-2xs py-1.5 font-sans text-step--1 text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
+	class="flex items-center justify-between gap-x-s border-t border-rule bg-page px-bar-inset py-3xs font-sans text-step--1 text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
 	aria-label="Formatting and manuscript statistics"
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
 		<div
 			class={[
-				"flex items-center gap-0.5 overflow-x-auto overscroll-x-contain scrollbar-none [&::-webkit-scrollbar]:hidden",
+				"-m-3xs flex items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden",
 				disabled && "pointer-events-none opacity-40 select-none"
 			]}
 			aria-disabled={disabled}
@@ -106,7 +107,7 @@
 						<WriterMenuItem onclick={() => onToggleHeading(4)} kbd="####"><span class="text-[0.9268em]">Heading 4</span></WriterMenuItem>
 						<WriterMenuItem onclick={() => onToggleHeading(5)} kbd="#####"><span class="text-[0.9024em]">Heading 5</span></WriterMenuItem>
 						<WriterMenuItem onclick={() => onToggleHeading(6)} kbd="######"><span class="text-[0.878em]">Heading 6</span></WriterMenuItem>
-						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
+						<WriterSeparator kind="menu" />
 						<WriterMenuItem onclick={() => onToggleHeading(0)}><span class="text-[0.9268em] text-muted group-data-highlighted/item:text-ink">Body text</span></WriterMenuItem>
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
@@ -186,7 +187,7 @@
 			})}
 			{#snippet quoteIcon()}<Quote size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
-			<span class="mx-0.5 h-4 w-px bg-rule" aria-hidden="true"></span>
+			<WriterSeparator kind="bar" />
 
 			<!-- Group 2: Emphasis (Inline: Bold, Italic, Strikethrough) -->
 			{@render toolBtn({
@@ -214,7 +215,7 @@
 			})}
 			{#snippet strikeIcon()}<Strikethrough size={16} strokeWidth={2.2} aria-hidden="true" />{/snippet}
 
-			<span class="mx-0.5 h-4 w-px bg-rule" aria-hidden="true"></span>
+			<WriterSeparator kind="bar" />
 
 			<!-- Group 3: Inserts & References (Link, Inline code, Code block, Footnote) -->
 			{@render toolBtn({
@@ -250,7 +251,7 @@
 			{#snippet footnoteIcon()}<Asterisk size={16} strokeWidth={2.2} aria-hidden="true" />{/snippet}
 
 			<!-- Group 4: Note Annotation -->
-			<span class="mx-1 h-4 w-px bg-rule" aria-hidden="true"></span>
+			<WriterSeparator kind="bar" />
 
 			{@render toolBtn({
 				label: 'Add annotation to selection',

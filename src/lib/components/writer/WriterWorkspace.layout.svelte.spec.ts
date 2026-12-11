@@ -119,10 +119,13 @@ for (const view of WINDOWS) {
 	});
 }
 
-// Today's bars fit from 824px, with Find off and on. Aligning the bars (3xs gaps and
-// the xs spacer minimum) brings this to 798px.
-test('the toolbar fits without scrolling at 824px, with Find off and on', async () => {
-	await setViewport(824, 800);
+const actionBar = () =>
+	page.getByLabelText('Formatting and manuscript statistics', { exact: true });
+const titleLine = () => page.getByLabelText('Manuscript header', { exact: true });
+
+// The bars' 3xs gaps and the xs spacer minimum fit the toolbar from 798px.
+test('the toolbar fits without scrolling at 798px, with Find off and on', async () => {
+	await setViewport(798, 800);
 	await render(WriterWorkspace);
 	const scroller = clippingAncestor(toolbarButton('File').element());
 	expect(scroller.scrollWidth, 'Find off').toBeLessThanOrEqual(scroller.clientWidth);
@@ -131,16 +134,58 @@ test('the toolbar fits without scrolling at 824px, with Find off and on', async 
 	expect(scroller.scrollWidth, 'Find on').toBeLessThanOrEqual(scroller.clientWidth);
 });
 
+// Bars: 3xs block padding round a 28px control plus a 1px rule; boxes start on the
+// bar inset (2xs, or the shell edge plus s) and labels 9px inside them.
+for (const view of [
+	{ width: 360, bar: 37, inset: 8 },
+	{ width: 1280, bar: 39, inset: 100 }
+]) {
+	test(`the bars are ${view.bar}px tall and start on the ${view.inset}px inset at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await render(WriterWorkspace);
+		expect(toolbar().element().getBoundingClientRect().height, 'toolbar').toBeCloseTo(view.bar, 1);
+		expect(actionBar().element().getBoundingClientRect().height, 'action bar').toBeCloseTo(
+			view.bar,
+			1
+		);
+		expect(titleLine().element().getBoundingClientRect().height, 'title line').toBe(24);
+		for (const bar of [toolbar(), actionBar(), titleLine()]) {
+			const style = getComputedStyle(bar.element());
+			expect(Number.parseFloat(style.paddingLeft), 'inset start').toBeCloseTo(view.inset, 1);
+			expect(Number.parseFloat(style.paddingRight), 'inset end').toBeCloseTo(view.inset, 1);
+		}
+		const file = toolbarButton('File').element();
+		expect(file.getBoundingClientRect().left, 'File box').toBeCloseTo(view.inset, 1);
+		expect(
+			file.getBoundingClientRect().left + (labelStart(file) ?? Number.NaN),
+			'File label'
+		).toBeCloseTo(view.inset + 9, 1);
+		const heading = actionBar().getByRole('button', { name: 'Heading options' }).element();
+		expect(heading.getBoundingClientRect().left, 'Heading options box').toBeCloseTo(view.inset, 1);
+	});
+}
+
 for (const width of [360, 850, 1032, 1280]) {
-	test(`every toolbar control keeps 3px of ring room at ${width}px`, async () => {
+	test(`every toolbar and action-bar control keeps 3px of ring room at ${width}px`, async () => {
 		await setViewport(width, 800);
 		await render(WriterWorkspace);
-		const cramped = toolbar()
-			.getByRole('button')
-			.elements()
-			.map((control) => [control.getAttribute('aria-label'), ringRoom(control)] as const)
-			.filter(([, room]) => room < 3 - 0.01);
-		expect(cramped).toEqual([]);
+		for (const [name, bar] of [
+			['toolbar', toolbar()],
+			['action bar', actionBar()]
+		] as const) {
+			const controls = bar.getByRole('button').elements();
+			expect(controls.length, name).toBeGreaterThan(0);
+			const cramped = controls
+				.map(
+					(control) =>
+						[
+							control.getAttribute('aria-label') ?? control.textContent?.trim(),
+							ringRoom(control)
+						] as const
+				)
+				.filter(([, room]) => room < 3 - 0.01);
+			expect(cramped, name).toEqual([]);
+		}
 	});
 }
 

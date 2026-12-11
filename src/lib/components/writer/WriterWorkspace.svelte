@@ -1963,7 +1963,7 @@
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
     <div class="min-w-0">
-    <div class="flex h-6 min-w-0 items-center justify-center border-b border-rule px-(--editor-inline-space) font-sans text-step--1 font-normal text-muted" aria-label="Manuscript header">
+    <div class="flex h-6 min-w-0 items-center justify-center border-b border-rule px-bar-inset font-sans text-step--1 font-normal text-muted" aria-label="Manuscript header">
         <div class="flex min-w-0 max-w-full items-center gap-2">
             <span class="min-w-0 truncate" title={displayName}>{displayName}</span>
             {#if saveStatus}<span aria-hidden="true">·</span>{/if}
@@ -2033,7 +2033,7 @@
     />
 
     {#if actionProblem || recoveryProblem}
-        <aside class="border-b border-rule bg-page px-3 py-2 font-sans text-step--1 text-ink" aria-label="Save and recovery notices">
+        <aside class="border-b border-rule bg-page px-bar-inset py-2 font-sans text-step--1 text-ink" aria-label="Save and recovery notices">
             {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>{fileActions.save}</button>{#if fileActions.saveAs} · <button class="underline" onclick={saveAsProject}>{fileActions.saveAs}</button>{/if} · <button class="underline" onclick={openProject}>{fileActions.open}</button>{/if}
             {#if recoveryProblem}
                 <p>{recoveryProblem}</p>

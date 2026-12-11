@@ -616,7 +616,11 @@ function expectAdjacentChevrons(): void {
 	}
 }
 
-function expectCompactToolGaps(): void {
+/** The toolbar's `3xs` gap at each tested width: 4px at 360px, then fluid. At 850px
+ * the token is 4.553px, which Chromium lays out on a 1/64px grid as 4.547px. */
+const TOOL_GAP = { 360: 4, 850: 4.55, 1280: 5 } as const;
+
+function expectCompactToolGaps(width: keyof typeof TOOL_GAP): void {
 	const syntax = page
 		.getByLabelText('Syntax controls', { exact: true })
 		.element()
@@ -629,11 +633,11 @@ function expectCompactToolGaps(): void {
 		.getByRole('button', { name: 'Find', exact: true })
 		.element()
 		.getBoundingClientRect();
-	expect(style.left - syntax.right).toBeCloseTo(4);
-	expect(search.left - style.right).toBeCloseTo(4);
+	expect(style.left - syntax.right).toBeCloseTo(TOOL_GAP[width]);
+	expect(search.left - style.right).toBeCloseTo(TOOL_GAP[width]);
 }
 
-for (const width of [1280, 850, 360]) {
+for (const width of [1280, 850, 360] as const) {
 	test(`injected tool loading/failure/retry keeps header and editor geometry fixed at ${width}px`, async () => {
 		const pause = deferred<Awaited<ReturnType<typeof analyzeSyntax>>>();
 		vi.mocked(analyzeSyntax)
@@ -665,7 +669,7 @@ for (const width of [1280, 850, 360]) {
 			};
 		};
 		const before = geometry();
-		expectCompactToolGaps();
+		expectCompactToolGaps(width);
 		expectAdjacentChevrons();
 		await toggleTool('Syntax');
 		await expectToolLoading('Syntax');
@@ -676,13 +680,13 @@ for (const width of [1280, 850, 360]) {
 			.element(page.getByRole('button', { name: 'Retry syntax', exact: true }))
 			.toBeVisible();
 		expect(geometry()).toEqual(before);
-		expectCompactToolGaps();
+		expectCompactToolGaps(width);
 		await page.getByRole('button', { name: 'Retry syntax', exact: true }).click();
 		await expectToolReady('Syntax');
 		expect(geometry()).toEqual(before);
 		expect(before.headerRight).toBeLessThanOrEqual(width);
 		expect(before.headerHeight).toBe(24);
-		expectCompactToolGaps();
+		expectCompactToolGaps(width);
 		expectAdjacentChevrons();
 		const clipboard = injectedClipboard();
 		clipboard.readText.mockRejectedValueOnce(new Error('Injected clipboard denial'));
