@@ -217,7 +217,8 @@ for (const width of [360, 1280]) {
 		for (const [label, part] of SYNTAX_LEGEND) {
 			const row = page.getByRole('menuitemcheckbox', { name: label, exact: true });
 			await expect.element(row).toBeVisible();
-			const swatch = Array.from(row.element().querySelectorAll('span')).find(
+			// The innermost span with the label: the row wraps the coloured span in its own.
+			const swatch = Array.from(row.element().querySelectorAll('span')).findLast(
 				(span) => span.textContent?.trim() === label
 			);
 			const word = document.querySelector(`.cm-pos-${part}`);
@@ -712,3 +713,85 @@ test('the save status is ink and the reading time muted', async () => {
 		computed('color', 'var(--color-muted)')
 	);
 });
+
+for (const width of [360, 1280]) {
+	test(`menu rows ring on keyboard focus only and highlight in ink on the wash at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toBeVisible();
+		const ring = focusRingOutline();
+		const highlighted = {
+			background: computed('backgroundColor', 'var(--color-wash)'),
+			text: computed('color', 'var(--color-ink)')
+		};
+		const shade = (row: Element) => ({
+			background: getComputedStyle(row).backgroundColor,
+			text: getComputedStyle(row).color
+		});
+		const view = page.getByRole('button', { name: 'View', exact: true });
+
+		// Pointer first: after a key press Chromium lets script-moved focus keep :focus-visible.
+		await view.click();
+		await expect.element(page.getByRole('menu')).toBeVisible();
+		const row = page.getByRole('menuitem', { name: /^Zoom out/ }).element() as HTMLElement;
+		await userEvent.hover(row);
+		await expect.poll(() => row.hasAttribute('data-highlighted')).toBe(true);
+		expect(row.matches(':focus-visible'), 'pointer').toBe(false);
+		expect(outline(row), 'pointer').toBe('none');
+		expect(shade(row), 'pointer').toEqual(highlighted);
+		await userEvent.keyboard('{Escape}');
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+
+		(view.element() as HTMLElement).focus();
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByRole('menu')).toBeVisible();
+		await userEvent.keyboard('{ArrowDown}');
+		await expect.poll(() => document.activeElement?.getAttribute('role')).toMatch(/^menuitem/);
+		const keyed = document.activeElement as HTMLElement;
+		await expect.poll(() => keyed.matches(':focus-visible'), { message: 'keyboard' }).toBe(true);
+		await expect.poll(() => outline(keyed), { message: 'keyboard' }).toBe(ring);
+		await expect.poll(() => shade(keyed), { message: 'keyboard' }).toEqual(highlighted);
+		await userEvent.keyboard('{Escape}');
+	});
+
+	test(`plain rows line up with ticked rows, and menus without ticks stay flush, at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toBeVisible();
+		// The label is the row's text box, after the tick slot when the menu has one.
+		const labelStart = (row: Element) => {
+			const label = Array.from(row.children).find(
+				(child) => child.localName === 'span' && child.getAttribute('aria-hidden') !== 'true'
+			);
+			if (!label) {
+				throw new Error(`no label in "${row.textContent}"`);
+			}
+			return label.getBoundingClientRect().left;
+		};
+
+		await page.getByRole('button', { name: 'View', exact: true }).click();
+		const zoomIn = page.getByRole('menuitem', { name: /^Zoom in/ }).element();
+		const reader = page.getByRole('menuitemcheckbox', { name: /^Reader mode/ }).element();
+		expect(labelStart(zoomIn)).toBeCloseTo(labelStart(reader), 1);
+		expect(labelStart(zoomIn) - zoomIn.getBoundingClientRect().left).toBeCloseTo(8 + 16 + 8, 1);
+		const kbd = zoomIn.querySelector('kbd') as Element;
+		const label = kbd.previousElementSibling as Element;
+		expect(
+			kbd.getBoundingClientRect().left - label.getBoundingClientRect().right
+		).toBeGreaterThanOrEqual(15.9);
+		await userEvent.keyboard('{Escape}');
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+
+		await page.getByRole('button', { name: 'File', exact: true }).click();
+		const rows = page.getByRole('menu').getByRole('menuitem').elements();
+		expect(rows.length).toBeGreaterThan(2);
+		for (const row of rows) {
+			const padding = Number.parseFloat(getComputedStyle(row).paddingLeft);
+			expect(labelStart(row) - row.getBoundingClientRect().left, row.textContent ?? '').toBeCloseTo(
+				padding,
+				1
+			);
+		}
+		await userEvent.keyboard('{Escape}');
+	});
+}

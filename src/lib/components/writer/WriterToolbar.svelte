@@ -5,6 +5,7 @@
 	import WriterButton from './WriterButton.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
+	import WriterMenuItem from './WriterMenuItem.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
 
@@ -228,35 +229,11 @@
 							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{actionStatus}</p>
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 						{/if}
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onSelect={onNew}
-						>
-							<span>New manuscript</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.newDocument)}</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onSelect={() => void onOpen()}
-						>
-							<span>{fileActions.open}</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.open)}</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onSelect={() => void onSave()}
-						>
-							<span>{fileActions.save}</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.save)}</kbd>
-						</DropdownMenu.Item>
+						<WriterMenuItem onSelect={onNew} kbd={formatForDisplay(APP_SHORTCUTS.newDocument)}>New manuscript</WriterMenuItem>
+						<WriterMenuItem onSelect={() => void onOpen()} kbd={formatForDisplay(APP_SHORTCUTS.open)}>{fileActions.open}</WriterMenuItem>
+						<WriterMenuItem onSelect={() => void onSave()} kbd={formatForDisplay(APP_SHORTCUTS.save)}>{fileActions.save}</WriterMenuItem>
 						{#if fileActions.saveAs}
-							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={() => void onSaveAs()}
-							>
-								<span>{fileActions.saveAs}</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.saveAs)}</kbd>
-							</DropdownMenu.Item>
+							<WriterMenuItem onSelect={() => void onSaveAs()} kbd={formatForDisplay(APP_SHORTCUTS.saveAs)}>{fileActions.saveAs}</WriterMenuItem>
 						{/if}
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
@@ -285,86 +262,18 @@
 								<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{clipboardStatus}</p>
 								<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							{/if}
-							<DropdownMenu.Item
-								disabled={!canUndo}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onUndo}
-							>
-								<span>Undo</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+Z')}</kbd>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								disabled={!canRedo}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onRedo}
-							>
-								<span>Redo</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+Shift+Z')}</kbd>
-							</DropdownMenu.Item>
+							<WriterMenuItem disabled={!canUndo} onSelect={onUndo} kbd={formatForDisplay('Mod+Z')}>Undo</WriterMenuItem>
+							<WriterMenuItem disabled={!canRedo} onSelect={onRedo} kbd={formatForDisplay('Mod+Shift+Z')}>Redo</WriterMenuItem>
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-							<DropdownMenu.Item
-								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onCut}
-							>
-								<span>Cut</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+X')}</kbd>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onCopy}
-							>
-								<span>Copy</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+C')}</kbd>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onPaste}
-							>
-								<span>Paste</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+V')}</kbd>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onDelete}
-							>
-								<span>Delete</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Delete')}</kbd>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								disabled={!hasSelection}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onClearFormatting}
-							>
-								<span>Clear formatting</span>
-							</DropdownMenu.Item>
+							<WriterMenuItem disabled={!hasSelection} onSelect={onCut} kbd={formatForDisplay('Mod+X')}>Cut</WriterMenuItem>
+							<WriterMenuItem disabled={!hasSelection} onSelect={onCopy} kbd={formatForDisplay('Mod+C')}>Copy</WriterMenuItem>
+							<WriterMenuItem onSelect={onPaste} kbd={formatForDisplay('Mod+V')}>Paste</WriterMenuItem>
+							<WriterMenuItem disabled={!hasSelection} onSelect={onDelete} kbd={formatForDisplay('Delete')}>Delete</WriterMenuItem>
+							<WriterMenuItem disabled={!hasSelection} onSelect={onClearFormatting}>Clear formatting</WriterMenuItem>
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-							<DropdownMenu.Item
-								disabled={!canJumpToTop}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onJumpToTop}
-							>
-								<span>Jump to beginning</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+Home')}</kbd>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								disabled={!canJumpToEnd}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onJumpToEnd}
-							>
-								<span>Jump to end</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+End')}</kbd>
-							</DropdownMenu.Item>
-							<DropdownMenu.Item
-								disabled={!canSelectAll}
-								class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								onSelect={onSelectAll}
-							>
-								<span>Select all</span>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay('Mod+A')}</kbd>
-							</DropdownMenu.Item>
+							<WriterMenuItem disabled={!canJumpToTop} onSelect={onJumpToTop} kbd={formatForDisplay('Mod+Home')}>Jump to beginning</WriterMenuItem>
+							<WriterMenuItem disabled={!canJumpToEnd} onSelect={onJumpToEnd} kbd={formatForDisplay('Mod+End')}>Jump to end</WriterMenuItem>
+							<WriterMenuItem disabled={!canSelectAll} onSelect={onSelectAll} kbd={formatForDisplay('Mod+A')}>Select all</WriterMenuItem>
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
@@ -387,57 +296,27 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<WriterMenuContent sticky="always">
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onSelect={onZoomIn}
-						>
-							<span>Zoom in</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.zoomIn)}</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onSelect={onZoomOut}
-						>
-							<span>Zoom out</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.zoomOut)}</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onSelect={onZoomReset}
-						>
-							<span>Restore default zoom</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.zoomReset)}</kbd>
-						</DropdownMenu.Item>
+						<WriterMenuItem onSelect={onZoomIn} kbd={formatForDisplay(APP_SHORTCUTS.zoomIn)}>Zoom in</WriterMenuItem>
+						<WriterMenuItem onSelect={onZoomOut} kbd={formatForDisplay(APP_SHORTCUTS.zoomOut)}>Zoom out</WriterMenuItem>
+						<WriterMenuItem onSelect={onZoomReset} kbd={formatForDisplay(APP_SHORTCUTS.zoomReset)}>Restore default zoom</WriterMenuItem>
 						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-						<DropdownMenu.CheckboxItem
+						<WriterMenuItem
+							kind="checkbox"
 							checked={readerMode}
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							closeOnSelect={false}
 							onCheckedChange={onReaderModeToggle}
+							kbd={formatForDisplay(APP_SHORTCUTS.preview)}
 						>
-							{#snippet children({ checked })}
-								<div class="flex items-center gap-2">
-									<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-										{checked ? '✓' : ''}
-									</span>
-									<span>Reader mode</span>
-								</div>
-								<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{formatForDisplay(APP_SHORTCUTS.preview)}</kbd>
-							{/snippet}
-						</DropdownMenu.CheckboxItem>
-						<DropdownMenu.CheckboxItem
+							Reader mode
+						</WriterMenuItem>
+						<WriterMenuItem
+							kind="checkbox"
 							checked={actionBarOpen}
-							class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							closeOnSelect={false}
 							onCheckedChange={onActionBarToggle}
 						>
-							{#snippet children({ checked })}
-								<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-									{checked ? '✓' : ''}
-								</span>
-								<span>Action bar</span>
-							{/snippet}
-						</DropdownMenu.CheckboxItem>
+							Action bar
+						</WriterMenuItem>
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
@@ -514,57 +393,19 @@
 								}
 							}}
 						>
-							<DropdownMenu.RadioItem
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								closeOnSelect={false}
-								value="off"
-							>
-								{#snippet children({ checked })}
-									<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-										{checked ? '✓' : ''}
-									</span>
-									<span>Off</span>
-								{/snippet}
-							</DropdownMenu.RadioItem>
-							<DropdownMenu.RadioItem
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								closeOnSelect={false}
-								value="sentence"
-							>
-								{#snippet children({ checked })}
-									<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-										{checked ? '✓' : ''}
-									</span>
-									<span>Sentence</span>
-								{/snippet}
-							</DropdownMenu.RadioItem>
-							<DropdownMenu.RadioItem
-								class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-								closeOnSelect={false}
-								value="paragraph"
-							>
-								{#snippet children({ checked })}
-									<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-										{checked ? '✓' : ''}
-									</span>
-									<span>Paragraph</span>
-								{/snippet}
-							</DropdownMenu.RadioItem>
+							<WriterMenuItem kind="radio" closeOnSelect={false} value="off">Off</WriterMenuItem>
+							<WriterMenuItem kind="radio" closeOnSelect={false} value="sentence">Sentence</WriterMenuItem>
+							<WriterMenuItem kind="radio" closeOnSelect={false} value="paragraph">Paragraph</WriterMenuItem>
 						</DropdownMenu.RadioGroup>
 						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-						<DropdownMenu.CheckboxItem
+						<WriterMenuItem
+							kind="checkbox"
 							checked={typewriterMode}
-							class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 							closeOnSelect={false}
 							onCheckedChange={onTypewriterModeChange}
 						>
-							{#snippet children({ checked })}
-								<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-									{checked ? '✓' : ''}
-								</span>
-								<span>Typewriter mode</span>
-							{/snippet}
-						</DropdownMenu.CheckboxItem>
+							Typewriter mode
+						</WriterMenuItem>
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
@@ -636,20 +477,15 @@
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							<DropdownMenu.Group>
 								{#each syntaxOptions as option (option.part)}
-									<DropdownMenu.CheckboxItem
+									<WriterMenuItem
+										kind="checkbox"
 										checked={syntaxParts[option.part]}
-										class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 										closeOnSelect={false}
 										disabled={!syntaxMode}
 										onCheckedChange={(checked) => onSyntaxPartChange(option.part, checked)}
 									>
-										{#snippet children({ checked })}
-											<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-												{checked ? '✓' : ''}
-											</span>
-											<span class={option.className}>{option.label}</span>
-										{/snippet}
-									</DropdownMenu.CheckboxItem>
+										<span class={option.className}>{option.label}</span>
+									</WriterMenuItem>
 								{/each}
 							</DropdownMenu.Group>
 						</WriterMenuContent>
@@ -707,21 +543,15 @@
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							<DropdownMenu.Group>
 								{#each reviewOptions as option (option.check)}
-									<DropdownMenu.CheckboxItem
+									<WriterMenuItem
+										kind="checkbox"
 										checked={reviewChecks[option.check]}
-										class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
 										closeOnSelect={false}
 										disabled={!reviewMode}
-										onCheckedChange={(checked) =>
-											void onReviewCheckChange(option.check, checked)}
+										onCheckedChange={(checked) => void onReviewCheckChange(option.check, checked)}
 									>
-										{#snippet children({ checked })}
-											<span class="w-4 shrink-0 text-center font-bold text-ink" aria-hidden="true">
-												{checked ? '✓' : ''}
-											</span>
-											<span>{option.label}</span>
-										{/snippet}
-									</DropdownMenu.CheckboxItem>
+										{option.label}
+									</WriterMenuItem>
 								{/each}
 							</DropdownMenu.Group>
 						</WriterMenuContent>

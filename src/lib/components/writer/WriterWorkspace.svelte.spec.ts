@@ -670,9 +670,11 @@ async function expectFileRows(rows: readonly (readonly [string, string])[]): Pro
 	const items = page.getByRole('menuitem');
 	await expect.element(items.first()).toBeVisible();
 	expect(
-		items
-			.elements()
-			.map((row) => [row.querySelector('span')?.textContent, row.querySelector('kbd')?.textContent])
+		items.elements().map((row) => {
+			const kbd = row.querySelector('kbd')?.textContent;
+			// The label is the row's text before its key cap; the tick slot is empty in File.
+			return [row.textContent?.replace(kbd ?? '', '').trim(), kbd];
+		})
 	).toEqual(rows.map(([label, shortcut]) => [label, formatForDisplay(shortcut)]));
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('menu')).not.toBeInTheDocument();

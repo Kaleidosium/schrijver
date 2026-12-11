@@ -22,6 +22,7 @@
 	import WriterButton from './WriterButton.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
+	import WriterMenuItem from './WriterMenuItem.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
 
 	interface Props {
@@ -98,55 +99,14 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<WriterMenuContent compact side="top">
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onclick={() => onToggleHeading(1)}
-						>
-							<span class="font-bold text-[0.88rem]">Heading 1</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">#</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onclick={() => onToggleHeading(2)}
-						>
-							<span class="font-semibold text-[0.82rem]">Heading 2</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">##</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onclick={() => onToggleHeading(3)}
-						>
-							<span class="font-medium text-[0.78rem]">Heading 3</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">###</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onclick={() => onToggleHeading(4)}
-						>
-							<span class="text-[0.76rem]">Heading 4</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">####</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onclick={() => onToggleHeading(5)}
-						>
-							<span class="text-[0.74rem]">Heading 5</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">#####</kbd>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-wash data-highlighted:text-ink"
-							onclick={() => onToggleHeading(6)}
-						>
-							<span class="text-[0.72rem]">Heading 6</span>
-							<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">######</kbd>
-						</DropdownMenu.Item>
+						<WriterMenuItem onclick={() => onToggleHeading(1)} kbd="#"><span class="font-bold text-[0.88rem]">Heading 1</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(2)} kbd="##"><span class="font-semibold text-[0.82rem]">Heading 2</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(3)} kbd="###"><span class="font-medium text-[0.78rem]">Heading 3</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(4)} kbd="####"><span class="text-[0.76rem]">Heading 4</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(5)} kbd="#####"><span class="text-[0.74rem]">Heading 5</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(6)} kbd="######"><span class="text-[0.72rem]">Heading 6</span></WriterMenuItem>
 						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-						<DropdownMenu.Item
-							class="flex min-h-8 cursor-pointer items-center justify-between gap-4 rounded-control px-2 py-1 select-none outline-none data-disabled:pointer-events-none data-disabled:opacity-40 text-muted data-highlighted:bg-wash data-highlighted:text-ink"
-							onclick={() => onToggleHeading(0)}
-						>
-							<span class="text-[0.76rem]">Body text</span>
-						</DropdownMenu.Item>
+						<WriterMenuItem onclick={() => onToggleHeading(0)}><span class="text-[0.76rem] text-muted group-data-highlighted/item:text-ink">Body text</span></WriterMenuItem>
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
