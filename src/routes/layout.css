@@ -62,7 +62,7 @@
 	--size-icon-inline: 0.75rem;
 	--stroke-icon: calc(1rem / 12);
 
-	--width-rail: clamp(14rem, 18vw, 19rem);
+	--spacing-rail: clamp(14rem, 18vw, 19rem);
 	--max-width-shell: 70rem;
 	--editor-block-space: clamp(3rem, 2.182rem + 3.636vw, 5rem);
 	--editor-inline-space: clamp(1rem, 0.591rem + 1.818vw, 2rem);

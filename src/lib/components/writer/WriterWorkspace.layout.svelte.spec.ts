@@ -609,3 +609,99 @@ for (const view of [
 		expect(noteInline, 'footnote inline').toBeCloseTo(view.xs, 1);
 	});
 }
+
+/** Wait out the padding transition the rails start on the element. */
+async function settled(element: Element): Promise<CSSStyleDeclaration> {
+	const style = getComputedStyle(element);
+	void style.paddingLeft;
+	await Promise.all(element.getAnimations().map((animation) => animation.finished));
+	return style;
+}
+
+function inlinePadding(style: CSSStyleDeclaration): [number, number] {
+	return [Number.parseFloat(style.paddingLeft), Number.parseFloat(style.paddingRight)];
+}
+
+const DOCKED_TEXT = [
+	'# Docked',
+	'',
+	'The ancient boat drifted quietly past the weathered bridge while she wrote a long sentence that wraps across the whole writing column more than once.',
+	'',
+	'A short line.'
+].join('\n');
+
+/** The manuscript with the named rails open. */
+async function openDocked(rails: readonly ('outline' | 'notes')[]) {
+	await render(WriterWorkspace);
+	await writeManuscript(DOCKED_TEXT);
+	for (const name of rails) {
+		await toolbarButton(name === 'outline' ? 'Outline' : 'Notes').click();
+		await expect.poll(() => document.querySelector(`[data-rail="${name}"]`)).not.toBeNull();
+	}
+}
+
+// Docked rails narrow the writing column, so no text runs under them.
+test('both docked rails pad the column and no line runs under them at 1032px', async () => {
+	await setViewport(1032, 800);
+	await openDocked(['outline', 'notes']);
+	const scroller = document.querySelector('.cm-scroller') as HTMLElement;
+	const [left, right] = inlinePadding(await settled(scroller));
+	expect(left, 'scroller padding left').toBeCloseTo(224, 1);
+	expect(right, 'scroller padding right').toBeCloseTo(224, 1);
+
+	const outlineBox = rail('outline').getBoundingClientRect();
+	const notesBox = rail('notes').getBoundingClientRect();
+	expect(outlineBox.width, 'outline rail width').toBeCloseTo(224, 1);
+	expect(notesBox.width, 'notes rail width').toBeCloseTo(224, 1);
+
+	const lines = Array.from(document.querySelectorAll('.cm-line')).map((line) =>
+		line.getBoundingClientRect()
+	);
+	expect(lines.length).toBeGreaterThan(2);
+	expect(Math.min(...lines.map((line) => line.left)), 'text start').toBeCloseTo(252.2, 1);
+	expect(Math.max(...lines.map((line) => line.right)), 'text end').toBeCloseTo(779.8, 1);
+	for (const line of lines) {
+		expect(line.left - outlineBox.right, 'clear of the outline rail').toBeGreaterThanOrEqual(28);
+		expect(notesBox.left - line.right, 'clear of the notes rail').toBeGreaterThanOrEqual(28);
+	}
+});
+
+for (const view of [
+	{ width: 1032, rails: ['outline'], padding: [224, 0] },
+	{ width: 1032, rails: ['notes'], padding: [0, 224] },
+	{ width: 1016, rails: ['outline', 'notes'], padding: [0, 0] }
+] as const) {
+	test(`${view.rails.join(' and ')} at ${view.width}px pad the column ${view.padding.join(' / ')}px`, async () => {
+		await setViewport(view.width, 800);
+		await openDocked(view.rails);
+		const scroller = document.querySelector('.cm-scroller') as HTMLElement;
+		const [left, right] = inlinePadding(await settled(scroller));
+		expect(left, 'scroller padding left').toBeCloseTo(view.padding[0], 1);
+		expect(right, 'scroller padding right').toBeCloseTo(view.padding[1], 1);
+	});
+}
+
+test('docked rails are 304px wide and pad the column 304px at 1700px', async () => {
+	await setViewport(1700, 800);
+	await openDocked(['outline', 'notes']);
+	const scroller = document.querySelector('.cm-scroller') as HTMLElement;
+	const [left, right] = inlinePadding(await settled(scroller));
+	expect(left, 'scroller padding left').toBeCloseTo(304, 1);
+	expect(right, 'scroller padding right').toBeCloseTo(304, 1);
+	for (const name of ['outline', 'notes'] as const) {
+		expect(rail(name).getBoundingClientRect().width, `${name} rail width`).toBeCloseTo(304, 1);
+	}
+});
+
+test('docked rails pad the reader view at 1032px', async () => {
+	await setViewport(1032, 800);
+	await openDocked(['outline', 'notes']);
+	await toolbarButton('View').click();
+	await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+	await userEvent.keyboard('{Escape}');
+	await expect.poll(() => document.querySelector('[data-reader-mode="true"]')).not.toBeNull();
+	const reader = document.querySelector('[data-reader-mode="true"]') as HTMLElement;
+	const [left, right] = inlinePadding(await settled(reader));
+	expect(left, 'reader padding left').toBeCloseTo(224, 1);
+	expect(right, 'reader padding right').toBeCloseTo(224, 1);
+});
