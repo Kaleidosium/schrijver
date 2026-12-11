@@ -835,3 +835,87 @@ for (const width of [360, 1280]) {
 		await userEvent.keyboard('{Escape}');
 	});
 }
+
+for (const width of [360, 1280]) {
+	test(`note cards draw one state each: active, orphaned, resolved or plain, at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		vi.stubGlobal('showDirectoryPicker', undefined);
+		await render(WriterWorkspace);
+		const selectAll = navigator.platform.includes('Mac')
+			? '{Meta>}a{/Meta}'
+			: '{Control>}a{/Control}';
+		const accent = computed('borderTopColor', 'var(--color-accent)');
+		const markBorder = computed(
+			'borderTopColor',
+			'color-mix(in oklab, var(--color-mark) 60%, transparent)'
+		);
+		const rule = computed('borderTopColor', 'var(--color-rule)');
+		const mark = computed('color', 'var(--color-mark)');
+		const muted = computed('color', 'var(--color-muted)');
+		const ink = computed('color', 'var(--color-ink)');
+		const border = (card: Element) => () => getComputedStyle(card).borderTopColor;
+		const colour = (element: Element) => () => getComputedStyle(element).color;
+		const opacity = (card: Element) => () => Number(getComputedStyle(card).opacity);
+		const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+
+		// An annotation: active while its editor holds focus, with the ring inside the border.
+		await userEvent.type(editor, 'Selected passage');
+		await userEvent.keyboard('{Shift>}{Home}{/Shift}');
+		await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+		const annotationNote = page.getByRole('textbox', { name: /^Annotation on/ });
+		await expect.element(annotationNote).toHaveFocus();
+		const jump = page.getByRole('button', { name: /^Jump to annotation/ }).element();
+		const annotation = jump.closest('article') as HTMLElement;
+		await expect.poll(border(annotation)).toBe(accent);
+		const field = annotationNote.element().closest('.cm-editor') as Element;
+		await expect.poll(() => outline(field)).toBe(focusRingOutline());
+		const card = annotation.getBoundingClientRect();
+		const box = field.getBoundingClientRect();
+		const reach = 2 + 1; // --ring-width + --ring-offset
+		expect(box.left - reach).toBeGreaterThanOrEqual(card.left + 1);
+		expect(box.right + reach).toBeLessThanOrEqual(card.right - 1);
+		expect(box.top - reach).toBeGreaterThanOrEqual(card.top + 1);
+		expect(box.bottom + reach).toBeLessThanOrEqual(card.bottom - 1);
+
+		// A manuscript note takes the active state, so the annotation is plain.
+		await page.getByRole('button', { name: 'Add manuscript note' }).click();
+		const manuscriptNote = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
+		await expect.element(manuscriptNote).toHaveFocus();
+		const noteCard = manuscriptNote.element().closest('article') as HTMLElement;
+		await expect.poll(border(noteCard)).toBe(accent);
+		await expect.poll(border(annotation)).toBe(rule);
+		await rest();
+		await expect.poll(colour(jump)).toBe(muted);
+		await userEvent.hover(jump);
+		await expect.poll(colour(jump)).toBe(ink);
+		await rest();
+
+		// Resolved is opacity alone, beside any border.
+		expect(opacity(noteCard)()).toBe(1);
+		await page.getByRole('button', { name: 'Resolve manuscript note' }).click();
+		await expect.poll(opacity(noteCard)).toBeCloseTo(0.55, 2);
+		await expect.poll(border(noteCard)).toBe(accent);
+
+		// Orphaned: the passage is gone. The label is mark at rest and on hover.
+		// At 360px the rail covers the manuscript, so focus it rather than click it.
+		(editor.element() as HTMLElement).focus();
+		await userEvent.keyboard(selectAll);
+		await userEvent.keyboard('{Backspace}');
+		await expect
+			.element(page.getByRole('button', { name: /^Jump to annotation/ }))
+			.toHaveTextContent('Passage not found');
+		await expect.poll(border(annotation)).toBe(markBorder);
+		await expect.poll(border(noteCard)).toBe(accent);
+		await rest();
+		await expect.poll(colour(jump)).toBe(mark);
+		await userEvent.hover(jump);
+		await expect.poll(colour(jump)).toBe(mark);
+		await rest();
+
+		// Active and orphaned at once: orphaned wins.
+		await annotationNote.click();
+		await expect.poll(border(noteCard)).toBe(rule);
+		await expect.poll(border(annotation)).toBe(markBorder);
+		expect(opacity(annotation)()).toBe(1);
+	});
+}

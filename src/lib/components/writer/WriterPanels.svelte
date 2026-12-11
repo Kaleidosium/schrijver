@@ -62,6 +62,14 @@
 		return formatForDisplay(shortcut, { separatorToken: '|' }).split('|');
 	}
 
+	// One state per card: a lost passage outranks the active highlight.
+	function noteState(view: NoteView): 'orphaned' | 'active' | undefined {
+		if (view.orphaned) {
+			return 'orphaned';
+		}
+		return activeNoteId === view.note.id ? 'active' : undefined;
+	}
+
 	function controlName(verb: string, view: NoteView): string {
 		return view.note.kind === 'annotation'
 			? `${verb} annotation: ${view.passage}`
@@ -128,13 +136,9 @@
 			<div class="relative min-h-auto lg:min-h-full">
 				{#each noteViews as view (view.note.id)}
 					<article
-						class={[
-							'mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2.5 shadow-resting transition-[border-color,background-color,opacity,top,box-shadow] duration-150 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0',
-							activeNoteId === view.note.id && 'border-accent',
-							view.orphaned && 'border-mark/60',
-							view.note.resolved && 'opacity-55'
-						]}
-						data-active-note={activeNoteId === view.note.id}
+						class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2.5 shadow-resting transition-[border-color,background-color,opacity,top,box-shadow] duration-150 data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:opacity-55 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
+						data-note={noteState(view)}
+						data-resolved={view.note.resolved || undefined}
 						style:--note-top={`${view.top}px`}
 						onfocusin={() => onActivateNote(view.note.id)}
 					>
@@ -142,9 +146,9 @@
 							<button
 								aria-label={controlName('Jump to', view)}
 								class={[
-									'truncate border-0 bg-transparent p-0 text-left text-[0.7rem] text-muted cursor-pointer hover:text-ink',
-									focusRing,
-									view.orphaned && 'text-mark'
+									'truncate border-0 bg-transparent p-0 text-left text-[0.7rem] cursor-pointer',
+									view.orphaned ? 'text-mark' : 'text-muted hover:text-ink',
+									focusRing
 								]}
 								type="button"
 								onclick={() => onJumpToNote(view.note.id)}
