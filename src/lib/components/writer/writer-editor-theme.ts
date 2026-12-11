@@ -139,16 +139,12 @@ export const writerTheme = EditorView.theme({
 	'.cm-panel.cm-search': {
 		display: 'grid',
 		gridTemplateColumns: 'minmax(0, 1fr) auto',
-		rowGap: '0.35rem',
-		columnGap: '0.4rem',
+		rowGap: 'var(--spacing-3xs)',
+		columnGap: 'var(--spacing-2xs)',
 		alignItems: 'center',
-		paddingBlock: '0.45rem',
-		paddingRight:
-			'max(var(--spacing-s), calc((100vw - var(--max-width-shell)) / 2 + var(--spacing-s)))',
-		paddingLeft:
-			'calc(max(var(--spacing-s), calc((100vw - var(--max-width-shell)) / 2 + var(--spacing-s))) + 0.625rem)',
+		paddingBlock: 'var(--spacing-3xs)',
+		paddingInline: 'var(--spacing-bar-inset)',
 		backgroundColor: 'transparent',
-		borderBottom: '1px solid var(--color-rule)',
 		lineHeight: '1',
 		fontSize: 'var(--text-step-0)'
 	},
@@ -165,7 +161,7 @@ export const writerTheme = EditorView.theme({
 		minWidth: '0',
 		height: '2rem',
 		border: '1px solid var(--color-rule)',
-		borderRadius: '4px',
+		borderRadius: 'var(--radius-control)',
 		backgroundColor: 'var(--color-page)',
 		padding: '0 0.25rem 0 0.55rem',
 		transition: 'border-color 0.12s, box-shadow 0.12s'
@@ -238,13 +234,13 @@ export const writerTheme = EditorView.theme({
 	'.cm-search-actions': {
 		display: 'flex',
 		alignItems: 'center',
-		gap: '0.2rem',
+		gap: 'var(--spacing-3xs)',
 		flexShrink: '0'
 	},
 	'.cm-replace-actions': {
 		display: 'flex',
 		alignItems: 'center',
-		gap: '0.2rem',
+		gap: 'var(--spacing-3xs)',
 		flexShrink: '0',
 		justifySelf: 'start'
 	},
@@ -252,11 +248,11 @@ export const writerTheme = EditorView.theme({
 		display: 'inline-flex',
 		alignItems: 'center',
 		justifyContent: 'center',
-		width: '1.75rem',
-		height: '1.75rem',
+		width: 'var(--size-control)',
+		height: 'var(--size-control)',
 		padding: '0',
 		border: '1px solid transparent',
-		borderRadius: '4px',
+		borderRadius: 'var(--radius-control)',
 		background: 'transparent',
 		color: 'var(--color-muted)',
 		cursor: 'pointer',
@@ -279,7 +275,7 @@ export const writerTheme = EditorView.theme({
 		display: 'inline-flex',
 		alignItems: 'center',
 		justifyContent: 'center',
-		minWidth: '2.75rem',
+		minWidth: '3.5em',
 		padding: '0 0.25rem',
 		fontFamily: 'var(--font-mono)',
 		fontSize: 'var(--text-step--1)',
@@ -287,28 +283,12 @@ export const writerTheme = EditorView.theme({
 		color: 'var(--color-muted)',
 		userSelect: 'none'
 	},
-	'.cm-search-spacer': {
-		display: 'inline-block',
-		width: '1.75rem',
-		height: '1.75rem',
-		flexShrink: '0'
-	},
+	// The bar separator's values (`WriterSeparator kind="bar"`).
 	'.cm-search-v-sep': {
 		width: '1px',
 		height: '1rem',
 		backgroundColor: 'var(--color-rule)',
-		margin: '0 0.15rem',
 		flexShrink: '0'
-	},
-	'@media (max-width: 48rem)': {
-		'.cm-panel.cm-search': {
-			paddingBlock: '0.35rem',
-			paddingRight: '0.5rem',
-			paddingLeft: '1rem'
-		},
-		'.cm-search-count-badge': {
-			minWidth: '2.2rem'
-		}
 	},
 	'.cm-searchMatch': {
 		backgroundColor: 'color-mix(in srgb, var(--color-mark) 24%, transparent)'

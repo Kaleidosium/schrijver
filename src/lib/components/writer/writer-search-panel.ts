@@ -86,7 +86,6 @@ function getSearchPanelHtml(): string {
 		<button type="button" class="cm-button cm-search-action-btn" name="select" title="Select all matches (${formatForDisplay('Alt+Enter')})" aria-label="Select all matches">
 			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
 		</button>
-		<div class="cm-search-spacer" aria-hidden="true"></div>
 		<div class="cm-search-v-sep" aria-hidden="true"></div>
 		<button type="button" class="cm-button cm-search-action-btn" name="prev" title="Previous match (${formatForDisplay('Shift+Enter')})" aria-label="Previous match">
 			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>

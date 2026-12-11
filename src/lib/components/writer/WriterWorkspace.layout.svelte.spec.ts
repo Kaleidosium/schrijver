@@ -261,3 +261,66 @@ for (const view of WINDOWS) {
 		}
 	});
 }
+
+/** A custom length resolved in pixels on the writing surface. */
+function resolvedHeight(token: string): number {
+	const probe = document.createElement('div');
+	probe.style.height = `var(${token})`;
+	document.getElementById('writing-surface')?.append(probe);
+	const height = probe.getBoundingClientRect().height;
+	probe.remove();
+	return height;
+}
+
+async function openFind() {
+	await render(WriterWorkspace);
+	await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toBeVisible();
+	await toolbarButton('Find').click();
+	await expect.element(page.getByRole('textbox', { name: 'Find', exact: true })).toBeVisible();
+}
+
+// Search panel: two 2rem rows, a 3xs row gap and block padding, the bar inset on both
+// sides, and one rule, drawn by `.cm-panels-top`. Its height is `--search-panel-height`.
+for (const view of [
+	{ width: 360, height: 77, inset: 8 },
+	{ width: 1280, height: 80, inset: 100 }
+]) {
+	test(`the search panel is ${view.height}px tall on the ${view.inset}px inset at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await openFind();
+		const panels = document.querySelector('.cm-panels-top') as HTMLElement;
+		const panel = document.querySelector('.cm-zed-search') as HTMLElement;
+		const height = panels.getBoundingClientRect().height;
+		expect(height, 'panel').toBeCloseTo(view.height, 1);
+		expect(height, 'token').toBeCloseTo(resolvedHeight('--search-panel-height'), 1);
+		const style = getComputedStyle(panel);
+		expect(style.borderBottomWidth, 'one rule').toBe('0px');
+		expect(Number.parseFloat(style.paddingLeft), 'inset start').toBeCloseTo(view.inset, 1);
+		expect(Number.parseFloat(style.paddingRight), 'inset end').toBeCloseTo(view.inset, 1);
+		const field = page.getByRole('textbox', { name: 'Find', exact: true }).element();
+		const box = field.closest('.cm-search-input-box') as HTMLElement;
+		expect(box.getBoundingClientRect().left, 'Find box').toBeCloseTo(view.inset, 1);
+		// The box's 1px border and 0.55rem start padding put the text on the label line.
+		expect(field.getBoundingClientRect().left, 'Find text').toBeCloseTo(view.inset + 9.8, 1);
+	});
+}
+
+for (const width of [360, 850, 1032, 1280]) {
+	test(`every search panel control keeps 3px of ring room at ${width}px`, async () => {
+		await setViewport(width, 800);
+		await openFind();
+		const panel = document.querySelector('.cm-zed-search') as HTMLElement;
+		const controls = Array.from(panel.querySelectorAll<HTMLElement>('button, input'));
+		expect(controls.length).toBeGreaterThan(0);
+		const cramped = controls
+			.map((control) => {
+				// A field's ring is drawn on its box.
+				const ringed = control.matches('input')
+					? (control.closest('.cm-search-input-box') ?? control)
+					: control;
+				return [control.getAttribute('aria-label'), ringRoom(ringed)] as const;
+			})
+			.filter(([, room]) => room < 3 - 0.01);
+		expect(cramped).toEqual([]);
+	});
+}
