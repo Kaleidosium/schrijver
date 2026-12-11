@@ -303,7 +303,7 @@ export const writerTheme = EditorView.theme({
 	},
 	'.cm-tooltip-lint': {
 		margin: '0',
-		padding: '0.55rem 0.75rem',
+		padding: 'var(--spacing-2xs) var(--spacing-xs)',
 		border: '1px solid var(--color-rule)',
 		borderRadius: '6px',
 		backgroundColor: 'var(--color-paper-translucent)',

@@ -88,16 +88,16 @@
 		aria-label="Outline"
 		data-rail="outline"
 	>
-		<WriterSectionLabel as="h2" class="mb-xs">Outline</WriterSectionLabel>
+		<WriterSectionLabel as="h2" class="mb-xs flex min-h-(--size-control) items-center">Outline</WriterSectionLabel>
 		{#if outline.length === 0}
 			<p class="m-0 leading-relaxed">Headings appear here as you write.</p>
 		{:else}
-			<nav class="grid gap-0.5" aria-label="Manuscript headings">
+			<nav class="-mx-2 grid gap-0.5" aria-label="Manuscript headings">
 				{#each outline as item (item.id)}
 					<button
 						aria-label={`Jump to heading: ${item.label}`}
-						class={['w-full truncate rounded-control border-0 bg-transparent py-1.5 pr-2 text-left text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
-						style:padding-left={`calc(0.4rem + ${(item.level - 1) * 0.65}rem)`}
+						class={['w-full truncate rounded-control border-0 bg-transparent px-2 py-1.5 text-left text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
+						style:padding-left={`calc(0.5rem + ${item.level - 1} * var(--spacing-2xs))`}
 						type="button"
 						onclick={() => onJumpToHeading(item)}
 					>
@@ -112,14 +112,14 @@
 {#if notesOpen}
 	<aside
 		class={[
-			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page-translucent px-xs py-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent transition-[top] duration-150 lg:w-rail lg:shadow-none',
+			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent transition-[top] duration-150 lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
 		aria-label="Notes"
 		data-rail="notes"
 	>
-		<div class="mb-xs flex items-center justify-between gap-xs">
-			<WriterSectionLabel as="h2" class="shrink-0">Notes</WriterSectionLabel>
+		<div class="mb-xs flex flex-wrap items-center justify-between gap-x-xs gap-y-3xs">
+			<WriterSectionLabel as="h2" class="flex min-h-(--size-control) shrink-0 items-center">Notes</WriterSectionLabel>
 			{#if onAddNote}
 				<WriterButton
 					type="button"
@@ -136,7 +136,7 @@
 			<div class="relative min-h-auto lg:min-h-full">
 				{#each noteViews as view (view.note.id)}
 					<article
-						class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2.5 shadow-resting transition-[border-color,background-color,opacity,top,box-shadow] duration-150 data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:opacity-55 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
+						class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,opacity,top,box-shadow] duration-150 data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:opacity-55 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
 						data-note={noteState(view)}
 						data-resolved={view.note.resolved || undefined}
 						style:--note-top={`${view.top}px`}

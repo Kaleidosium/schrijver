@@ -382,3 +382,230 @@ test('with Find open, the caret scrolls into view below the panel', async () => 
 		.poll(() => view.coordsAtPos(view.state.selection.main.head)?.top ?? 0)
 		.toBeGreaterThanOrEqual(panelBottom);
 });
+
+const rail = (name: 'outline' | 'notes') =>
+	document.querySelector<HTMLElement>(`[data-rail="${name}"]`) as HTMLElement;
+const railHeading = (name: 'outline' | 'notes') => rail(name).querySelector('h2') as HTMLElement;
+const outlineRows = () => Array.from(rail('outline').querySelectorAll<HTMLElement>('nav button'));
+function outlineRow(index: number): HTMLElement {
+	const row = outlineRows()[index];
+	if (!row) {
+		throw new Error(`Missing outline row ${index}`);
+	}
+	return row;
+}
+
+/** Where the element's first glyph starts, in the viewport. */
+function textStart(element: Element): number {
+	return element.getBoundingClientRect().left + (labelStart(element) ?? Number.NaN);
+}
+
+/** How far the element's text starts inside the rail's padding box. */
+function railTextInset(name: 'outline' | 'notes', element: Element): number {
+	const box = rail(name);
+	return textStart(element) - (box.getBoundingClientRect().left + box.clientLeft);
+}
+
+/** The top of the element's first line of glyphs. */
+function glyphTop(element: Element): number {
+	const range = document.createRange();
+	range.selectNodeContents(element);
+	return range.getClientRects()[0]?.top ?? Number.NaN;
+}
+
+/** Both rails open over a manuscript with a first- and a sixth-level heading, and one
+ * manuscript note. */
+async function openRails() {
+	await render(WriterWorkspace);
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	await expect.element(editor).toBeVisible();
+	const view = EditorView.findFromDOM(editor.element() as HTMLElement);
+	if (!view) {
+		throw new Error('Missing live manuscript editor');
+	}
+	view.dispatch({ changes: { from: 0, insert: '# One\n\nText.\n\n###### Six\n\nMore text.' } });
+	await toolbarButton('Outline').click();
+	await toolbarButton('Notes').click();
+	await expect.poll(() => outlineRows().length).toBe(2);
+	await page.getByRole('button', { name: 'Add manuscript note', exact: true }).click();
+	await expect.poll(() => rail('notes').querySelectorAll('article').length).toBe(1);
+}
+
+// Rails: `s` padding puts the headings and the outline row text on the bars' label line;
+// rows hang their 0.5rem padding into it and indent by one 2xs a level.
+for (const view of [
+	{ width: 360, edge: 16, level6: 48 },
+	{ width: 1280, edge: 20, level6: 58 }
+]) {
+	test(`rail text starts ${view.edge}px in, and outline level 6 sits at ${view.level6}px, at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await openRails();
+		for (const name of ['outline', 'notes'] as const) {
+			const style = getComputedStyle(rail(name));
+			for (const side of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const) {
+				expect(Number.parseFloat(style[side]), `${name} ${side}`).toBeCloseTo(view.edge, 1);
+			}
+			expect(railTextInset(name, railHeading(name)), `${name} heading`).toBeCloseTo(view.edge, 1);
+		}
+		const one = outlineRow(0);
+		const six = outlineRow(1);
+		expect(railTextInset('outline', one), 'level 1 row text').toBeCloseTo(view.edge, 1);
+		expect(labelStart(six), 'level 6 row').toBeCloseTo(view.level6, 1);
+		expect(glyphTop(railHeading('outline')), 'shared heading line').toBeCloseTo(
+			glyphTop(railHeading('notes')),
+			1
+		);
+		for (const name of ['outline', 'notes'] as const) {
+			expect(railHeading(name).getBoundingClientRect().height, `${name} header row`).toBeCloseTo(
+				28,
+				1
+			);
+		}
+	});
+}
+
+test('rail text starts within 2px of the toolbar label line at 850px', async () => {
+	await setViewport(850, 800);
+	await openRails();
+	const file = toolbarButton('File').element();
+	const labelLine = textStart(file) - toolbar().element().getBoundingClientRect().left;
+	for (const name of ['outline', 'notes'] as const) {
+		expect(
+			Math.abs(railTextInset(name, railHeading(name)) - labelLine),
+			`${name} heading`
+		).toBeLessThanOrEqual(2);
+	}
+	expect(
+		Math.abs(railTextInset('outline', outlineRow(0)) - labelLine),
+		'outline row'
+	).toBeLessThanOrEqual(2);
+});
+
+// "Add manuscript note" shares the header row in the 320px overlay rail and wraps
+// under "Notes" in the narrower docked rail.
+for (const view of [
+	{ width: 850, wraps: false },
+	{ width: 1032, wraps: true }
+]) {
+	test(`the notes header ${view.wraps ? 'wraps' : 'stays on one row'} at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await openRails();
+		const heading = railHeading('notes').getBoundingClientRect();
+		const add = page
+			.getByRole('button', { name: 'Add manuscript note', exact: true })
+			.element()
+			.getBoundingClientRect();
+		if (view.wraps) {
+			expect(add.top, 'button below the heading').toBeGreaterThanOrEqual(heading.bottom - 0.01);
+			expect(add.left, 'button under the heading').toBeCloseTo(heading.left, 1);
+		} else {
+			expect(add.top, 'button beside the heading').toBeCloseTo(heading.top, 1);
+		}
+	});
+}
+
+for (const view of [
+	{ width: 360, padding: 4 },
+	{ width: 1280, padding: 5 }
+]) {
+	test(`menus have ${view.padding}px of padding all round at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await render(WriterWorkspace);
+		await toolbarButton('View').click();
+		const style = getComputedStyle(page.getByRole('menu').element());
+		for (const side of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'] as const) {
+			expect(Number.parseFloat(style[side]), side).toBeCloseTo(view.padding, 1);
+		}
+	});
+}
+
+/** Every focusable control in the container, as the element that draws its ring: a
+ * CodeMirror field rings its `.cm-editor`. */
+function ringCarriers(container: Element): [string, Element][] {
+	return Array.from(
+		container.querySelectorAll<HTMLElement>('button, a[href], input, [contenteditable="true"]')
+	).map((control) => [
+		control.getAttribute('aria-label') ?? control.textContent?.trim() ?? control.tagName,
+		control.closest('.cm-editor') ?? control
+	]);
+}
+
+for (const width of [360, 850, 1032, 1280]) {
+	test(`every rail and menu control keeps 3px of ring room at ${width}px`, async () => {
+		await setViewport(width, 800);
+		await openRails();
+		const carriers = [...ringCarriers(rail('outline')), ...ringCarriers(rail('notes'))];
+		expect(carriers.length).toBeGreaterThan(4);
+		await toolbarButton('View').click();
+		const menu = page.getByRole('menu').element();
+		const items = Array.from(menu.querySelectorAll('[role^="menuitem"]')).map(
+			(item) => [item.textContent?.trim() ?? '', item] as [string, Element]
+		);
+		expect(items.length).toBeGreaterThan(0);
+		const cramped = [...carriers, ...items]
+			.map(([name, element]) => [name, ringRoom(element)] as const)
+			.filter(([, room]) => room < 3 - 0.01);
+		expect(cramped).toEqual([]);
+	});
+}
+
+/** The element's padding, block then inline. */
+function blockInline(element: Element): [number, number] {
+	const style = getComputedStyle(element);
+	return [Number.parseFloat(style.paddingTop), Number.parseFloat(style.paddingLeft)];
+}
+
+async function writeManuscript(text: string) {
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	await expect.element(editor).toBeVisible();
+	const view = EditorView.findFromDOM(editor.element() as HTMLElement);
+	if (!view) {
+		throw new Error('Missing live manuscript editor');
+	}
+	view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+}
+
+// Overlays take single sizes: the statistics popover `s`, the lint tooltip and the
+// footnote popover `2xs` block and `xs` inline.
+for (const view of [
+	{ width: 360, s: 16, '2xs': 8, xs: 12 },
+	{ width: 1280, s: 20, '2xs': 10, xs: 15 }
+]) {
+	test(`the statistics popover, lint tooltip and footnote popover take single sizes at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await render(WriterWorkspace);
+		await writeManuscript(
+			'In order to finish, a decision was made by the editor.[^1]\n\n[^1]: A note.'
+		);
+
+		await page.getByRole('button', { name: /manuscript statistics$/ }).click();
+		await expect.poll(() => document.querySelector('[data-popover-content]')).not.toBeNull();
+		const [statsBlock, statsInline] = blockInline(
+			document.querySelector('[data-popover-content]') as HTMLElement
+		);
+		expect(statsBlock, 'statistics block').toBeCloseTo(view.s, 1);
+		expect(statsInline, 'statistics inline').toBeCloseTo(view.s, 1);
+		await userEvent.keyboard('{Escape}');
+
+		await turnMenuRowOn('Style', /^Show style checks$/);
+		await expect.poll(() => document.querySelector('.cm-lintRange')).not.toBeNull();
+		await userEvent.hover(document.querySelector('.cm-lintRange') as HTMLElement);
+		await expect.poll(() => document.querySelector('.cm-tooltip-lint')).not.toBeNull();
+		const [lintBlock, lintInline] = blockInline(
+			document.querySelector('.cm-tooltip-lint') as HTMLElement
+		);
+		expect(lintBlock, 'lint block').toBeCloseTo(view['2xs'], 1);
+		expect(lintInline, 'lint inline').toBeCloseTo(view.xs, 1);
+
+		await toolbarButton('View').click();
+		await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+		await userEvent.keyboard('{Escape}');
+		await expect.poll(() => document.querySelector('a[data-footnote-ref]')).not.toBeNull();
+		await userEvent.hover(document.querySelector('a[data-footnote-ref]') as HTMLElement);
+		const footnote = page.getByRole('tooltip');
+		await expect.element(footnote).toBeVisible();
+		const [noteBlock, noteInline] = blockInline(footnote.element());
+		expect(noteBlock, 'footnote block').toBeCloseTo(view['2xs'], 1);
+		expect(noteInline, 'footnote inline').toBeCloseTo(view.xs, 1);
+	});
+}

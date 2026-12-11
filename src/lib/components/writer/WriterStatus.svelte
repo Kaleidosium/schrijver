@@ -281,7 +281,7 @@
 		</Popover.Trigger>
 		<Popover.Portal>
 			<WriterMenuContent kind="popover" align="end" side="top">
-				<div class="mb-3 flex items-center justify-between border-b border-rule pb-2.5">
+				<div class="mb-xs flex items-center justify-between border-b border-rule pb-2xs">
 					<span class="font-medium text-ink">Statistics</span>
 					<span class="flex items-center gap-1 text-step--1 font-medium text-muted">
 						<Clock size={12} aria-hidden="true" />
@@ -289,7 +289,7 @@
 					</span>
 				</div>
 
-				<div class="grid grid-cols-2 gap-x-3 gap-y-2 text-step--1">
+				<div class="grid grid-cols-2 gap-x-xs gap-y-2xs text-step--1">
 					<div class="flex items-baseline justify-between">
 						<span class="text-muted">Words</span>
 						<span class="font-mono font-medium tabular-nums">{documentStats.words.toLocaleString()}</span>
@@ -323,9 +323,9 @@
 				</div>
 
 				{#if selectionStats && (selectionStats.words > 0 || selectionStats.characters > 0)}
-					<div class="mt-3 border-t border-rule pt-2.5">
-						<WriterSectionLabel class="mb-1.5">Selection</WriterSectionLabel>
-						<div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-step--1">
+					<div class="mt-xs border-t border-rule pt-2xs">
+						<WriterSectionLabel class="mb-3xs">Selection</WriterSectionLabel>
+						<div class="grid grid-cols-2 gap-x-xs gap-y-2xs text-step--1">
 							<div class="flex items-baseline justify-between">
 								<span class="text-muted">Words</span>
 								<span class="font-mono font-medium tabular-nums">{selectionStats.words.toLocaleString()}</span>

@@ -14,7 +14,7 @@
 	const classes = $derived([
 		'group/menu z-50 max-w-[calc(100vw-1rem)] font-sans text-step-0 text-ink outline-none',
 		raisedFloat,
-		kind === 'popover' ? 'w-72 p-4' : compact ? 'min-w-48 px-1 py-1.5' : 'min-w-56 px-1 py-1.5'
+		kind === 'popover' ? 'w-72 p-s' : compact ? 'min-w-48 p-3xs' : 'min-w-56 p-3xs'
 	]);
 </script>
 

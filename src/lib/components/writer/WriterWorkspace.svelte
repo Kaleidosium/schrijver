@@ -2098,7 +2098,7 @@
         {#if readerMode && footnotePopover}
             <div
                 class={[
-                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-3 py-2.5 font-serif text-step-0 leading-relaxed text-ink transition-opacity duration-150",
+                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-xs py-2xs font-serif text-step-0 leading-relaxed text-ink transition-opacity duration-150",
                     raisedFloat,
                     footnotePopover.placement === "top"
                         ? "-translate-x-1/2 -translate-y-full"
