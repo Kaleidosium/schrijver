@@ -1,3 +1,4 @@
+import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
@@ -324,3 +325,60 @@ for (const width of [360, 850, 1032, 1280]) {
 		expect(cramped).toEqual([]);
 	});
 }
+
+// Scroll padding: the editor's runs on the shared fluid range, 40 → 56px. While Find is
+// open, the top padding clears the panel and 1rem more, so the caret lands below it.
+for (const view of [
+	{ width: 360, rest: 40, find: 93 },
+	{ width: 1280, rest: 56, find: 96 }
+]) {
+	test(`the scroller's scroll padding is ${view.rest}px, and ${view.find}px under Find, at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await openFind();
+		const scroller = document.querySelector('.cm-editor .cm-scroller') as HTMLElement;
+		expect(Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop), 'Find open').toBeCloseTo(
+			view.find,
+			1
+		);
+		await userEvent.keyboard('{Escape}');
+		await expect
+			.element(page.getByRole('textbox', { name: 'Find', exact: true }))
+			.not.toBeInTheDocument();
+		const style = getComputedStyle(scroller);
+		expect(Number.parseFloat(style.scrollPaddingTop), 'top, Find closed').toBeCloseTo(view.rest, 1);
+		expect(Number.parseFloat(style.scrollPaddingBottom), 'bottom, Find closed').toBeCloseTo(
+			view.rest,
+			1
+		);
+	});
+}
+
+test('with Find open, the caret scrolls into view below the panel', async () => {
+	await setViewport(1280, 800);
+	await openFind();
+	const editor = page
+		.getByRole('textbox', { name: 'Markdown manuscript' })
+		.element() as HTMLElement;
+	const view = EditorView.findFromDOM(editor);
+	if (!view) {
+		throw new Error('Missing live manuscript editor');
+	}
+	const paragraph = 'A paragraph in a longer manuscript.';
+	const lines = Array.from({ length: 60 }, () => paragraph);
+	view.dispatch({ changes: { from: 0, insert: lines.join('\n\n') } });
+	const panelBottom = (
+		document.querySelector('.cm-panels-top') as HTMLElement
+	).getBoundingClientRect().bottom;
+	// Put line 40 under the panel, with the caret on it.
+	const head = view.state.doc.line(40).from;
+	view.dispatch({ selection: { anchor: head } });
+	await expect.poll(() => view.coordsAtPos(head)).not.toBeNull();
+	const lineTop = view.coordsAtPos(head)?.top ?? 0;
+	view.scrollDOM.scrollTop += lineTop - view.scrollDOM.getBoundingClientRect().top - 30;
+	await expect.poll(() => view.coordsAtPos(head)?.top ?? 0).toBeLessThan(panelBottom);
+	view.focus();
+	await userEvent.keyboard('{ArrowRight}{ArrowLeft}');
+	await expect
+		.poll(() => view.coordsAtPos(view.state.selection.main.head)?.top ?? 0)
+		.toBeGreaterThanOrEqual(panelBottom);
+});

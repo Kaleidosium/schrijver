@@ -84,8 +84,13 @@ export const writerTheme = EditorView.theme({
 		fontFamily: 'inherit',
 		fontSize: 'calc(1.2rem * var(--editor-zoom-factor, 1))',
 		lineHeight: '1.75',
-		scrollPaddingBlock: 'clamp(2.5rem, 2rem + 1.5vw, 3.5rem)',
+		scrollPaddingBlock: 'var(--editor-scroll-space)',
 		transition: 'padding 150ms ease'
+	},
+	// Set here rather than as a utility on the host: a layered utility loses to the
+	// unlayered `scrollPaddingBlock` above.
+	'&:has(.cm-panels-top .cm-search) .cm-scroller': {
+		scrollPaddingTop: 'calc(var(--search-panel-height) + 1rem)'
 	},
 	'.cm-content': {
 		flex: '0 1 70ch',

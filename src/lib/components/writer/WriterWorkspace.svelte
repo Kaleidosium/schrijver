@@ -2125,7 +2125,6 @@
         <div
             class={[
                 "h-full min-h-0",
-                searchOpen && "[&_.cm-scroller]:scroll-pt-[calc(var(--search-panel-height)+1rem)]",
                 outlineOpen && "lg:[&_.cm-scroller]:pl-rail",
                 notesOpen && "lg:[&_.cm-scroller]:pr-rail",
                 readerMode && "hidden",
