@@ -122,7 +122,7 @@
     import { planHemingwayTransaction, resolvedAnnotationPassages, projectNoteAnchor, projectFocusRanges } from "#lib/writer-editor-rules.js";
 
     import { createWriterPreferences, DEFAULT_ZOOM } from "./writer-preferences";
-    import { raisedFloat } from "./writer-styles";
+    import { focusRing, raisedFloat } from "./writer-styles";
 
     const sentenceSegmentation = resolveSentenceSegmentation();
     const RECOVERY_KEY = "schrijver:recovery:v1";
@@ -1952,7 +1952,7 @@
 
 <a
 	href="#writing-surface"
-	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:border focus:border-rule focus:bg-paper focus:px-3 focus:py-1.5 focus:font-sans focus:text-[0.78rem] focus:font-medium focus:text-accent-ink focus:shadow-floating focus:outline-2 focus:outline-accent"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:border focus:border-rule focus:bg-paper focus:px-3 focus:py-1.5 focus:font-sans focus:text-[0.78rem] focus:font-medium focus:text-accent-ink focus:shadow-floating {focusRing}"
 >
 	Skip to writing surface
 </a>
@@ -1967,7 +1967,7 @@
         <div class="flex min-w-0 max-w-full items-center gap-2">
             <span class="min-w-0 truncate" title={displayName}>{displayName}</span>
             {#if saveStatus}<span aria-hidden="true">·</span>{/if}
-            <span class={saveStatus ? "shrink-0 text-accent-ink" : "sr-only"} data-testid="save-status" role="status" aria-live="polite">{saveStatus}</span>
+            <span class={saveStatus ? "shrink-0 text-ink" : "sr-only"} data-testid="save-status" role="status" aria-live="polite">{saveStatus}</span>
             {#if actionLabel}<span aria-hidden="true">·</span>{/if}
             <span class={actionLabel ? "shrink-0" : "sr-only"} aria-live="polite" title={actionStatus || undefined}><span aria-hidden="true">{actionLabel}</span><span id="writer-file-status" aria-label="File status" class="sr-only">{actionStatus}</span></span>
         </div>

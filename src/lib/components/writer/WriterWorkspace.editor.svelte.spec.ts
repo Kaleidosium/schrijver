@@ -418,7 +418,7 @@ for (const tool of ['Syntax', 'Style'] as const) {
 		expect(analyze.mock.calls[2]?.[0]).toBe('A very good draft. More writing.');
 		await expect.element(retry).not.toBeInTheDocument();
 		expect(control.element().querySelector('svg')).not.toBeNull();
-		await expect.poll(() => getComputedStyle(control.element()).color).toBe('rgb(19, 99, 89)');
+		await expect.poll(() => getComputedStyle(control.element()).color).toBe('rgb(253, 253, 251)');
 		analyze
 			.mockRejectedValueOnce(new Error('Injected later failure'))
 			.mockRejectedValueOnce(new Error('Injected repeated later failure'));

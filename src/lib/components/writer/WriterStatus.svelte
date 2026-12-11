@@ -321,7 +321,7 @@
 			<WriterMenuContent kind="popover" align="end" side="top">
 				<div class="mb-3 flex items-center justify-between border-b border-rule pb-2.5">
 					<span class="font-medium text-ink">Statistics</span>
-					<span class="flex items-center gap-1 text-[0.72rem] font-medium text-accent-ink">
+					<span class="flex items-center gap-1 text-[0.72rem] font-medium text-muted">
 						<Clock size={12} aria-hidden="true" />
 						{documentStats.readingTime}
 					</span>

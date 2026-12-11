@@ -2,6 +2,12 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
+import {
+	computedColour as computed,
+	focusRingOutline,
+	outline,
+	paint
+} from './writer-test-measure';
 import layoutCss from '../../../routes/layout.css?raw';
 import '../../../routes/layout.css';
 
@@ -226,17 +232,6 @@ for (const width of [360, 1280]) {
 	});
 }
 
-// A token as the browser computes it for one property, read off a probe so the
-// serialisation matches the element it is compared with.
-function computed(property: 'backgroundColor' | 'color', value: string): string {
-	const probe = document.createElement('div');
-	probe.style[property] = value;
-	document.body.append(probe);
-	const result = getComputedStyle(probe)[property];
-	probe.remove();
-	return result;
-}
-
 // Every element under a row that paints its own text, except key caps, which sit on
 // their own page surface.
 function textElements(row: Element): Element[] {
@@ -394,4 +389,326 @@ test('the chrome sits on two surfaces with one translucency each', async () => {
 		expect(field, name).not.toBeNull();
 		expect(getComputedStyle(field as Element).backgroundColor, name).toBe(pageColour);
 	}
+});
+
+// ---- On, hover, open and focus ----------------------------------------------------
+
+const ON_TOGGLES = ['Outline', 'Notes', 'Hemingway', 'Find'] as const;
+const ON_TRIGGERS = ['Focus', 'Syntax', 'Style'] as const;
+const SEARCH_OPTIONS = ['Match case', 'Match whole word', 'Use regular expression'] as const;
+
+const toolbarButton = (name: string) =>
+	page
+		.getByLabelText('Writing controls', { exact: true })
+		.getByRole('button', { name, exact: true });
+const searchOption = (name: string) => page.getByRole('button', { name, exact: true });
+
+/** Keyboard modality, so the programmatic focus that follows matches :focus-visible. */
+async function keyboardFocus(element: HTMLElement): Promise<void> {
+	await userEvent.keyboard('{Shift}');
+	element.focus();
+	await expect.poll(() => element.matches(':focus-visible')).toBe(true);
+}
+
+/** Move the pointer and focus off every control. */
+async function rest(): Promise<void> {
+	await userEvent.hover(page.getByLabelText('Manuscript header').element());
+	(document.activeElement as HTMLElement | null)?.blur();
+}
+
+async function turnMenuRowOn(trigger: string, row: RegExp): Promise<void> {
+	await toolbarButton(trigger).click();
+	await page
+		.getByRole('menu')
+		.getByRole(row.source.includes('Typewriter') ? 'menuitemcheckbox' : 'menuitem', { name: row })
+		.click();
+	if (document.querySelector('[role="menu"]')) {
+		await userEvent.keyboard('{Escape}');
+	}
+	await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+}
+
+/** Turn on every toolbar toggle and trigger, then every search option. */
+async function turnEverythingOn(): Promise<void> {
+	await turnMenuRowOn('Focus', /^Typewriter mode/);
+	await turnMenuRowOn('Syntax', /^Show syntax$/);
+	await turnMenuRowOn('Style', /^Enable style checks$/);
+	for (const name of ON_TOGGLES) {
+		await toolbarButton(name).click();
+	}
+	for (const name of SEARCH_OPTIONS) {
+		await searchOption(name).click();
+	}
+	for (const name of [...ON_TOGGLES, ...ON_TRIGGERS]) {
+		await expect.element(toolbarButton(name)).toHaveAttribute('data-mode', 'on');
+	}
+	for (const name of SEARCH_OPTIONS) {
+		await expect.element(searchOption(name)).toHaveAttribute('aria-pressed', 'true');
+	}
+	await rest();
+}
+
+for (const width of [360, 1280]) {
+	test(`every on control is the solid chip at rest, focused, hovered and open at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await userEvent.type(
+			page.getByRole('textbox', { name: 'Markdown manuscript' }),
+			'The old writer quickly wrote the sentence.'
+		);
+		await turnEverythingOn();
+		const chip = {
+			background: computed('backgroundColor', 'var(--color-on-fill)'),
+			border: computed('borderTopColor', 'var(--color-on-border)'),
+			text: computed('color', 'var(--color-on-text)'),
+			decoration: 'none'
+		};
+		const washed = {
+			...chip,
+			background: computed('backgroundColor', 'var(--color-on-fill-washed)')
+		};
+		const ring = focusRingOutline();
+		const controls = [
+			...[...ON_TOGGLES, ...ON_TRIGGERS].map(
+				(name) => [name, toolbarButton(name).element()] as const
+			),
+			...SEARCH_OPTIONS.map((name) => [name, searchOption(name).element()] as const)
+		];
+
+		for (const [name, control] of controls) {
+			await expect.poll(() => paint(control), { message: `${name} at rest` }).toEqual(chip);
+			await expect.poll(() => outline(control), { message: `${name} at rest` }).toBe('none');
+
+			await keyboardFocus(control as HTMLElement);
+			await expect.poll(() => paint(control), { message: `${name} focused` }).toEqual(chip);
+			await expect.poll(() => outline(control), { message: `${name} focused` }).toBe(ring);
+			await rest();
+
+			await userEvent.hover(control);
+			await expect.poll(() => paint(control), { message: `${name} hovered` }).toEqual(washed);
+			await rest();
+		}
+
+		for (const name of ON_TRIGGERS) {
+			const trigger = toolbarButton(name).element();
+			await toolbarButton(name).click();
+			await expect.element(page.getByRole('menu')).toBeVisible();
+			expect(trigger.getAttribute('data-state'), name).toBe('open');
+			await expect.poll(() => paint(trigger), { message: `${name} open` }).toEqual(washed);
+			await userEvent.keyboard('{Escape}');
+			await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+			await rest();
+		}
+	});
+
+	test(`an off control is the wash and ink when hovered or open, and only rings when focused, at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await toolbarButton('Find').click();
+		await expect.element(page.getByRole('textbox', { name: 'Find', exact: true })).toBeVisible();
+		await rest();
+		const quiet = {
+			background: 'rgba(0, 0, 0, 0)',
+			border: 'rgba(0, 0, 0, 0)',
+			text: computed('color', 'var(--color-muted)'),
+			decoration: 'none'
+		};
+		const washed = {
+			...quiet,
+			background: computed('backgroundColor', 'var(--color-wash)'),
+			text: computed('color', 'var(--color-ink)')
+		};
+		const ring = focusRingOutline();
+		const controls = [
+			['Hemingway', toolbarButton('Hemingway').element()],
+			['Style', toolbarButton('Style').element()],
+			['Match whole word', searchOption('Match whole word').element()],
+			['Next match', page.getByRole('button', { name: 'Next match', exact: true }).element()]
+		] as const;
+
+		for (const [name, control] of controls) {
+			await expect.poll(() => paint(control), { message: `${name} at rest` }).toEqual(quiet);
+			await userEvent.hover(control);
+			await expect.poll(() => paint(control), { message: `${name} hovered` }).toEqual(washed);
+			await rest();
+			await keyboardFocus(control as HTMLElement);
+			await expect.poll(() => paint(control), { message: `${name} focused` }).toEqual(quiet);
+			await expect.poll(() => outline(control), { message: `${name} focused` }).toBe(ring);
+			await rest();
+		}
+
+		// A toggle's tooltip states are not "open": keyboard focus opens its tooltip
+		// at once, and the toggle still draws only the ring.
+		const hemingway = toolbarButton('Hemingway').element() as HTMLElement;
+		await keyboardFocus(hemingway);
+		await expect.poll(() => document.querySelector('[data-tooltip-content]')).not.toBeNull();
+		expect(hemingway.getAttribute('data-state')).toBe('instant-open');
+		await expect
+			.poll(() => paint(hemingway), { message: 'Hemingway with its tooltip open' })
+			.toEqual(quiet);
+		await expect.poll(() => outline(hemingway)).toBe(ring);
+		await rest();
+
+		const style = toolbarButton('Style').element();
+		await toolbarButton('Style').click();
+		await expect.element(page.getByRole('menu')).toBeVisible();
+		expect(style.getAttribute('data-state')).toBe('open');
+		await expect.poll(() => paint(style), { message: 'Style open' }).toEqual(washed);
+		await userEvent.keyboard('{Escape}');
+	});
+}
+
+test('the focus ring appears on every focusable kind', async () => {
+	vi.stubGlobal('showDirectoryPicker', undefined);
+	await render(WriterWorkspace);
+	const ring = focusRingOutline();
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	const expectRing = async (name: string, element: Element | null | undefined) => {
+		expect(element, name).toBeTruthy();
+		await keyboardFocus(element as HTMLElement);
+		await expect.poll(() => outline(element as Element), { message: name }).toBe(ring);
+		await rest();
+	};
+
+	await expectRing(
+		'skip link',
+		page.getByRole('link', { name: 'Skip to writing surface' }).element()
+	);
+	await expectRing('toolbar button', toolbarButton('File').element());
+	await expectRing(
+		'action bar button',
+		page.getByRole('button', { name: 'Bold', exact: true }).element()
+	);
+
+	await userEvent.type(editor, '# Opening{Enter}{Enter}Selected passage');
+	await userEvent.keyboard('{Shift>}{Home}{/Shift}');
+	await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+	await expect.element(page.getByRole('textbox', { name: /^Annotation on/ })).toHaveFocus();
+	await expectRing(
+		'annotation jump',
+		page.getByRole('button', { name: /^Jump to annotation/ }).element()
+	);
+	await toolbarButton('Outline').click();
+	await expectRing('outline row', document.querySelector('[data-rail="outline"] nav button'));
+
+	await toolbarButton('Find').click();
+	await expectRing('search option', searchOption('Match case').element());
+	await expectRing('search action', page.getByRole('button', { name: 'Next match' }).element());
+	await toolbarButton('Find').click();
+});
+
+test('reader links and footnote references take the focus ring', async () => {
+	vi.stubGlobal('showDirectoryPicker', undefined);
+	await render(WriterWorkspace);
+	const ring = focusRingOutline();
+	await page
+		.getByLabelText('Open files', { exact: true })
+		.upload([
+			new File(
+				['Read [the guide](https://example.com/guide) and a note.[^1]\n\n[^1]: The note.'],
+				'links.txt',
+				{ type: 'text/plain' }
+			),
+			new File(
+				[JSON.stringify({ version: 1, projectId: 'links', markdownFile: 'links.txt', notes: [] })],
+				'links.schrijver.json',
+				{ type: 'application/json' }
+			)
+		]);
+	await expect.poll(() => document.body.textContent).toContain('the guide');
+	await page.getByRole('button', { name: 'View', exact: true }).click();
+	await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('article')).toBeVisible();
+	const article = page.getByRole('article').element();
+	await expect.poll(() => article.querySelector('a[data-footnote-ref]')).not.toBeNull();
+	for (const [name, link] of [
+		['reader link', article.querySelector('a[href^="https:"]')],
+		['footnote reference', article.querySelector('a[data-footnote-ref]')]
+	] as const) {
+		expect(link, name).not.toBeNull();
+		await keyboardFocus(link as HTMLElement);
+		await expect.poll(() => outline(link as Element), { message: name }).toBe(ring);
+	}
+});
+
+test('the Open manuscript cards take the focus ring', async () => {
+	const root = await navigator.storage.getDirectory();
+	const name = `presentation-${crypto.randomUUID()}`;
+	const folder = await root.getDirectoryHandle(name, { create: true });
+	for (const file of ['story-alpha.md', 'story-beta.md']) {
+		const stream = await (await folder.getFileHandle(file, { create: true })).createWritable();
+		await stream.write('Text');
+		await stream.close();
+	}
+	vi.stubGlobal('showDirectoryPicker', vi.fn().mockResolvedValue(folder));
+	try {
+		await render(WriterWorkspace);
+		await toolbarButton('File').click();
+		await page.getByRole('menuitem', { name: /^Open folder/ }).click();
+		const card = page.getByRole('dialog').getByRole('button', { name: 'story-alpha.md' });
+		await expect.element(card).toBeVisible();
+		await keyboardFocus(card.element() as HTMLElement);
+		await expect.poll(() => outline(card.element())).toBe(focusRingOutline());
+	} finally {
+		await root.removeEntry(name, { recursive: true });
+	}
+});
+
+test('fields ring on any focus and keep their rule border', async () => {
+	vi.stubGlobal('showDirectoryPicker', undefined);
+	await render(WriterWorkspace);
+	const ring = focusRingOutline();
+	const rule = computed('borderTopColor', 'var(--color-rule)');
+	const expectField = async (name: string, field: Element | null) => {
+		expect(field, name).not.toBeNull();
+		await expect.poll(() => outline(field as Element), { message: name }).toBe(ring);
+		expect(getComputedStyle(field as Element).borderTopColor, name).toBe(rule);
+	};
+
+	await toolbarButton('Find').click();
+	await page.getByRole('textbox', { name: 'Find', exact: true }).click();
+	await expectField('find field', document.querySelector('.cm-search-input-box'));
+	// An option inside the box holding focus doesn't ring the field.
+	await keyboardFocus(searchOption('Match case').element() as HTMLElement);
+	await expect
+		.poll(() => outline(document.querySelector('.cm-search-input-box') as Element), {
+			message: 'find field'
+		})
+		.toBe('none');
+	await page.getByRole('textbox', { name: 'Replace', exact: true }).click();
+	await expectField('replace field', document.querySelector('.cm-replace-input-box'));
+	await toolbarButton('Find').click();
+
+	await toolbarButton('Notes').click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	const note = page.getByRole('textbox', { name: 'Manuscript note', exact: true });
+	await rest();
+	await note.click();
+	await expectField('note editor', note.element().closest('.cm-editor'));
+
+	await userEvent.type(page.getByRole('textbox', { name: 'Markdown manuscript' }), 'Draft');
+	await toolbarButton('File').click();
+	await page.getByRole('menuitem', { name: /^Download manuscript/ }).click();
+	const input = page.getByRole('dialog').getByRole('textbox', { name: 'File name' });
+	await input.click();
+	await expectField('dialog field', input.element());
+});
+
+test('the save status is ink and the reading time muted', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(
+		page.getByRole('textbox', { name: 'Markdown manuscript' }),
+		'Some words here.'
+	);
+	const status = page.getByTestId('save-status');
+	await expect.poll(() => status.element().textContent?.trim()).not.toBe('');
+	expect(getComputedStyle(status.element()).color).toBe(computed('color', 'var(--color-ink)'));
+
+	await page.getByRole('button', { name: /manuscript statistics$/ }).click();
+	const readingTime = page.getByText('Statistics', { exact: true }).element().nextElementSibling;
+	expect(readingTime?.textContent).toMatch(/\d/);
+	expect(getComputedStyle(readingTime as Element).color).toBe(
+		computed('color', 'var(--color-muted)')
+	);
 });

@@ -6,6 +6,7 @@
 	import { Dialog } from 'bits-ui';
 	import { commandHelp } from './writer-commands';
 	import type { NoteView } from './writer-types';
+	import { focusRing } from './writer-styles';
 	import WriterNoteEditor from './WriterNoteEditor.svelte';
 
 	interface Props {
@@ -85,7 +86,7 @@
 				{#each outline as item (item.id)}
 					<button
 						aria-label={`Jump to heading: ${item.label}`}
-						class="w-full truncate rounded-control border-0 bg-transparent py-1.5 pr-2 text-left text-[0.8rem] text-muted cursor-pointer hover:bg-wash hover:text-ink focus-visible:bg-paper focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1 transition-colors"
+						class={['w-full truncate rounded-control border-0 bg-transparent py-1.5 pr-2 text-left text-[0.8rem] text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
 						style:padding-left={`calc(0.4rem + ${(item.level - 1) * 0.65}rem)`}
 						type="button"
 						onclick={() => onJumpToHeading(item)}
@@ -141,7 +142,8 @@
 							<button
 								aria-label={controlName('Jump to', view)}
 								class={[
-									'truncate border-0 bg-transparent p-0 text-left text-[0.7rem] text-muted cursor-pointer hover:text-accent-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1',
+									'truncate border-0 bg-transparent p-0 text-left text-[0.7rem] text-muted cursor-pointer hover:text-ink',
+									focusRing,
 									view.orphaned && 'text-mark'
 								]}
 								type="button"

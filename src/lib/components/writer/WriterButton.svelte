@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Toolbar } from 'bits-ui';
 	import type { Snippet } from 'svelte';
+	import { focusRing } from './writer-styles';
 
 	interface Props extends Omit<Toolbar.ButtonProps, 'children' | 'child'> {
 		readonly children: Snippet;
@@ -8,7 +9,6 @@
 		readonly variant?: 'quiet' | 'secondary' | 'primary';
 		readonly size?: 'control' | 'compact' | 'icon' | 'action';
 		readonly active?: boolean;
-		readonly activeAppearance?: 'background' | 'underline';
 		readonly destructive?: boolean;
 	}
 
@@ -18,7 +18,6 @@
 		variant = 'secondary',
 		size = 'control',
 		active = false,
-		activeAppearance = 'background',
 		destructive = false,
 		ref = $bindable(null),
 		type = 'button',
@@ -27,24 +26,31 @@
 	}: Props = $props();
 
 	const sizes = {
-		control: 'h-(--size-control) min-h-(--size-control) gap-1.5 px-2',
-		compact: 'h-(--size-control) min-h-(--size-control) gap-1 px-1.5',
-		icon: 'size-control min-h-(--size-control)',
-		action: 'min-h-8 gap-1.5 px-3.5 py-1.5'
+		control: 'h-(--size-control) min-h-(--size-control) gap-1.5 px-control-inline leading-none whitespace-nowrap',
+		compact: 'h-(--size-control) min-h-(--size-control) gap-1 px-1.5 leading-none whitespace-nowrap',
+		icon: 'size-control min-h-(--size-control) leading-none whitespace-nowrap',
+		action: 'min-h-8 max-w-full gap-1.5 px-3.5 py-1.5 text-center leading-tight'
 	};
+	// On is the solid chip from the on tokens. Its hover and open are explicit
+	// data-[mode=on] rules, so no state depends on Tailwind's emit order.
+	const quiet = [
+		'border-transparent bg-transparent text-muted',
+		'hover:bg-wash hover:text-ink data-[state=open]:bg-wash data-[state=open]:text-ink',
+		'data-[mode=on]:border-(--color-on-border) data-[mode=on]:bg-(--color-on-fill) data-[mode=on]:text-(--color-on-text)',
+		'data-[mode=on]:hover:bg-(--color-on-fill-washed) data-[mode=on]:hover:text-(--color-on-text)',
+		'data-[mode=on]:data-[state=open]:bg-(--color-on-fill-washed) data-[mode=on]:data-[state=open]:text-(--color-on-text)'
+	].join(' ');
 	const classes = $derived([
-		'group inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border font-sans text-[0.78rem] font-medium leading-none whitespace-nowrap transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-1 disabled:pointer-events-none disabled:opacity-40',
+		'group inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border font-sans text-[0.78rem] font-medium transition-colors select-none disabled:pointer-events-none disabled:opacity-40',
+		focusRing,
 		sizes[size],
-		variant === 'quiet' && 'border-transparent bg-transparent text-muted hover:border-rule hover:bg-wash hover:text-accent-ink focus-visible:border-rule focus-visible:bg-paper focus-visible:text-accent-ink focus-visible:outline-accent data-[state=open]:border-rule data-[state=open]:bg-wash data-[state=open]:text-accent-ink data-[mode=on]:text-accent-ink',
-		variant === 'quiet' && (activeAppearance === 'underline'
-			? 'data-[mode=on]:underline data-[mode=on]:decoration-1 data-[mode=on]:underline-offset-4'
-			: 'data-[mode=on]:border-rule data-[mode=on]:bg-paper'),
+		variant === 'quiet' && quiet,
 		variant === 'primary' && (destructive
-			? 'border-mark bg-mark text-paper hover:opacity-90 focus-visible:outline-mark'
-			: 'border-accent bg-accent text-paper hover:border-accent-ink hover:bg-accent-ink focus-visible:outline-accent'),
+			? 'border-mark bg-mark text-paper hover:opacity-90'
+			: 'border-accent bg-accent text-paper hover:border-accent-ink hover:bg-accent-ink'),
 		variant === 'secondary' && (destructive
-			? 'border-rule bg-paper text-mark hover:border-mark/40 hover:bg-mark/5 focus-visible:border-mark focus-visible:outline-mark'
-			: 'border-rule bg-paper text-muted hover:border-accent hover:text-accent-ink focus-visible:border-accent focus-visible:text-accent-ink focus-visible:outline-accent'),
+			? 'border-rule bg-paper text-mark hover:border-mark/40 hover:bg-mark/5'
+			: 'border-rule bg-paper text-muted hover:border-accent hover:text-ink'),
 		className
 	]);
 </script>

@@ -2,6 +2,7 @@
 	import WriterButton from './WriterButton.svelte';
 	import { Dialog } from 'bits-ui';
 	import type { PendingWriterDialog } from '#lib/writer-browser.js';
+	import { focusRing } from './writer-styles';
 
 	let { pending, pickerAvailable, onAnswer, onClose }: {
 		readonly pending: PendingWriterDialog | undefined;
@@ -69,7 +70,7 @@
 								required
 								name="fileName"
 								aria-label="File name"
-								class="mt-4 w-full rounded-control border border-rule bg-page px-3.5 py-2 text-step-0 leading-[1.43] text-ink outline-none transition-colors placeholder:text-muted/60 focus:border-accent focus:ring-1 focus:ring-accent"
+								class="mt-4 w-full rounded-control border border-rule bg-page px-3.5 py-2 text-step-0 leading-[1.43] text-ink transition-colors placeholder:text-muted/60 focus:outline-(length:--ring-width) focus:outline-offset-(--ring-offset) focus:outline-ring"
 								placeholder={request.defaultValue}
 								value={titleOf(request.defaultValue)}
 							/>
@@ -93,7 +94,7 @@
 						{#each request.candidates as candidate (candidate.name)}
 							<button
 								type="button"
-								class="group flex flex-col rounded-surface border border-rule bg-page p-3.5 text-left transition-colors cursor-pointer hover:border-accent focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
+								class={['group flex flex-col rounded-surface border border-rule bg-page p-3.5 text-left transition-colors cursor-pointer hover:border-accent', focusRing]}
 								onclick={() => answer(candidate.name)}
 								aria-label={candidate.name}
 							>

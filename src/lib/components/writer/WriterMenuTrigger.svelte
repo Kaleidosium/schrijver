@@ -30,7 +30,6 @@
 	variant={failed ? 'secondary' : 'quiet'}
 	size={compact ? 'compact' : 'control'}
 	active={active && !failed}
-	activeAppearance="underline"
 	destructive={failed}
 >
 	{@render children()}

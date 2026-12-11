@@ -30,12 +30,15 @@ export const writerNoteTheme = EditorView.theme({
 		width: '100%',
 		minHeight: '4.5rem',
 		backgroundColor: 'var(--color-page)',
+		border: '1px solid var(--color-rule)',
+		borderRadius: 'var(--radius-control)',
+		padding: 'var(--spacing-3xs) var(--spacing-2xs)',
 		color: 'var(--color-ink)',
 		fontSize: '0.82rem'
 	},
 	'&.cm-focused': {
-		boxShadow: 'inset 0 -1px var(--color-accent)',
-		outline: 'none'
+		outline: 'var(--ring-width) solid var(--color-ring)',
+		outlineOffset: 'var(--ring-offset)'
 	},
 	'.cm-scroller': {
 		overflow: 'auto',
@@ -170,9 +173,9 @@ export const writerTheme = EditorView.theme({
 		padding: '0 0.25rem 0 0.55rem',
 		transition: 'border-color 0.12s, box-shadow 0.12s'
 	},
-	'.cm-search-input-box:focus-within': {
-		borderColor: 'var(--color-accent)',
-		boxShadow: '0 0 0 1px var(--color-accent)'
+	'.cm-search-input-box:has(.cm-search-input-field:focus)': {
+		outline: 'var(--ring-width) solid var(--color-ring)',
+		outlineOffset: 'var(--ring-offset)'
 	},
 	'.cm-search-input-field': {
 		flex: '1 1 0%',
@@ -219,13 +222,17 @@ export const writerTheme = EditorView.theme({
 		color: 'var(--color-ink)'
 	},
 	'.cm-search-toggle-btn[aria-pressed="true"]': {
-		backgroundColor: 'color-mix(in srgb, var(--color-accent) 15%, var(--color-paper))',
-		borderColor: 'color-mix(in srgb, var(--color-accent) 45%, var(--color-rule))',
-		color: 'var(--color-accent-ink)'
+		backgroundColor: 'var(--color-on-fill)',
+		borderColor: 'var(--color-on-border)',
+		color: 'var(--color-on-text)'
+	},
+	'.cm-search-toggle-btn[aria-pressed="true"]:hover': {
+		backgroundColor: 'var(--color-on-fill-washed)',
+		color: 'var(--color-on-text)'
 	},
 	'.cm-search-toggle-btn:focus-visible': {
-		outline: '2px solid var(--color-accent)',
-		outlineOffset: '1px'
+		outline: 'var(--ring-width) solid var(--color-ring)',
+		outlineOffset: 'var(--ring-offset)'
 	},
 	'.cm-search-toggle-word .cm-search-word-label': {
 		borderBottom: '1.5px solid currentColor',
@@ -260,14 +267,11 @@ export const writerTheme = EditorView.theme({
 	},
 	'.cm-search-action-btn:hover': {
 		backgroundColor: 'var(--color-wash)',
-		borderColor: 'var(--color-rule)',
-		color: 'var(--color-accent-ink)'
+		color: 'var(--color-ink)'
 	},
 	'.cm-search-action-btn:focus-visible': {
-		outline: '2px solid var(--color-accent)',
-		outlineOffset: '1px',
-		backgroundColor: 'var(--color-paper)',
-		borderColor: 'var(--color-rule)'
+		outline: 'var(--ring-width) solid var(--color-ring)',
+		outlineOffset: 'var(--ring-offset)'
 	},
 	'.cm-search-action-btn[disabled]': {
 		cursor: 'default',
