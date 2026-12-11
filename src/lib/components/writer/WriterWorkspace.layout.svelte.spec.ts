@@ -161,6 +161,11 @@ for (const view of [
 			'File label'
 		).toBeCloseTo(view.inset + 9, 1);
 		const heading = actionBar().getByRole('button', { name: 'Heading options' }).element();
+		// The three group dividers keep their 1px even where the action bar scrolls.
+		const dividers = Array.from(clippingAncestor(heading).children).filter(
+			(child) => child.tagName === 'SPAN' && child.getAttribute('aria-hidden') === 'true'
+		);
+		expect(dividers.map((divider) => divider.getBoundingClientRect().width)).toEqual([1, 1, 1]);
 		expect(heading.getBoundingClientRect().left, 'Heading options box').toBeCloseTo(view.inset, 1);
 	});
 }
