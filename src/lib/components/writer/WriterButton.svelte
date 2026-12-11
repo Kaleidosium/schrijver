@@ -41,7 +41,7 @@
 		'data-[mode=on]:data-[state=open]:bg-(--color-on-fill-washed) data-[mode=on]:data-[state=open]:text-(--color-on-text)'
 	].join(' ');
 	const classes = $derived([
-		'group inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border font-sans text-[0.78rem] font-medium transition-colors select-none disabled:pointer-events-none disabled:opacity-40',
+		'group inline-flex shrink-0 cursor-pointer items-center justify-center rounded-control border font-sans text-step--1 font-medium transition-colors select-none disabled:pointer-events-none disabled:opacity-40',
 		focusRing,
 		sizes[size],
 		variant === 'quiet' && quiet,

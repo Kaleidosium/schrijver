@@ -7,7 +7,9 @@
 	import { commandHelp } from './writer-commands';
 	import type { NoteView } from './writer-types';
 	import { focusRing } from './writer-styles';
+	import WriterKbd from './WriterKbd.svelte';
 	import WriterNoteEditor from './WriterNoteEditor.svelte';
+	import WriterSectionLabel from './WriterSectionLabel.svelte';
 
 	interface Props {
 		readonly activeNoteId?: string | undefined;
@@ -80,13 +82,13 @@
 {#if outlineOpen}
 	<aside
 		class={[
-			'absolute bottom-0 left-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-r border-rule bg-page-translucent p-s font-sans text-[0.8rem] text-muted shadow-overlay backdrop-blur-translucent transition-[top] duration-150 lg:w-rail lg:shadow-none',
+			'absolute bottom-0 left-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-r border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent transition-[top] duration-150 lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
 		aria-label="Outline"
 		data-rail="outline"
 	>
-		<h2 class="mb-xs text-[0.72rem] font-bold tracking-wider text-ink uppercase">Outline</h2>
+		<WriterSectionLabel as="h2" class="mb-xs">Outline</WriterSectionLabel>
 		{#if outline.length === 0}
 			<p class="m-0 leading-relaxed">Headings appear here as you write.</p>
 		{:else}
@@ -94,7 +96,7 @@
 				{#each outline as item (item.id)}
 					<button
 						aria-label={`Jump to heading: ${item.label}`}
-						class={['w-full truncate rounded-control border-0 bg-transparent py-1.5 pr-2 text-left text-[0.8rem] text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
+						class={['w-full truncate rounded-control border-0 bg-transparent py-1.5 pr-2 text-left text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
 						style:padding-left={`calc(0.4rem + ${(item.level - 1) * 0.65}rem)`}
 						type="button"
 						onclick={() => onJumpToHeading(item)}
@@ -110,16 +112,14 @@
 {#if notesOpen}
 	<aside
 		class={[
-			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page-translucent px-xs py-s font-sans text-[0.8rem] text-muted shadow-overlay backdrop-blur-translucent transition-[top] duration-150 lg:w-rail lg:shadow-none',
+			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page-translucent px-xs py-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent transition-[top] duration-150 lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
 		aria-label="Notes"
 		data-rail="notes"
 	>
 		<div class="mb-xs flex items-center justify-between gap-xs">
-			<h2 class="shrink-0 text-[0.72rem] font-bold tracking-wider text-ink uppercase whitespace-nowrap">
-				Notes
-			</h2>
+			<WriterSectionLabel as="h2" class="shrink-0">Notes</WriterSectionLabel>
 			{#if onAddNote}
 				<WriterButton
 					type="button"
@@ -146,7 +146,7 @@
 							<button
 								aria-label={controlName('Jump to', view)}
 								class={[
-									'truncate border-0 bg-transparent p-0 text-left text-[0.7rem] cursor-pointer',
+									'truncate border-0 bg-transparent p-0 text-left text-step--1 cursor-pointer',
 									view.orphaned ? 'text-mark' : 'text-muted hover:text-ink',
 									focusRing
 								]}
@@ -156,7 +156,7 @@
 								{view.label}
 							</button>
 						{:else}
-							<span class="truncate text-[0.7rem] font-medium text-muted">
+							<span class="truncate text-step--1 font-medium text-muted">
 								{view.label}
 							</span>
 						{/if}
@@ -209,7 +209,7 @@
 			class="fixed top-1/2 left-1/2 z-51 max-h-[min(38rem,calc(100svh-2rem))] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto overscroll-contain rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none"
 		>
 			<header class="flex items-center justify-between gap-s">
-				<Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty">Keyboard shortcuts</Dialog.Title>
+				<Dialog.Title class="m-0 text-step-2 font-bold text-pretty">Keyboard shortcuts</Dialog.Title>
 				<Dialog.Close>
 					{#snippet child({ props })}
 						<WriterButton {...props} aria-label="Close keyboard shortcuts">Close</WriterButton>
@@ -220,20 +220,14 @@
 				Keyboard shortcuts for the application and editor.
 			</Dialog.Description>
 			{#each ['App', 'Editor'] as scope (scope)}
-				<h3 class="mt-s mb-0 text-[0.72rem] font-bold tracking-wider text-muted uppercase">
-					{scope}
-				</h3>
+				<WriterSectionLabel as="h3" class="mt-s">{scope}</WriterSectionLabel>
 				<dl class="mt-2xs mb-0">
 					{#each help.filter((command) => command.scope === scope) as command (command.label)}
 						<div class="flex items-center justify-between gap-s border-b border-rule py-2">
-							<dt class="m-0 text-[0.84rem] text-ink">{command.label}</dt>
+							<dt class="m-0 text-step-0 text-ink">{command.label}</dt>
 							<dd class="m-0 flex items-center gap-1">
 								{#each parseShortcutKeys(command.shortcut) as key, i (`${command.label}-${key}-${i}`)}
-									<kbd
-										class="inline-flex min-w-6 items-center justify-center rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.72rem] font-medium text-ink shadow-resting"
-									>
-										{key}
-									</kbd>
+									<WriterKbd>{key}</WriterKbd>
 								{/each}
 							</dd>
 						</div>

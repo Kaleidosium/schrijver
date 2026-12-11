@@ -919,3 +919,95 @@ for (const width of [360, 1280]) {
 		expect(opacity(annotation)()).toBe(1);
 	});
 }
+
+// The three chrome type steps at the clamp ends, in px.
+const TYPE_STEPS = {
+	'-1': { 360: 11.56, 1280: 12.44 },
+	'0': { 360: 13, 1280: 14 },
+	'+2': { 360: 16.45, 1280: 17.72 }
+} as const;
+// Heading menu previews, in em of their row.
+const HEADING_PREVIEWS = {
+	'Heading 1': 1.0732,
+	'Heading 2': 1,
+	'Heading 3': 0.9512,
+	'Heading 4': 0.9268,
+	'Heading 5': 0.9024,
+	'Heading 6': 0.878,
+	'Body text': 0.9268
+} as const;
+
+for (const width of [360, 1280] as const) {
+	test(`each chrome role takes its type step at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toBeVisible();
+		const size = (element: Element) => Number.parseFloat(getComputedStyle(element).fontSize);
+		const expectStep = (element: Element, step: keyof typeof TYPE_STEPS, role: string) => {
+			expect(
+				Math.abs(size(element) - TYPE_STEPS[step][width]),
+				`${role}: ${size(element)}px`
+			).toBeLessThanOrEqual(0.01);
+		};
+		const muted = computed('color', 'var(--color-muted)');
+		const expectKbd = (kbd: Element | null, role: string) => {
+			if (!kbd) {
+				throw new Error(`no kbd in ${role}`);
+			}
+			expectStep(kbd, '-1', role);
+			const style = getComputedStyle(kbd);
+			expect(
+				{ color: style.color, weight: style.fontWeight, tracking: style.letterSpacing },
+				role
+			).toEqual({
+				color: muted,
+				weight: '500',
+				tracking: 'normal'
+			});
+		};
+		const expectSectionLabel = (label: Element, role: string) => {
+			expectStep(label, '-1', role);
+			const style = getComputedStyle(label);
+			expect(
+				{ color: style.color, weight: style.fontWeight, transform: style.textTransform },
+				role
+			).toEqual({
+				color: muted,
+				weight: '700',
+				transform: 'uppercase'
+			});
+		};
+
+		const view = page.getByRole('button', { name: 'View', exact: true });
+		expectStep(view.element(), '-1', 'toolbar label');
+		await view.click();
+		const row = page.getByRole('menuitem', { name: /^Zoom out/ }).element();
+		expectStep(row, '0', 'menu row');
+		expectKbd(row.querySelector('kbd'), 'menu kbd');
+		await userEvent.keyboard('{Escape}');
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+
+		await page.getByRole('button', { name: 'Heading options' }).click();
+		const headingRow = page.getByRole('menuitem', { name: /^Heading 1/ }).element();
+		for (const [label, ratio] of Object.entries(HEADING_PREVIEWS)) {
+			const preview = page.getByRole('menu').getByText(label, { exact: true }).element();
+			expect(size(preview) / size(headingRow), label).toBeCloseTo(ratio, 3);
+		}
+		await userEvent.keyboard('{Escape}');
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+
+		await page.getByRole('button', { name: 'Outline', exact: true }).click();
+		expectSectionLabel(page.getByRole('heading', { name: 'Outline' }).element(), 'rail heading');
+
+		await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+		const guide = page.getByRole('dialog');
+		expectStep(
+			guide.getByRole('heading', { name: 'Keyboard shortcuts' }).element(),
+			'+2',
+			'dialog title'
+		);
+		expectSectionLabel(guide.getByRole('heading', { name: 'App' }).element(), 'guide group label');
+		expectKbd(guide.element().querySelector('dd kbd'), 'guide kbd');
+		await userEvent.keyboard('{Escape}');
+	});
+}

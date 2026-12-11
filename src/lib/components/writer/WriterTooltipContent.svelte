@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Tooltip } from 'bits-ui';
+	import WriterKbd from './WriterKbd.svelte';
 	import { raisedFloat } from './writer-styles';
 
 	interface Props extends Omit<Tooltip.ContentProps, 'children' | 'child' | 'class'> {
@@ -18,6 +19,6 @@
 <Tooltip.Content sideOffset={12} {...props} data-tooltip-content class={classes}>
 	<span>{label}</span>
 	{#if kbd}
-		<kbd class="rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{kbd}</kbd>
+		<WriterKbd>{kbd}</WriterKbd>
 	{/if}
 </Tooltip.Content>

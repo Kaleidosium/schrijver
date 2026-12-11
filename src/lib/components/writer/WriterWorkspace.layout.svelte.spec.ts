@@ -107,8 +107,12 @@ for (const view of WINDOWS) {
 			page.getByRole('button', { name, exact: true }).element()
 		);
 		const optionsOff = geometry(options);
+		// Pressed from the keyboard: at a 320px layout the options run under the search
+		// actions, which would take a pointer click. Ticket 20 moves them behind
+		// "Search options" below 406px.
 		for (const option of options) {
-			await userEvent.click(option);
+			(option as HTMLElement).focus();
+			await userEvent.keyboard(' ');
 			await expect.element(option).toHaveAttribute('aria-pressed', 'true');
 		}
 		expect(geometry(options), 'search options').toEqual(optionsOff);
@@ -137,5 +141,73 @@ for (const width of [360, 850, 1032, 1280]) {
 			.map((control) => [control.getAttribute('aria-label'), ringRoom(control)] as const)
 			.filter(([, room]) => room < 3 - 0.01);
 		expect(cramped).toEqual([]);
+	});
+}
+
+/** How close the element's visible text comes to its box's top or bottom edge.
+ * Visually hidden text (clipped, like `sr-only`) doesn't count. */
+function textInset(element: Element): number {
+	const box = element.getBoundingClientRect();
+	const hidden = (node: Element | null): boolean => {
+		for (let at = node; at && at !== element.parentElement; at = at.parentElement) {
+			if (getComputedStyle(at).clipPath !== 'none') {
+				return true;
+			}
+		}
+		return false;
+	};
+	let inset = Number.POSITIVE_INFINITY;
+	const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+	for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+		if (!text.textContent?.trim() || hidden(text.parentElement)) {
+			continue;
+		}
+		const range = document.createRange();
+		range.selectNodeContents(text);
+		for (const rect of Array.from(range.getClientRects()).filter((r) => r.width > 0)) {
+			inset = Math.min(inset, rect.top - box.top, box.bottom - rect.bottom);
+		}
+	}
+	return inset;
+}
+
+for (const view of WINDOWS) {
+	test(`text stays 2.6px inside the title line, the controls and the search options at ${view.name}`, async () => {
+		await setViewport(view.width, view.height);
+		await render(WriterWorkspace);
+		await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toBeVisible();
+		await toolbarButton('Find').click();
+		const titleLine = page.getByLabelText('Manuscript header', { exact: true }).element();
+		const controls = toolbar().getByRole('button').elements();
+		const options = SEARCH_OPTIONS.map((name) =>
+			page.getByRole('button', { name, exact: true }).element()
+		);
+		const boxes = [
+			{ name: 'title line', element: titleLine, height: 24 },
+			...controls.map((element) => ({
+				name: element.getAttribute('aria-label') ?? element.textContent?.trim() ?? '',
+				element,
+				height: 28
+			})),
+			...options.map((element) => ({
+				name: element.getAttribute('aria-label') ?? '',
+				element,
+				height: 1.45 * 16
+			}))
+		];
+
+		const measured = boxes
+			.map(({ name, element, height }) => ({
+				name,
+				height: Math.round(element.getBoundingClientRect().height * 100) / 100,
+				expected: height,
+				inset: textInset(element)
+			}))
+			.filter(({ inset }) => Number.isFinite(inset));
+		expect(measured.length).toBeGreaterThan(SEARCH_OPTIONS.length + 1);
+		for (const { name, height, expected, inset } of measured) {
+			expect(height, `${name} height`).toBeCloseTo(expected, 1);
+			expect(inset, `${name} text inset`).toBeGreaterThanOrEqual(2.6);
+		}
 	});
 }

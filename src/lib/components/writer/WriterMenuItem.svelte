@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { DropdownMenu } from 'bits-ui';
 	import type { Snippet } from 'svelte';
+	import WriterKbd from './WriterKbd.svelte';
 	import { focusRing } from './writer-styles';
 
 	type Shared = {
@@ -43,9 +44,10 @@
 		class="hidden w-4 shrink-0 text-center font-bold text-ink group-has-[[role=menuitemcheckbox],[role=menuitemradio]]/menu:block"
 		aria-hidden="true">{checked ? '✓' : ''}</span
 	>
-	<span class="min-w-0 flex-1">{@render children()}</span>
+	<!-- The label keeps 16px clear of the shortcut: the row's gap plus its own end margin. -->
+	<span class={['min-w-0 flex-1', kbd && 'me-2']}>{@render children()}</span>
 	{#if kbd}
-		<kbd class="ms-2 rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-[0.7rem] font-medium tracking-wide text-muted shadow-resting">{kbd}</kbd>
+		<WriterKbd>{kbd}</WriterKbd>
 	{/if}
 {/snippet}
 

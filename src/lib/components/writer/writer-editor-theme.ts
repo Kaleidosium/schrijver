@@ -34,7 +34,7 @@ export const writerNoteTheme = EditorView.theme({
 		borderRadius: 'var(--radius-control)',
 		padding: 'var(--spacing-3xs) var(--spacing-2xs)',
 		color: 'var(--color-ink)',
-		fontSize: '0.82rem'
+		fontSize: 'var(--text-step-0)'
 	},
 	'&.cm-focused': {
 		outline: 'var(--ring-width) solid var(--color-ring)',
@@ -117,8 +117,7 @@ export const writerTheme = EditorView.theme({
 		borderColor: 'var(--color-rule)',
 		backgroundColor: 'var(--color-page)',
 		color: 'var(--color-muted)',
-		fontFamily: 'var(--font-sans)',
-		fontSize: '0.9rem'
+		fontFamily: 'var(--font-sans)'
 	},
 	'.cm-panels-top': {
 		position: 'absolute',
@@ -150,10 +149,8 @@ export const writerTheme = EditorView.theme({
 			'calc(max(var(--spacing-s), calc((100vw - var(--max-width-shell)) / 2 + var(--spacing-s))) + 0.625rem)',
 		backgroundColor: 'transparent',
 		borderBottom: '1px solid var(--color-rule)',
-		fontFamily:
-			"ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
 		lineHeight: '1',
-		fontSize: '0.82rem'
+		fontSize: 'var(--text-step-0)'
 	},
 	'.cm-panel.cm-search br': {
 		display: 'none'
@@ -186,8 +183,8 @@ export const writerTheme = EditorView.theme({
 		outline: 'none',
 		padding: '0',
 		margin: '0',
-		fontFamily: 'inherit',
-		fontSize: '0.8rem',
+		fontFamily: 'var(--font-mono)',
+		fontSize: 'var(--text-step-0)',
 		color: 'var(--color-ink)'
 	},
 	'.cm-search-input-field::placeholder': {
@@ -211,8 +208,8 @@ export const writerTheme = EditorView.theme({
 		background: 'transparent',
 		color: 'var(--color-muted)',
 		fontFamily: 'inherit',
-		fontSize: '0.72rem',
-		fontWeight: '600',
+		fontSize: 'var(--text-step--1)',
+		fontWeight: '500',
 		cursor: 'pointer',
 		userSelect: 'none',
 		transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease'
@@ -284,8 +281,8 @@ export const writerTheme = EditorView.theme({
 		justifyContent: 'center',
 		minWidth: '2.75rem',
 		padding: '0 0.25rem',
-		fontFamily: 'inherit',
-		fontSize: '0.74rem',
+		fontFamily: 'var(--font-mono)',
+		fontSize: 'var(--text-step--1)',
 		fontVariantNumeric: 'tabular-nums',
 		color: 'var(--color-muted)',
 		userSelect: 'none'
@@ -310,8 +307,7 @@ export const writerTheme = EditorView.theme({
 			paddingLeft: '1rem'
 		},
 		'.cm-search-count-badge': {
-			minWidth: '2.2rem',
-			fontSize: '0.7rem'
+			minWidth: '2.2rem'
 		}
 	},
 	'.cm-searchMatch': {
@@ -330,7 +326,7 @@ export const writerTheme = EditorView.theme({
 		boxShadow: 'var(--shadow-floating)',
 		color: 'var(--color-ink)',
 		fontFamily: 'var(--font-sans)',
-		fontSize: '0.82rem',
+		fontSize: 'var(--text-step-0)',
 		lineHeight: '1.45',
 		listStyle: 'none',
 		maxWidth: 'min(22rem, calc(100vw - 2rem))'

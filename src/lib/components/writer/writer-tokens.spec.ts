@@ -247,6 +247,75 @@ describe('writer tokens', () => {
 	});
 });
 
+interface FluidSize {
+	readonly min: number;
+	readonly intercept: number;
+	readonly slope: number;
+	readonly max: number;
+}
+
+// A `clamp(<min>rem, <intercept>rem + <slope>vw, <max>rem)`, or nothing when any length is
+// in another unit.
+function remClamp(value: string): FluidSize | undefined {
+	const match = /^clamp\(\s*([\d.]+)rem,\s*([\d.]+)rem \+ ([\d.]+)vw,\s*([\d.]+)rem\s*\)$/.exec(
+		value
+	);
+	if (!match) {
+		return undefined;
+	}
+	const [min, intercept, slope, max] = match.slice(1).map(Number) as [
+		number,
+		number,
+		number,
+		number
+	];
+	return { min, intercept, slope, max };
+}
+
+// Device pixels at `zoom` in a window `width` device pixels wide, on a 16px root: zoom scales
+// rem but not vw.
+function sizeAt({ min, intercept, slope, max }: FluidSize, width: number, zoom: number): number {
+	const rem = 16 * zoom;
+	return Math.min(max * rem, Math.max(min * rem, intercept * rem + (slope * width) / 100));
+}
+
+describe('the type scale (WCAG 1.4.4)', () => {
+	const steps = [...themeValues(layoutCss)].filter(([name]) => name.startsWith('--text-step-'));
+
+	it('ships three steps, each a rem clamp from 360px to 1240px', () => {
+		expect(steps.map(([name]) => name)).toEqual([
+			'--text-step--1',
+			'--text-step-0',
+			'--text-step-2'
+		]);
+		for (const [name, value] of steps) {
+			const size = remClamp(value);
+			expect(size, `${name}: ${value}`).toBeDefined();
+			if (size) {
+				expect(sizeAt(size, 360, 1), `${name} at 360px`).toBeCloseTo(size.min * 16, 1);
+				expect(sizeAt(size, 1240, 1), `${name} at 1240px`).toBeCloseTo(size.max * 16, 1);
+			}
+		}
+	});
+
+	// Browsers zoom to 500%. With rem-only clamps, text can double at every width when max/min
+	// is below 2.5.
+	it('keeps max/min at 1.077, below 2.5, and doubles at 500% zoom at every width', () => {
+		for (const [name, value] of steps) {
+			const size = remClamp(value);
+			if (!size) {
+				throw new Error(`${name} is not a rem clamp`);
+			}
+			expect(size.max / size.min, name).toBeCloseTo(1.077, 3);
+			expect(size.max / size.min, name).toBeLessThan(2.5);
+			const failing = Array.from({ length: 6001 }, (_, width) => width).filter(
+				(width) => sizeAt(size, width, 5) < 2 * sizeAt(size, width, 1) - 1e-9
+			);
+			expect(failing, name).toEqual([]);
+		}
+	});
+});
+
 describe('syntax colours', () => {
 	it('keep every part of speech at 4.75:1 on page, menu, diagnostic wash and resting anchor', () => {
 		const surfaces = syntaxSurfaces(layoutCss);

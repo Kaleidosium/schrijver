@@ -46,7 +46,7 @@
 			<Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
 			<Dialog.Content onCloseAutoFocus={(event) => { event.preventDefault(); onClose(); }} class="fixed top-1/2 left-1/2 z-51 max-h-[85vh] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none">
 				<header class="flex items-center justify-between gap-s">
-					<Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty text-ink">{title}</Dialog.Title>
+					<Dialog.Title class="m-0 text-step-2 font-bold text-pretty text-ink">{title}</Dialog.Title>
 					{#if request.kind === 'manuscript'}
 						<WriterButton
 							type="button"
@@ -56,7 +56,7 @@
 						</WriterButton>
 					{/if}
 				</header>
-				<Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
+				<Dialog.Description class="mt-2 text-step-0 leading-relaxed text-muted">
 					{#if request.kind === 'replacement'}{pickerAvailable ? 'Save' : 'Download'} unsaved text and notes before {request.intent === 'new' ? 'creating a new manuscript' : request.intent === 'restore' ? 'restoring the other recovery copy' : 'opening another manuscript'}?
 					{:else if request.kind === 'reconnect'}The original file pair cannot be confirmed. Keep recovered work and attach this folder, use the disk copy, or cancel.
 					{:else if request.kind === 'manuscript'}Select a manuscript to open. Matching notes load automatically.
@@ -99,16 +99,16 @@
 								aria-label={candidate.name}
 							>
 								<div class="flex items-center justify-between gap-2">
-									<span class="text-[0.88rem] font-semibold text-ink leading-snug">
+									<span class="text-step-0 font-medium text-ink leading-snug">
 										{titleOf(candidate.name)}
 									</span>
 									{#if candidate.hasNotes}
-										<span class="text-[0.76rem] font-medium text-accent">Notes found</span>
+										<span class="text-step--1 font-medium text-accent">Notes found</span>
 									{:else}
-										<span class="text-[0.76rem] text-muted">No notes</span>
+										<span class="text-step--1 text-muted">No notes</span>
 									{/if}
 								</div>
-								<div class="mt-2 flex items-center justify-between gap-2 font-mono text-[0.76rem] text-muted">
+								<div class="mt-2 flex items-center justify-between gap-2 font-mono text-step--1 text-muted">
 									<span class="truncate">{candidate.name}</span>
 									<span class="shrink-0">{formatDate(candidate.modifiedAt)}</span>
 								</div>

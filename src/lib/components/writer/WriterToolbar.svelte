@@ -226,7 +226,7 @@
 				<DropdownMenu.Portal>
 					<WriterMenuContent sticky="always">
 						{#if actionStatus}
-							<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{actionStatus}</p>
+							<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{actionStatus}</p>
 							<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 						{/if}
 						<WriterMenuItem onSelect={onNew} kbd={formatForDisplay(APP_SHORTCUTS.newDocument)}>New manuscript</WriterMenuItem>
@@ -259,7 +259,7 @@
 					<DropdownMenu.Portal>
 						<WriterMenuContent sticky="always">
 							{#if clipboardStatus}
-								<p class="max-w-64 px-2 py-1 text-[0.75rem] leading-relaxed text-muted">{clipboardStatus}</p>
+								<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{clipboardStatus}</p>
 								<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
 							{/if}
 							<WriterMenuItem disabled={!canUndo} onSelect={onUndo} kbd={formatForDisplay('Mod+Z')}>Undo</WriterMenuItem>
@@ -278,7 +278,7 @@
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
 				{#if clipboardLabel}
-					<span class="shrink-0 text-[0.7rem] leading-none text-muted" title={clipboardStatus} aria-hidden="true">{clipboardLabel}</span>
+					<span class="shrink-0 text-step--1 leading-none text-muted" title={clipboardStatus} aria-hidden="true">{clipboardLabel}</span>
 				{/if}
 			</div>
 

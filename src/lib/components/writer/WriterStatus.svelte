@@ -23,6 +23,7 @@
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
 	import WriterMenuItem from './WriterMenuItem.svelte';
+	import WriterSectionLabel from './WriterSectionLabel.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
 
 	interface Props {
@@ -71,7 +72,7 @@
 </script>
 
 <footer
-	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between gap-x-s border-t border-rule bg-page px-2xs py-1.5 font-sans text-[0.78rem] text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
+	class="flex min-h-[calc(var(--size-control)+0.5rem)] items-center justify-between gap-x-s border-t border-rule bg-page px-2xs py-1.5 font-sans text-step--1 text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100 min-[42.01rem]:px-[max(var(--spacing-s),calc((100vw-var(--max-width-shell))/2+var(--spacing-s)))]"
 	aria-label="Formatting and manuscript statistics"
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
@@ -99,14 +100,14 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<WriterMenuContent compact side="top">
-						<WriterMenuItem onclick={() => onToggleHeading(1)} kbd="#"><span class="font-bold text-[0.88rem]">Heading 1</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(2)} kbd="##"><span class="font-semibold text-[0.82rem]">Heading 2</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(3)} kbd="###"><span class="font-medium text-[0.78rem]">Heading 3</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(4)} kbd="####"><span class="text-[0.76rem]">Heading 4</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(5)} kbd="#####"><span class="text-[0.74rem]">Heading 5</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(6)} kbd="######"><span class="text-[0.72rem]">Heading 6</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(1)} kbd="#"><span class="text-[1.0732em] font-bold">Heading 1</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(2)} kbd="##"><span class="text-[1em] font-semibold">Heading 2</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(3)} kbd="###"><span class="text-[0.9512em] font-medium">Heading 3</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(4)} kbd="####"><span class="text-[0.9268em]">Heading 4</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(5)} kbd="#####"><span class="text-[0.9024em]">Heading 5</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(6)} kbd="######"><span class="text-[0.878em]">Heading 6</span></WriterMenuItem>
 						<DropdownMenu.Separator class="mx-1.5 my-1.5 h-px bg-rule" />
-						<WriterMenuItem onclick={() => onToggleHeading(0)}><span class="text-[0.76rem] text-muted group-data-highlighted/item:text-ink">Body text</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(0)}><span class="text-[0.9268em] text-muted group-data-highlighted/item:text-ink">Body text</span></WriterMenuItem>
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
@@ -281,13 +282,13 @@
 			<WriterMenuContent kind="popover" align="end" side="top">
 				<div class="mb-3 flex items-center justify-between border-b border-rule pb-2.5">
 					<span class="font-medium text-ink">Statistics</span>
-					<span class="flex items-center gap-1 text-[0.72rem] font-medium text-muted">
+					<span class="flex items-center gap-1 text-step--1 font-medium text-muted">
 						<Clock size={12} aria-hidden="true" />
 						{documentStats.readingTime}
 					</span>
 				</div>
 
-				<div class="grid grid-cols-2 gap-x-3 gap-y-2 text-[0.76rem]">
+				<div class="grid grid-cols-2 gap-x-3 gap-y-2 text-step--1">
 					<div class="flex items-baseline justify-between">
 						<span class="text-muted">Words</span>
 						<span class="font-mono font-medium tabular-nums">{documentStats.words.toLocaleString()}</span>
@@ -322,8 +323,8 @@
 
 				{#if selectionStats && (selectionStats.words > 0 || selectionStats.characters > 0)}
 					<div class="mt-3 border-t border-rule pt-2.5">
-						<div class="mb-1.5 text-[0.68rem] font-semibold tracking-wider text-muted uppercase">Selection</div>
-						<div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[0.74rem]">
+						<WriterSectionLabel class="mb-1.5">Selection</WriterSectionLabel>
+						<div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-step--1">
 							<div class="flex items-baseline justify-between">
 								<span class="text-muted">Words</span>
 								<span class="font-mono font-medium tabular-nums">{selectionStats.words.toLocaleString()}</span>

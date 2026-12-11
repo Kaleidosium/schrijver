@@ -1952,7 +1952,7 @@
 
 <a
 	href="#writing-surface"
-	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:border focus:border-rule focus:bg-paper focus:px-3 focus:py-1.5 focus:font-sans focus:text-[0.78rem] focus:font-medium focus:text-accent-ink focus:shadow-floating {focusRing}"
+	class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:border focus:border-rule focus:bg-paper focus:px-3 focus:py-1.5 focus:font-sans focus:text-step--1 focus:font-medium focus:text-accent-ink focus:shadow-floating {focusRing}"
 >
 	Skip to writing surface
 </a>
@@ -1963,7 +1963,7 @@
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
     <div class="min-w-0">
-    <div class="flex h-6 min-w-0 items-center justify-center border-b border-rule px-(--editor-inline-space) font-sans text-[0.75rem] font-normal text-muted" aria-label="Manuscript header">
+    <div class="flex h-6 min-w-0 items-center justify-center border-b border-rule px-(--editor-inline-space) font-sans text-step--1 font-normal text-muted" aria-label="Manuscript header">
         <div class="flex min-w-0 max-w-full items-center gap-2">
             <span class="min-w-0 truncate" title={displayName}>{displayName}</span>
             {#if saveStatus}<span aria-hidden="true">·</span>{/if}
@@ -2033,7 +2033,7 @@
     />
 
     {#if actionProblem || recoveryProblem}
-        <aside class="border-b border-rule bg-page px-3 py-2 font-sans text-[0.78rem] text-ink" aria-label="Save and recovery notices">
+        <aside class="border-b border-rule bg-page px-3 py-2 font-sans text-step--1 text-ink" aria-label="Save and recovery notices">
             {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>{fileActions.save}</button>{#if fileActions.saveAs} · <button class="underline" onclick={saveAsProject}>{fileActions.saveAs}</button>{/if} · <button class="underline" onclick={openProject}>{fileActions.open}</button>{/if}
             {#if recoveryProblem}
                 <p>{recoveryProblem}</p>
@@ -2098,7 +2098,7 @@
         {#if readerMode && footnotePopover}
             <div
                 class={[
-                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-3 py-2.5 font-serif text-[0.85rem] leading-relaxed text-ink transition-opacity duration-150",
+                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-3 py-2.5 font-serif text-step-0 leading-relaxed text-ink transition-opacity duration-150",
                     raisedFloat,
                     footnotePopover.placement === "top"
                         ? "-translate-x-1/2 -translate-y-full"
@@ -2117,7 +2117,7 @@
                     footnotePopover = null;
                 }}
             >
-                <div class="prose prose-sm font-serif max-h-48 overflow-y-auto overscroll-contain text-[0.85rem] [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
+                <div class="prose prose-sm font-serif max-h-48 overflow-y-auto overscroll-contain text-step-0 [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
                     {@html footnotePopover.html}
                 </div>
             </div>
@@ -2152,10 +2152,10 @@
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
-                            <Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty text-ink">
+                            <Dialog.Title class="m-0 text-step-2 font-bold text-pretty text-ink">
                                 {confirmModal.title}
                             </Dialog.Title>
-                            <Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
+                            <Dialog.Description class="mt-2 text-step-0 leading-relaxed text-muted">
                                 {confirmModal.description}
                             </Dialog.Description>
                         </div>
@@ -2199,10 +2199,10 @@
                 >
                     <header class="flex items-start justify-between gap-s">
                         <div>
-                            <Dialog.Title class="m-0 text-[1.1rem] font-bold text-pretty text-ink">
+                            <Dialog.Title class="m-0 text-step-2 font-bold text-pretty text-ink">
                                 {alertModal.title}
                             </Dialog.Title>
-                            <Dialog.Description class="mt-2 text-[0.82rem] leading-relaxed text-muted">
+                            <Dialog.Description class="mt-2 text-step-0 leading-relaxed text-muted">
                                 {alertModal.description}
                             </Dialog.Description>
                         </div>
