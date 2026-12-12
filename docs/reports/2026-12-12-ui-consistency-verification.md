@@ -132,8 +132,10 @@ All files under `build/_app/immutable`, minified, with gzip at zlib level 9. The
 
 ## Open items for ticket 28
 
-These are known and outside this effort's approved changes. They are not fixed here.
+The user settled every open item and ▸ row on 2026-12-12. Each fix is a fix-forward commit, and the full gate ran again from a clean install at `0586377`: 535 of 535 tests pass, with no lint or type warnings. Evidence: `.scratch/ui-consistency-implementation/evidence/28-fixes/`.
 
-- **The "⋯" Search options button at 200% text size on a 360px window.** It sits partly under Select all, so a pointer click there misses. It is reachable with Tab. Ticket 20 recorded this, and ticket 24 saw it in both its runs.
-- **A footnote hover can stick.** When the pointer moves from a reference into the popover and out again, hovering the same reference shows nothing until another reference is hovered. Ticket 26 found this by reading `attachReaderNav`, and it predates the effort.
-- **`projectNoteAnchor` still computes annotation labels that the UI no longer shows.** Two `writer-editor-rules.spec.ts` assertions pin them. Ticket 03 left them for the user to decide on.
+- **The "⋯" Search options button at 200% text size on a 360px window** sat partly under Select all. Fixed in `80ff6e7`: below a 20rem writing surface, which only a raised text size reaches, each search field and its actions take their own row. The scroll padding and the rails follow the taller panel.
+- **A footnote hover could stick.** Fixed in `bdb2a34`: the reference that opened the popover now lives in the popover's state, so it clears with it.
+- **`projectNoteAnchor` computed annotation labels that the UI no longer shows.** Removed in `9841e32`.
+- **Jump names (▸, 03).** They now lead with the visible text (`0586377`): "<heading>, jump to heading", "“<passage>”, jump to annotation", and "Passage not found: “<captured passage>”".
+- **The guide's muted Close and the save-notice link spacing (▸, 22 and 23).** The user kept both as built.
