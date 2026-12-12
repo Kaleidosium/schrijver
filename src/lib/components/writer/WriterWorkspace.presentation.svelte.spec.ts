@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
+import WriterTestApp from './WriterTestApp.svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
 import {
 	computedColour as computed,
+	drawnOpacity,
 	focusRingOutline,
 	outline,
 	paint
@@ -1053,3 +1055,100 @@ for (const width of [360, 1280] as const) {
 		await userEvent.keyboard('{Escape}');
 	});
 }
+
+// ---- Icons ---------------------------------------------------------------------------
+
+/** A control's icon: its first <svg>. */
+function iconOf(control: Element, name: string): SVGSVGElement {
+	const svg = control.querySelector('svg');
+	if (!svg) {
+		throw new Error(`${name} has no icon`);
+	}
+	return svg;
+}
+
+/** Open Find, the notes rail and the statistics popover, so every chrome icon is drawn. */
+async function showEveryIcon(): Promise<void> {
+	await toolbarButton('Find').click();
+	await toolbarButton('Notes').click();
+	await page.getByRole('button', { name: /manuscript statistics$/ }).click();
+	await expect.element(page.getByText('Statistics', { exact: true })).toBeVisible();
+}
+
+for (const width of [360, 1280]) {
+	test(`icons take their role's size at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await showEveryIcon();
+		const icons: [string, Element, string][] = [
+			['Bold', page.getByRole('button', { name: 'Bold', exact: true }).element(), '16px'],
+			['Heading options', page.getByRole('button', { name: 'Heading options' }).element(), '16px'],
+			['Next match', page.getByRole('button', { name: 'Next match' }).element(), '16px'],
+			['Syntax chevron', toolbarButton('Syntax').element(), '14px'],
+			[
+				'Add annotation',
+				page.getByRole('button', { name: 'Add annotation', exact: true }).element(),
+				'12px'
+			],
+			[
+				'Add manuscript note',
+				page.getByRole('button', { name: 'Add manuscript note' }).element(),
+				'12px'
+			],
+			[
+				'Reading time',
+				page.getByText('Statistics', { exact: true }).element().parentElement as HTMLElement,
+				'12px'
+			]
+		];
+		if (width === 360) {
+			icons.push(['Search options', searchOptionsButton().element(), '16px']);
+		}
+		for (const [name, control, size] of icons) {
+			const style = getComputedStyle(iconOf(control, name));
+			expect(`${style.width} × ${style.height}`, name).toBe(`${size} × ${size}`);
+		}
+	});
+}
+
+// The stroke needs +layout.svelte's lucide props, so this mounts the route.
+test('every chrome icon draws the one 1.33px stroke without scaling it', async () => {
+	await page.viewport(360, 800);
+	await render(WriterTestApp);
+	await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toBeVisible();
+	await showEveryIcon();
+	const icons = Array.from(document.querySelectorAll('svg'));
+	// 13 in the action bar, 7 chevrons, 6 in the search panel, the note pen and the clock.
+	expect(icons.length).toBeGreaterThanOrEqual(29);
+	for (const icon of icons) {
+		const name =
+			icon.closest('button')?.getAttribute('aria-label') ??
+			icon.getAttribute('class') ??
+			icon.parentElement?.textContent?.trim();
+		expect(Number.parseFloat(getComputedStyle(icon).strokeWidth), `${name} stroke`).toBeCloseTo(
+			1.33,
+			2
+		);
+		for (const shape of Array.from(icon.children)) {
+			expect(getComputedStyle(shape).vectorEffect, `${name} ${shape.tagName}`).toBe(
+				'non-scaling-stroke'
+			);
+		}
+	}
+});
+
+test('the chevron is at full colour: muted off, paper on the chip', async () => {
+	await render(WriterWorkspace);
+	await rest();
+	const chevron = iconOf(toolbarButton('Syntax').element(), 'Syntax');
+	expect(drawnOpacity(chevron), 'off').toBe(1);
+	expect(getComputedStyle(chevron).color, 'off').toBe(computed('color', 'var(--color-muted)'));
+
+	await turnMenuRowOn('Syntax', /^Show syntax$/);
+	await rest();
+	expect(drawnOpacity(chevron), 'on').toBe(1);
+	// Polled: the trigger's colour transition is still running when the menu closes.
+	await expect
+		.poll(() => getComputedStyle(chevron).color, { message: 'on' })
+		.toBe('rgb(253, 253, 251)');
+});

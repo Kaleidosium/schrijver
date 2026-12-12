@@ -7,6 +7,7 @@
 	import { commandHelp } from './writer-commands';
 	import type { NoteView } from './writer-types';
 	import { focusRing } from './writer-styles';
+	import WriterIcon from './WriterIcon.svelte';
 	import WriterKbd from './WriterKbd.svelte';
 	import WriterNoteEditor from './WriterNoteEditor.svelte';
 	import WriterSectionLabel from './WriterSectionLabel.svelte';
@@ -126,7 +127,7 @@
 					type="button"
 					onclick={onAddNote}
 				>
-					<NotebookPen size={12} strokeWidth={2} aria-hidden="true" />
+					<WriterIcon icon={NotebookPen} kind="inline" />
 					<span>Add manuscript note</span>
 				</WriterButton>
 			{/if}

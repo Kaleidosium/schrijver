@@ -10,6 +10,7 @@ import {
 	clippingAncestor,
 	labelStart,
 	ringRoom,
+	setTextSize,
 	setViewport,
 	storeEditorZoom
 } from './writer-test-measure';
@@ -36,6 +37,7 @@ afterEach(async () => {
 	await page.viewport(1280, 800);
 	localStorage.removeItem(scratch.key);
 	storeEditorZoom(DEFAULT_ZOOM);
+	await setTextSize(16);
 	vi.unstubAllGlobals();
 });
 
@@ -1006,5 +1008,79 @@ for (const width of [1032, 1280]) {
 		await writeManuscript(HEADINGS_TEXT);
 		await document.fonts.ready;
 		await expect.poll(markerPlaces).toEqual(['inline', 'inline']);
+	});
+}
+
+// ---- Icons ---------------------------------------------------------------------------
+
+/** The size of a control's icon (its first <svg>) as drawn, in px. */
+function iconSize(name: string, control: Element): string {
+	const svg = control.querySelector('svg');
+	if (!svg) {
+		throw new Error(`${name} has no icon`);
+	}
+	const box = svg.getBoundingClientRect();
+	return `${Math.round(box.width * 10) / 10}x${Math.round(box.height * 10) / 10}`;
+}
+
+const addAnnotation = () => page.getByRole('button', { name: 'Add annotation', exact: true });
+
+for (const view of [
+	{ width: 360, button: 121.1 },
+	{ width: 1280, button: 126.8 }
+]) {
+	test(`"Add annotation" is ${view.button}px wide with its 12px icon at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await render(WriterWorkspace);
+		const button = addAnnotation().element();
+		expect(button.getBoundingClientRect().width).toBeCloseTo(view.button, 1);
+		expect(iconSize('Add annotation', button)).toBe('12x12');
+	});
+}
+
+for (const view of [
+	{ name: '200% text size on 360px', width: 360 },
+	{ name: '200% text size on 1280px', width: 1280 }
+]) {
+	test(`icons grow with the labels at ${view.name}`, async () => {
+		await setViewport(view.width, 800);
+		await setTextSize(32);
+		await render(WriterWorkspace);
+		const syntax = toolbarButton('Syntax').element();
+		await expect.poll(() => syntax.getBoundingClientRect().height).toBeCloseTo(56, 1);
+		expect(iconSize('Syntax chevron', syntax)).toBe('28x28');
+		const bold = page.getByRole('button', { name: 'Bold', exact: true }).element();
+		expect(iconSize('Bold', bold)).toBe('32x32');
+		expect(iconSize('Add annotation', addAnnotation().element())).toBe('24x24');
+	});
+}
+
+for (const view of [
+	{ name: '200% zoom on 360px', ...browserZoom(360, 760) },
+	{ name: '200% zoom on 1280px', ...browserZoom(1280, 800) }
+]) {
+	test(`icons keep their CSS sizes at ${view.name}`, async () => {
+		await setViewport(view.width, view.height);
+		await render(WriterWorkspace);
+		await toolbarButton('Find').click();
+		await toolbarButton('Notes').click();
+		const sizes = Object.fromEntries(
+			(
+				[
+					['Bold', page.getByRole('button', { name: 'Bold', exact: true })],
+					['Next match', page.getByRole('button', { name: 'Next match' })],
+					['Syntax', toolbarButton('Syntax')],
+					['Add annotation', addAnnotation()],
+					['Add manuscript note', page.getByRole('button', { name: 'Add manuscript note' })]
+				] as const
+			).map(([name, control]) => [name, iconSize(name, control.element())])
+		);
+		expect(sizes).toEqual({
+			Bold: '16x16',
+			'Next match': '16x16',
+			Syntax: '14x14',
+			'Add annotation': '12x12',
+			'Add manuscript note': '12x12'
+		});
 	});
 }

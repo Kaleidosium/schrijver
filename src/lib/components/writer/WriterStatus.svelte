@@ -15,11 +15,13 @@
 		Quote,
 		SquareCode,
 		SquarePen,
-		Strikethrough
+		Strikethrough,
+		type LucideIcon
 	} from '@lucide/svelte';
 	import type { DocumentStats, SelectionStats } from '#lib/writing.js';
 	import { APP_SHORTCUTS, type HeadingLevel, type InlineFormat } from './writer-commands';
 	import WriterButton from './WriterButton.svelte';
+	import WriterIcon from './WriterIcon.svelte';
 	import WriterMenuTrigger from './WriterMenuTrigger.svelte';
 	import WriterMenuContent from './WriterMenuContent.svelte';
 	import WriterMenuItem from './WriterMenuItem.svelte';
@@ -95,7 +97,7 @@
 							type="button"
 							aria-label="Heading options"
 						>
-							<Heading size={16} strokeWidth={2} aria-hidden="true" />
+							<WriterIcon icon={Heading} />
 						</WriterMenuTrigger>
 					{/snippet}
 				</DropdownMenu.Trigger>
@@ -126,7 +128,7 @@
 				hint?: string | undefined;
 				onclick?: (() => void) | undefined;
 				disabled?: boolean | undefined;
-				icon: import('svelte').Snippet;
+				icon: LucideIcon;
 				extraClass?: string | undefined;
 				btnLabel?: string | undefined;
 			})}
@@ -142,7 +144,7 @@
 								disabled={btnDisabled}
 								{onclick}
 							>
-								{@render icon()}
+								<WriterIcon {icon} kind={btnLabel ? 'inline' : 'alone'} />
 								{#if btnLabel}
 									<span>{btnLabel}</span>
 								{/if}
@@ -159,33 +161,29 @@
 				label: 'Bullet list',
 				hint: '-',
 				onclick: onToggleBulletList,
-				icon: listIcon
+				icon: List
 			})}
-			{#snippet listIcon()}<List size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Numbered list',
 				hint: '1.',
 				onclick: onToggleNumberedList,
-				icon: listOrdIcon
+				icon: ListOrdered
 			})}
-			{#snippet listOrdIcon()}<ListOrdered size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Task checklist',
 				hint: '[ ]',
 				onclick: onToggleTaskList,
-				icon: taskIcon
+				icon: ListTodo
 			})}
-			{#snippet taskIcon()}<ListTodo size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Blockquote',
 				hint: '>',
 				onclick: onToggleBlockquote,
-				icon: quoteIcon
+				icon: Quote
 			})}
-			{#snippet quoteIcon()}<Quote size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
 			<WriterSeparator kind="bar" />
 
@@ -195,25 +193,22 @@
 				hint: formatForDisplay('Mod+B'),
 				extraClass: 'font-bold',
 				onclick: () => onToggleFormat('**'),
-				icon: boldIcon
+				icon: Bold
 			})}
-			{#snippet boldIcon()}<Bold size={16} strokeWidth={2.5} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Italic',
 				hint: formatForDisplay('Mod+I'),
 				extraClass: 'italic',
 				onclick: () => onToggleFormat('*'),
-				icon: italicIcon
+				icon: Italic
 			})}
-			{#snippet italicIcon()}<Italic size={16} strokeWidth={2.5} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Strikethrough',
 				onclick: () => onToggleFormat('~~'),
-				icon: strikeIcon
+				icon: Strikethrough
 			})}
-			{#snippet strikeIcon()}<Strikethrough size={16} strokeWidth={2.2} aria-hidden="true" />{/snippet}
 
 			<WriterSeparator kind="bar" />
 
@@ -222,33 +217,29 @@
 				label: 'Link',
 				hint: formatForDisplay('Mod+K'),
 				onclick: onInsertLink,
-				icon: linkIcon
+				icon: LinkIcon
 			})}
-			{#snippet linkIcon()}<LinkIcon size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Inline code',
 				hint: '`',
 				onclick: () => onToggleFormat('`'),
-				icon: codeIcon
+				icon: Code
 			})}
-			{#snippet codeIcon()}<Code size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Code block',
 				hint: '```',
 				onclick: onInsertCodeBlock,
-				icon: squareCodeIcon
+				icon: SquareCode
 			})}
-			{#snippet squareCodeIcon()}<SquareCode size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 
 			{@render toolBtn({
 				label: 'Footnote',
 				hint: '[^1]',
 				onclick: onInsertFootnote,
-				icon: footnoteIcon
+				icon: Asterisk
 			})}
-			{#snippet footnoteIcon()}<Asterisk size={16} strokeWidth={2.2} aria-hidden="true" />{/snippet}
 
 			<!-- Group 4: Note Annotation -->
 			<WriterSeparator kind="bar" />
@@ -259,9 +250,8 @@
 				btnLabel: 'Add annotation',
 				disabled: disabled || addNoteDisabled || !hasSelection,
 				onclick: onAddAnnotation ?? onAddNote,
-				icon: noteIcon
+				icon: SquarePen
 			})}
-			{#snippet noteIcon()}<SquarePen size={16} strokeWidth={2} aria-hidden="true" />{/snippet}
 		</div>
 	</Tooltip.Provider>
 
@@ -284,7 +274,7 @@
 				<div class="mb-xs flex items-center justify-between border-b border-rule pb-2xs">
 					<span class="font-medium text-ink">Statistics</span>
 					<span class="flex items-center gap-1 text-step--1 font-medium text-muted">
-						<Clock size={12} aria-hidden="true" />
+						<WriterIcon icon={Clock} kind="inline" />
 						{documentStats.readingTime}
 					</span>
 				</div>

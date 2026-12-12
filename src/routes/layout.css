@@ -168,6 +168,14 @@
 	color-scheme: light;
 }
 
+/* Every icon draws the one stroke. Lucide's shapes don't scale it (nonScalingStroke in
+   +layout.svelte); the search panel's own icons follow in the editor theme. */
+@layer base {
+	svg.lucide {
+		stroke-width: var(--stroke-icon);
+	}
+}
+
 @media (prefers-reduced-motion: no-preference) {
 	html {
 		scroll-behavior: smooth;

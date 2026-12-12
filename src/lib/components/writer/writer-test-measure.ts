@@ -1,9 +1,9 @@
 /**
  * Shared measuring for the browser presentation and layout specs: computed token
- * colours, the focus ring, label starts, boxes inside scrollers, ring room and the
- * stored editor zoom.
+ * colours, the focus ring, label starts, boxes inside scrollers, ring room, the
+ * stored editor zoom and the reader's text size.
  */
-import { page } from 'vite-plus/test/browser/context';
+import { cdp, page } from 'vite-plus/test/browser/context';
 import { createWriterPreferences } from './writer-preferences';
 
 /** A token as the browser computes it for one property, read off a probe so the
@@ -132,4 +132,19 @@ export function browserZoom(width: number, height: number): { width: number; hei
  * starts at `percent`. Storing `DEFAULT_ZOOM` resets it. */
 export function storeEditorZoom(percent: number): void {
 	createWriterPreferences(() => localStorage).setZoom(percent);
+}
+
+/** The reader's default font size: 32 is 200% text size and 16 the default. It
+ * outlives the test, so a spec that sets it sets 16 again in `afterEach`. */
+export async function setTextSize(standard: number): Promise<void> {
+	await cdp().send('Page.setFontSizes', { fontSizes: { standard } });
+}
+
+/** An element's opacity as drawn: its own times every ancestor's. */
+export function drawnOpacity(element: Element): number {
+	let opacity = 1;
+	for (let node: Element | null = element; node; node = node.parentElement) {
+		opacity *= Number.parseFloat(getComputedStyle(node).opacity);
+	}
+	return opacity;
 }

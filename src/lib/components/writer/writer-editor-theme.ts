@@ -277,13 +277,13 @@ export const writerTheme = EditorView.theme({
 	'.cm-panel.cm-search .cm-search-input-box .cm-search-options-btn': {
 		margin: '0 0 0 var(--spacing-3xs)'
 	},
-	'.cm-search-options-btn svg': {
+	// The panel's own icons are alone icons on the one stroke; their shapes carry
+	// vector-effect: non-scaling-stroke in the markup.
+	'.cm-search-options-btn svg, .cm-search-action-btn svg': {
+		flexShrink: '0',
 		width: 'var(--size-icon)',
 		height: 'var(--size-icon)',
 		strokeWidth: 'var(--stroke-icon)'
-	},
-	'.cm-search-options-btn svg > *': {
-		vectorEffect: 'non-scaling-stroke'
 	},
 	'@container (width < 13rem)': {
 		'.cm-search-options-btn': {

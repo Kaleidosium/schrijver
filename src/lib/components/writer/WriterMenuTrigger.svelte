@@ -3,6 +3,7 @@
 	import type { Toolbar } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import WriterButton from './WriterButton.svelte';
+	import WriterIcon from './WriterIcon.svelte';
 
 	interface Props extends Omit<Toolbar.ButtonProps, 'children' | 'child' | 'class'> {
 		readonly children: Snippet;
@@ -34,8 +35,11 @@
 >
 	{@render children()}
 	{#if failed}
-		<RotateCcw size={14} class="shrink-0" aria-hidden="true" />
+		<WriterIcon icon={RotateCcw} kind="indicator" />
 	{:else}
-		<ChevronDown size={14} class="shrink-0 opacity-70 transition-transform duration-150 group-data-[state=open]:rotate-180" aria-hidden="true" />
+		<!-- The chevron turns when its menu is open. -->
+		<span class="inline-flex shrink-0 transition-transform duration-150 group-data-[state=open]:rotate-180">
+			<WriterIcon icon={ChevronDown} kind="indicator" />
+		</span>
 	{/if}
 </WriterButton>
