@@ -192,7 +192,7 @@
 </script>
 
 <header
-	class="flex items-center justify-between border-b border-rule bg-page px-bar-inset py-3xs font-sans text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
+	class="flex items-center justify-between border-b border-rule bg-page px-bar-inset py-3xs font-sans text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
 	aria-label="Writing controls"
 	style:opacity={feedbackIssue ? 1 : undefined}
 	style:transition={feedbackIssue ? 'none' : undefined}

@@ -75,7 +75,7 @@
 </script>
 
 <footer
-	class="flex items-center justify-between gap-x-s border-t border-rule bg-page px-bar-inset py-3xs font-sans text-step--1 text-muted transition-opacity duration-150 group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
+	class="flex items-center justify-between gap-x-s border-t border-rule bg-page px-bar-inset py-3xs font-sans text-step--1 text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
 	aria-label="Formatting and manuscript statistics"
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>

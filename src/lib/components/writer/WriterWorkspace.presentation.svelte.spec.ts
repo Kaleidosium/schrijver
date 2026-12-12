@@ -1152,3 +1152,76 @@ test('the chevron is at full colour: muted off, paper on the chip', async () => 
 		.poll(() => getComputedStyle(chevron).color, { message: 'on' })
 		.toBe('rgb(253, 253, 251)');
 });
+
+for (const width of [360, 1280]) {
+	test(`the search controls take the control radius, the one transition and the disabled opacity at ${width}px`, async () => {
+		await page.viewport(width, 800);
+		await render(WriterWorkspace);
+		await toolbarButton('Find').click();
+		if (width === 360) {
+			await openSearchOptions();
+		}
+		const field = document.querySelector('.cm-search-input-box') as HTMLElement;
+		const next = page.getByRole('button', { name: 'Next match' }).element();
+		for (const name of SEARCH_OPTIONS) {
+			const option = getComputedStyle(searchOption(name).element());
+			expect(option.borderTopLeftRadius, name).toBe('4px');
+			expect(option.transitionDuration, name).toBe('0.15s');
+		}
+		expect(getComputedStyle(field).borderTopLeftRadius, 'Find field').toBe('4px');
+		expect(getComputedStyle(next).borderTopLeftRadius, 'Next match').toBe('4px');
+
+		next.setAttribute('disabled', '');
+		expect(getComputedStyle(next).opacity).toBe('0.4');
+	});
+}
+
+test('the note anchor rounds by 0.08em of its font size', async () => {
+	await render(WriterWorkspace);
+	await userEvent.type(page.getByRole('textbox', { name: 'Markdown manuscript' }), 'Anchored');
+	await userEvent.keyboard('{Shift>}{Home}{/Shift}');
+	await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+	await expect.poll(() => document.querySelector('.cm-writer-note-anchor')).not.toBeNull();
+	const anchor = getComputedStyle(document.querySelector('.cm-writer-note-anchor') as Element);
+	expect(Number.parseFloat(anchor.borderTopLeftRadius)).toBeCloseTo(
+		0.08 * Number.parseFloat(anchor.fontSize),
+		2
+	);
+});
+
+// The search controls and the focus dimming used to run faster than the rest.
+test('everything that transitions takes the one 150ms curve', async () => {
+	await render(WriterWorkspace);
+	// A dimmed sentence, a note card in the open rail and the search panel.
+	await userEvent.type(
+		page.getByRole('textbox', { name: 'Markdown manuscript' }),
+		'A dimmed paragraph.{Enter}{Enter}One sentence here. Another one follows.'
+	);
+	await toolbarButton('Focus').click();
+	await page.getByRole('menuitemradio', { name: 'Sentence', exact: true }).click();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+	await expect.poll(() => document.querySelector('.cm-focus-dim')).not.toBeNull();
+	await expect.poll(() => document.querySelector('.cm-focus-context')).not.toBeNull();
+	await toolbarButton('Notes').click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	await toolbarButton('Find').click();
+	await expect.poll(() => document.querySelector('.cm-search')).not.toBeNull();
+
+	const strays = Array.from(document.querySelectorAll('*')).flatMap((element) => {
+		const style = getComputedStyle(element);
+		const durations = style.transitionDuration.split(', ');
+		// Split on the commas between curves, not those inside cubic-bezier().
+		const curves = style.transitionTimingFunction.split(/,\s*(?![^(]*\))/);
+		return durations.some(
+			(duration, i) =>
+				duration !== '0s' &&
+				(duration !== '0.15s' || curves[i % curves.length] !== 'cubic-bezier(0.4, 0, 0.2, 1)')
+		)
+			? [
+					`${element.tagName}.${element.getAttribute('class')}: ${style.transitionDuration} ${style.transitionTimingFunction}`
+				]
+			: [];
+	});
+	expect(strays).toEqual([]);
+});

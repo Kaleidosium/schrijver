@@ -2,6 +2,15 @@ import { HighlightStyle } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 
+/** The one transition: `layout.css`'s default duration and easing on `property`. */
+function transition(property: string) {
+	return {
+		transitionProperty: property,
+		transitionDuration: 'var(--default-transition-duration)',
+		transitionTimingFunction: 'var(--default-transition-timing-function)'
+	};
+}
+
 export const markdownHighlightStyle = HighlightStyle.define([
 	{
 		tag: tags.heading,
@@ -85,7 +94,7 @@ export const writerTheme = EditorView.theme({
 		fontSize: 'calc(1.2rem * var(--editor-zoom-factor, 1))',
 		lineHeight: '1.75',
 		scrollPaddingBlock: 'var(--editor-scroll-space)',
-		transition: 'padding 150ms ease'
+		...transition('padding')
 	},
 	// Set here rather than as a utility on the host: a layered utility loses to the
 	// unlayered `scrollPaddingBlock` above.
@@ -169,7 +178,7 @@ export const writerTheme = EditorView.theme({
 		borderRadius: 'var(--radius-control)',
 		backgroundColor: 'var(--color-page)',
 		padding: '0 0.25rem 0 0.55rem',
-		transition: 'border-color 0.12s, box-shadow 0.12s',
+		...transition('border-color, box-shadow'),
 		// The Find options switch queries this box (`@container` below).
 		containerType: 'inline-size',
 		anchorScope: '--search-options'
@@ -201,10 +210,10 @@ export const writerTheme = EditorView.theme({
 		inset: 'auto',
 		display: 'flex',
 		alignItems: 'center',
-		gap: '0.15rem',
+		gap: '0.125rem',
 		width: 'auto',
 		height: 'auto',
-		margin: '0 0 0 0.35rem',
+		margin: '0 0 0 var(--spacing-3xs)',
 		padding: '0',
 		border: '0',
 		background: 'none',
@@ -234,7 +243,7 @@ export const writerTheme = EditorView.theme({
 		minWidth: '1.5rem',
 		padding: '0 0.35rem',
 		border: '1px solid transparent',
-		borderRadius: '3px',
+		borderRadius: 'var(--radius-control)',
 		background: 'transparent',
 		color: 'var(--color-muted)',
 		fontFamily: 'inherit',
@@ -242,7 +251,7 @@ export const writerTheme = EditorView.theme({
 		fontWeight: '500',
 		cursor: 'pointer',
 		userSelect: 'none',
-		transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease'
+		...transition('background-color, border-color, color')
 	},
 	'.cm-search-toggle-btn:hover': {
 		backgroundColor: 'var(--color-wash)',
@@ -334,7 +343,7 @@ export const writerTheme = EditorView.theme({
 		background: 'transparent',
 		color: 'var(--color-muted)',
 		cursor: 'pointer',
-		transition: 'background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease'
+		...transition('background-color, border-color, color')
 	},
 	'.cm-search-action-btn:hover': {
 		backgroundColor: 'var(--color-wash)',
@@ -346,7 +355,7 @@ export const writerTheme = EditorView.theme({
 	},
 	'.cm-search-action-btn[disabled]': {
 		cursor: 'default',
-		opacity: '0.35',
+		opacity: '0.4',
 		pointerEvents: 'none'
 	},
 	'.cm-search-count-badge': {
@@ -378,7 +387,7 @@ export const writerTheme = EditorView.theme({
 		margin: '0',
 		padding: 'var(--spacing-2xs) var(--spacing-xs)',
 		border: '1px solid var(--color-rule)',
-		borderRadius: '6px',
+		borderRadius: 'var(--radius-surface)',
 		backgroundColor: 'var(--color-paper-translucent)',
 		backdropFilter: 'blur(var(--blur-translucent))',
 		boxShadow: 'var(--shadow-floating)',
@@ -408,7 +417,7 @@ export const writerTheme = EditorView.theme({
 	'.cm-lintRange.cm-prose-diagnostic': {
 		backgroundImage: 'none',
 		backgroundColor: 'var(--color-diagnostic)',
-		borderRadius: '0.08em',
+		borderRadius: 'var(--radius-mark)',
 		boxDecorationBreak: 'clone',
 		padding: '0 0.04em'
 	},
@@ -425,11 +434,11 @@ export const writerTheme = EditorView.theme({
 	},
 	'.cm-focus-dim': {
 		opacity: '0.18',
-		transition: 'opacity 120ms ease'
+		...transition('opacity')
 	},
 	'.cm-focus-context': {
 		opacity: '0.45',
-		transition: 'opacity 120ms ease'
+		...transition('opacity')
 	},
 	'.cm-pos': {
 		textDecorationLine: 'none'

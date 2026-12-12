@@ -2110,7 +2110,7 @@
         {#if readerMode}
             <div
                 class={[
-                    "h-full min-h-0 overflow-y-auto transition-[padding] duration-150",
+                    "h-full min-h-0 overflow-y-auto transition-[padding]",
                     outlineOpen && "lg:pl-rail",
                     notesOpen && "lg:pr-rail",
                 ]}
@@ -2128,7 +2128,7 @@
         {#if readerMode && footnotePopover}
             <div
                 class={[
-                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-xs py-2xs font-serif text-step-0 leading-relaxed text-ink transition-opacity duration-150",
+                    "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-xs py-2xs font-serif text-step-0 leading-relaxed text-ink transition-opacity",
                     raisedFloat,
                     footnotePopover.placement === "top"
                         ? "-translate-x-1/2 -translate-y-full"
