@@ -266,7 +266,7 @@ function recoveryBytes(id = 'other', text = 'other work', counter = 1): string {
 			context,
 			updatedAt: now,
 			revision: counter,
-			baselineHash: 'legacy text hash'
+			baselineHash: 'text hash'
 		})
 	);
 }
@@ -579,7 +579,7 @@ describe('recovery ownership and synchronous lifecycle', () => {
 		expect(f.controller.getView().recovery.observed?.raw).toBe(second);
 	});
 
-	it('restores dirty unbound work with normalized navigation; text-only legacy baseline requires reconnect choice', async () => {
+	it('restores dirty unbound work with normalized navigation; text-only baseline requires reconnect choice', async () => {
 		const f = fixture({ raw: recoveryBytes('disk-id') });
 		expect(await f.controller.restoreRecovery()).toEqual({ kind: 'replaced' });
 		expect(f.controller.getView().dirty).toBe(true);

@@ -6,6 +6,7 @@ import {
 	type TransactionSpec
 } from '@codemirror/state';
 import type { KeyBinding } from '@codemirror/view';
+import type { HotkeyChord } from '@tanstack/svelte-hotkeys';
 import {
 	planToggleInlineFormat,
 	planToggleHeading,
@@ -57,7 +58,7 @@ export const APP_SHORTCUTS = {
 	zoomIn: 'Mod+=',
 	zoomOut: 'Mod+-',
 	zoomReset: 'Mod+0'
-} as const;
+} as const satisfies Record<string, HotkeyChord>;
 
 export interface FileActionNames {
 	readonly open: string;
@@ -76,7 +77,7 @@ export function fileActionNames(pickerAvailable: boolean): FileActionNames {
 
 export interface CommandHelpRow {
 	readonly label: string;
-	readonly shortcut: string;
+	readonly shortcut: HotkeyChord;
 	readonly scope: 'App' | 'Editor';
 }
 

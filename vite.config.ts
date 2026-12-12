@@ -57,7 +57,10 @@ export default defineConfig({
 				{ object: 'describe', property: 'only' },
 				{ object: 'it', property: 'only' }
 			],
-			'vite-plus/prefer-vite-plus-imports': 'error'
+			'vite-plus/prefer-vite-plus-imports': 'error',
+			// `void x;` is deliberate here: it marks typecheck-only or discarded bindings as used,
+			// and `void style.prop` forces a style flush.
+			'typescript/no-meaningless-void-operator': 'off'
 		},
 		overrides: [
 			{

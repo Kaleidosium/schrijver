@@ -6,24 +6,23 @@
 		{
 			"id": "note",
 			"body": "General",
-			"createdAt": "yesterday",
-			"updatedAt": "",
-			"resolved": false,
-			"selection": null
+			"createdAt": "2026-01-02T00:00:00.000Z",
+			"updatedAt": "2026-01-01T00:00:00.000Z",
+			"resolved": false
 		},
 		{
 			"id": "historical",
 			"body": "Passage",
-			"createdAt": "then",
-			"updatedAt": "now",
+			"createdAt": "2026-01-03T00:00:00.000Z",
+			"updatedAt": "2026-01-04T00:00:00.000Z",
 			"resolved": true,
-			"selection": { "from": 35, "to": 50, "quote": "repeated phrase", "prefix": 7, "suffix": null }
+			"selection": { "from": 35, "to": 50, "quote": "repeated phrase" }
 		},
 		{
 			"id": "collapsed",
 			"body": "Deleted",
-			"createdAt": "",
-			"updatedAt": "",
+			"createdAt": "2026-01-01T00:00:00.000Z",
+			"updatedAt": "2026-01-01T00:00:00.000Z",
 			"resolved": false,
 			"selection": { "from": 5, "to": 5, "quote": "deleted", "prefix": "old", "suffix": "context" }
 		}

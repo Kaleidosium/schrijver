@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+	import { getFormatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { DropdownMenu, Toolbar, Tooltip } from 'bits-ui';
 	import { APP_SHORTCUTS, fileActionNames } from './writer-commands';
 	import WriterButton from './WriterButton.svelte';
@@ -9,6 +9,7 @@
 	import WriterSeparator from './WriterSeparator.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
+	const formatForDisplay = getFormatForDisplay();
 
 	interface Props {
 		readonly actionBarOpen: boolean;

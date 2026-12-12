@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+	import { getFormatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { DropdownMenu, Popover, Tooltip } from 'bits-ui';
 	import {
 		Asterisk,
@@ -28,6 +28,7 @@
 	import WriterSectionLabel from './WriterSectionLabel.svelte';
 	import WriterSeparator from './WriterSeparator.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
+	const formatForDisplay = getFormatForDisplay();
 
 	interface Props {
 		readonly addNoteDisabled?: boolean | undefined;

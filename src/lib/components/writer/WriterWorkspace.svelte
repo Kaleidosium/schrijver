@@ -57,7 +57,7 @@
         type OutlineItem,
     } from "#lib/writer-document.js";
     import { Dialog } from "bits-ui";
-    import { createHotkey, createHotkeys } from "@tanstack/svelte-hotkeys";
+    import { createHotkey, createHotkeys, getFormatForDisplay } from "@tanstack/svelte-hotkeys";
     import { tick, untrack } from "svelte";
     import WriterActionDialog from "./WriterActionDialog.svelte";
     import WriterDialog from "./WriterDialog.svelte";
@@ -126,6 +126,7 @@
     import { createWriterPreferences, DEFAULT_ZOOM } from "./writer-preferences";
     import { focusRing, raisedFloat } from "./writer-styles";
 
+    const formatForDisplay = getFormatForDisplay();
     const sentenceSegmentation = resolveSentenceSegmentation();
     const RECOVERY_KEY = "schrijver:recovery:v1";
     const DEFAULT_FILE_NAME = "Untitled";
@@ -754,7 +755,7 @@
                         pasteURLAsLink: false,
                     }),
                     syntaxHighlighting(markdownHighlightStyle),
-                    search({ top: true, createPanel: createZedSearchPanel }),
+                    search({ top: true, createPanel: createZedSearchPanel(formatForDisplay) }),
                     writerTheme,
                     focusScopeField,
                     typewriterModeField,

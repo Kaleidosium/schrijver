@@ -1,7 +1,7 @@
 import { closeSearchPanel, getSearchQuery, openSearchPanel, search } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { getHotkeyManager } from '@tanstack/svelte-hotkeys';
+import { getFormatForDisplay, getHotkeyManager } from '@tanstack/svelte-hotkeys';
 import { Result } from 'effect';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
@@ -36,7 +36,7 @@ function searchEditor(readOnly = false): EditorView {
 			extensions: [
 				EditorState.readOnly.of(readOnly),
 				EditorState.allowMultipleSelections.of(true),
-				search({ top: true, createPanel: createZedSearchPanel }),
+				search({ top: true, createPanel: createZedSearchPanel(getFormatForDisplay()) }),
 				keymap.of([{ key: 'Mod-h', run: openReplacePanel }]),
 				EditorView.contentAttributes.of({ 'aria-label': 'Search test manuscript' })
 			]

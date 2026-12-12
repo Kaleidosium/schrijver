@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
-import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+import { getFormatForDisplay } from '@tanstack/svelte-hotkeys';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
 import '../../../routes/layout.css';
+const formatForDisplay = getFormatForDisplay();
 
 const scratch = vi.hoisted(() => ({ key: '' }));
 vi.mock('#lib/writer-browser.js', async (importOriginal) => {

@@ -252,7 +252,7 @@ describe('reconnect evidence and session decisions', () => {
 		}
 		return record;
 	};
-	it('legacy baselineHash is text-only and cannot prove the original notes version', () => {
+	it('baselineHash is text-only and cannot prove the original notes version', () => {
 		const restored = Result.getOrThrow(recoveredWork(recovery(), 'restored', 0));
 		expect(restored.original).toEqual({ kind: 'text', markdown: 'original text bytes' });
 		expect(isDirty(restored)).toBe(true);

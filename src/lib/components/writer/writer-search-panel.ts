@@ -13,10 +13,13 @@ import {
 import type { EditorState } from '@codemirror/state';
 import type { EditorView, Panel, ViewUpdate } from '@codemirror/view';
 import {
-	formatForDisplay,
 	getHotkeyManager,
+	type getFormatForDisplay,
 	type HotkeyRegistrationHandle
 } from '@tanstack/svelte-hotkeys';
+
+// The workspace's `getFormatForDisplay()` result, so panel labels follow its platform and layout.
+export type FormatForDisplay = ReturnType<typeof getFormatForDisplay>;
 
 export interface MatchStats {
 	readonly current: number;
@@ -71,7 +74,7 @@ export function calculateSearchResult(state: EditorState, query: SearchQuery): S
 	}
 }
 
-function getSearchPanelHtml(): string {
+function getSearchPanelHtml(formatForDisplay: FormatForDisplay): string {
 	return `
 <div class="cm-search-row">
 	<div class="cm-search-input-box">
@@ -134,7 +137,7 @@ export class ZedSearchPanel implements Panel {
 	private wordActive: boolean;
 	private reActive: boolean;
 
-	constructor(view: EditorView) {
+	constructor(view: EditorView, formatForDisplay: FormatForDisplay) {
 		this.view = view;
 		const query = (this.query = getSearchQuery(view.state));
 		this.caseActive = query.caseSensitive;
@@ -144,7 +147,7 @@ export class ZedSearchPanel implements Panel {
 		this.dom = document.createElement('div');
 		this.dom.className = 'cm-panel cm-search cm-zed-search';
 		this.dom.setAttribute('role', 'search');
-		this.dom.innerHTML = getSearchPanelHtml();
+		this.dom.innerHTML = getSearchPanelHtml(formatForDisplay);
 
 		if (view.state.readOnly) {
 			this.dom.querySelector('.cm-replace-row')?.remove();
@@ -335,8 +338,10 @@ export class ZedSearchPanel implements Panel {
 	}
 }
 
-export function createZedSearchPanel(view: EditorView): Panel {
-	return new ZedSearchPanel(view);
+export function createZedSearchPanel(
+	formatForDisplay: FormatForDisplay
+): (view: EditorView) => Panel {
+	return (view) => new ZedSearchPanel(view, formatForDisplay);
 }
 
 export function openReplacePanel(view: EditorView): boolean {

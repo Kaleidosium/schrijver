@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
-import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+import { getFormatForDisplay, type HotkeyChord } from '@tanstack/svelte-hotkeys';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { hashText } from '#lib/writer-document.js';
@@ -14,6 +14,7 @@ import {
 	setViewport
 } from './writer-test-measure';
 import '../../../routes/layout.css';
+const formatForDisplay = getFormatForDisplay();
 
 const scratch = vi.hoisted(() => ({ key: '' }));
 vi.mock('#lib/writer-browser.js', async (importOriginal) => {
@@ -71,7 +72,7 @@ function guideRows(guide: HTMLElement | SVGElement): string[] {
 		return `${term.textContent?.trim()} ${keys.join('')}`;
 	});
 }
-const keyText = (shortcut: string) =>
+const keyText = (shortcut: HotkeyChord) =>
 	formatForDisplay(shortcut, { separatorToken: '|' }).split('|').join('');
 
 for (const [access, picker, listed, unlisted] of [
@@ -205,7 +206,15 @@ const kinds = {
 				version: 1,
 				projectId: 'recovered-id',
 				markdownFile: 'scratch.md',
-				notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+				notes: [
+					{
+						id: 'same-note',
+						body,
+						createdAt: '2026-01-01T00:00:00.000Z',
+						updatedAt: '2026-01-01T00:00:00.000Z',
+						resolved: false
+					}
+				]
 			});
 			const folder = await scratchDirectory({
 				'scratch.md': 'Disk original',
@@ -219,7 +228,7 @@ const kinds = {
 					fileName: 'scratch.md',
 					sidecar: sidecar('Recovered note'),
 					context: { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: false },
-					updatedAt: '',
+					updatedAt: '2026-01-01T00:00:00.000Z',
 					revision: 5,
 					baselineHash: hashText('Disk original')
 				})
@@ -366,7 +375,8 @@ for (const [kindName, kind] of Object.entries(kinds)) {
 			}
 
 			const footer = footerOf(dialog);
-			expect(getComputedStyle(footer).justifyContent).toBe('flex-end');
+			// Chromium 160 serializes `flex-end` as `flow-end`.
+			expect(['flex-end', 'flow-end']).toContain(getComputedStyle(footer).justifyContent);
 			const buttons = footerButtons(dialog);
 			const last = buttons.at(-1)?.getBoundingClientRect();
 			expect(last?.right).toBeCloseTo(contentBox(dialog).right, 0);
@@ -588,7 +598,13 @@ const noticeLinks = (paragraph: Element) =>
 
 /** Open a manuscript pair whose notes file doesn't parse: the failed-action notice. */
 async function failOpen(): Promise<void> {
-	const note = { id: 'same', body: 'Duplicate', createdAt: '', updatedAt: '', resolved: false };
+	const note = {
+		id: 'same',
+		body: 'Duplicate',
+		createdAt: '2026-01-01T00:00:00.000Z',
+		updatedAt: '2026-01-01T00:00:00.000Z',
+		resolved: false
+	};
 	await page.getByLabelText('Open files', { exact: true }).upload([
 		new File(['Rejected'], 'renamed.txt', { type: 'text/plain' }),
 		new File(

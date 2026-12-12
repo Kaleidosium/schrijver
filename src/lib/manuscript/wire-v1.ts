@@ -1,14 +1,22 @@
-// TEMPORARY v1 translation. Remove permissive metadata/optional-field translation after migration.
+// The v1 notes sidecar and recovery journal: the only persisted manuscript format.
+// A note with a `selection` is an annotation; the selection must be a valid saved anchor.
 import { Result, Schema } from 'effect';
-import { accept, failure, Offset, type Manuscript, type ManuscriptError } from './values';
+import {
+	accept,
+	failure,
+	Offset,
+	Timestamp,
+	type Manuscript,
+	type ManuscriptError
+} from './values';
 
 const WireNote = Schema.Struct({
 	id: Schema.String,
 	body: Schema.String,
-	createdAt: Schema.String,
-	updatedAt: Schema.String,
+	createdAt: Timestamp,
+	updatedAt: Timestamp,
 	resolved: Schema.Boolean,
-	selection: Schema.optional(Schema.Unknown)
+	selection: Schema.optionalKey(Schema.Unknown)
 });
 const WireSidecar = Schema.Struct({
 	version: Schema.Literal(1),
@@ -16,18 +24,11 @@ const WireSidecar = Schema.Struct({
 	markdownFile: Schema.String,
 	notes: Schema.Array(WireNote)
 });
-const WireAnchor = Schema.Struct({
-	from: Offset,
-	to: Offset,
-	quote: Schema.String,
-	prefix: Schema.optional(Schema.Unknown),
-	suffix: Schema.optional(Schema.Unknown)
-});
 const Context = Schema.Struct({
 	anchor: Schema.Number,
 	head: Schema.Number,
 	scrollTop: Schema.Number,
-	activeNoteId: Schema.optional(Schema.Unknown),
+	activeNoteId: Schema.optionalKey(Schema.String),
 	outlineOpen: Schema.Boolean,
 	notesOpen: Schema.Boolean
 });
@@ -35,7 +36,7 @@ const Journal = Schema.Struct({
 	version: Schema.Literal(1),
 	markdown: Schema.String,
 	fileName: Schema.String,
-	baselineHash: Schema.optional(Schema.Unknown),
+	baselineHash: Schema.optionalKey(Schema.String),
 	sidecar: Schema.Unknown,
 	context: Context,
 	updatedAt: Schema.String,
@@ -57,7 +58,6 @@ export interface Recovery {
 	readonly context: RecoveryContext;
 	readonly updatedAt: string;
 	readonly revision: number;
-	readonly adjustments: readonly string[];
 }
 
 export interface OpenedManuscript {
@@ -78,32 +78,17 @@ export function decodeSidecar(
 	if (new Set(raw.notes.map((note) => note.id)).size !== raw.notes.length) {
 		return failure('duplicate-id', 'Duplicate note IDs in notes file.', value);
 	}
-	const notes: unknown[] = [];
-	for (const note of raw.notes) {
-		const { selection, ...fields } = note;
-		if (selection === null || selection === undefined) {
-			notes.push({ ...fields, kind: 'manuscript' });
-		} else {
-			const anchor = Schema.decodeUnknownResult(WireAnchor)(selection);
-			if (Result.isFailure(anchor)) {
-				return failure('invalid-input', 'Invalid note text selection.', value);
-			}
-			const { prefix, suffix, ...range } = anchor.success;
-			notes.push({
-				...fields,
-				kind: 'annotation',
-				selection: {
-					...range,
-					...(typeof prefix === 'string' ? { prefix } : {}),
-					...(typeof suffix === 'string' ? { suffix } : {})
-				}
-			});
-		}
+	const notes = raw.notes.map((note) => ({
+		...note,
+		kind: 'selection' in note ? 'annotation' : 'manuscript'
+	}));
+	// Fields and identities are checked above, so only an annotation's selection can fail here.
+	const accepted = accept(raw.projectId, text, notes);
+	if (Result.isFailure(accepted)) {
+		return failure('invalid-input', 'Invalid note text selection.', value);
 	}
 	// Location is accepted alongside content, independent of the manuscript identity.
-	return Result.map(accept(raw.projectId, text, notes), (manuscript) =>
-		Object.freeze({ manuscript, fileName: openedFileName })
-	);
+	return Result.succeed(Object.freeze({ manuscript: accepted.success, fileName: openedFileName }));
 }
 
 export function decodeSidecarJson(
@@ -167,47 +152,35 @@ export function decodeRecovery(
 	if (Result.isFailure(manuscript)) {
 		return Result.fail({ ...manuscript.failure, input: bytes });
 	}
-	const adjustments: string[] = [];
-	const cursor = (position: number, label: string) => {
-		const next =
-			Number.isFinite(position) && Number.isInteger(position)
-				? Math.max(0, Math.min(position, raw.markdown.length))
-				: 0;
-		if (next !== position) {
-			adjustments.push(label);
-		}
-		return next;
-	};
+	// Navigation is captured before later edits and deletions, so a stale hint is normalized
+	// rather than rejected: rejecting it would also stop the next recovery write.
+	const cursor = (position: number) =>
+		Number.isFinite(position) && Number.isInteger(position)
+			? Math.max(0, Math.min(position, raw.markdown.length))
+			: 0;
 	const { context } = raw;
 	const scrollTop =
 		Number.isFinite(context.scrollTop) && context.scrollTop >= 0 ? context.scrollTop : 0;
-	if (scrollTop !== context.scrollTop) {
-		adjustments.push('scrollTop');
-	}
-	const activeNoteId =
-		typeof context.activeNoteId === 'string' &&
-		manuscript.success.manuscript.notes.some((note) => note.id === context.activeNoteId)
-			? context.activeNoteId
-			: undefined;
-	if (context.activeNoteId !== undefined && activeNoteId === undefined) {
-		adjustments.push('activeNoteId');
-	}
+	const activeNoteId = manuscript.success.manuscript.notes.some(
+		(note) => note.id === context.activeNoteId
+	)
+		? context.activeNoteId
+		: undefined;
 	return Result.succeed(
 		Object.freeze({
 			manuscript: manuscript.success.manuscript,
 			fileName: manuscript.success.fileName,
-			...(typeof raw.baselineHash === 'string' ? { baselineHash: raw.baselineHash } : {}),
+			...(raw.baselineHash !== undefined ? { baselineHash: raw.baselineHash } : {}),
 			context: Object.freeze({
-				anchor: cursor(context.anchor, 'anchor'),
-				head: cursor(context.head, 'head'),
+				anchor: cursor(context.anchor),
+				head: cursor(context.head),
 				scrollTop,
 				...(activeNoteId !== undefined ? { activeNoteId } : {}),
 				outlineOpen: context.outlineOpen,
 				notesOpen: context.notesOpen
 			}),
 			updatedAt: raw.updatedAt,
-			revision: raw.revision,
-			adjustments: Object.freeze(adjustments)
+			revision: raw.revision
 		})
 	);
 }

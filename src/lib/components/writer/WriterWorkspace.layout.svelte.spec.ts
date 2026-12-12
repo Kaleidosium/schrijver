@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+import { getFormatForDisplay } from '@tanstack/svelte-hotkeys';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
@@ -16,6 +16,7 @@ import {
 } from './writer-test-measure';
 import { DEFAULT_ZOOM } from './writer-preferences';
 import '../../../routes/layout.css';
+const formatForDisplay = getFormatForDisplay();
 
 const scratch = vi.hoisted(() => ({ key: '' }));
 vi.mock('#lib/writer-browser.js', async (importOriginal) => {

@@ -21,7 +21,7 @@ export {
 	type RecoverySnapshot,
 	type SidecarSnapshot,
 	type OpenedManuscript
-} from './manuscript/compat-v1';
+} from './manuscript/wire-v1';
 export { resolveTextSelector } from './writer-anchor';
 
 export function createManuscript(id: string, text = ''): Manuscript {

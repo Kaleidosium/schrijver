@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
-import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+import { getFormatForDisplay, type HotkeyChord } from '@tanstack/svelte-hotkeys';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
@@ -8,6 +8,7 @@ import { decodeRecovery } from '#lib/writer-manuscript.js';
 import { hashText } from '#lib/writer-document.js';
 import { EditorView } from '@codemirror/view';
 import '../../../routes/layout.css';
+const formatForDisplay = getFormatForDisplay();
 
 const scratch = vi.hoisted(() => ({ key: '' }));
 vi.mock('#lib/writer-browser.js', async (importOriginal) => {
@@ -218,8 +219,8 @@ test('imported annotations remap live passages, refresh highlights, orphan, and 
 			{
 				id: 'annotation',
 				body: '',
-				createdAt: 'yesterday',
-				updatedAt: '',
+				createdAt: '2026-01-02T00:00:00.000Z',
+				updatedAt: '2026-01-01T00:00:00.000Z',
 				resolved: false,
 				selection: { from: 30, to: 35, quote: 'Draft' }
 			}
@@ -242,7 +243,9 @@ test('imported annotations remap live passages, refresh highlights, orphan, and 
 		.element(page.getByRole('button', { name: '“DrXaft”: jump to annotation' }))
 		.toBeVisible();
 	await expect.poll(recoveryText).toContain('"markdownFile":"renamed.txt"');
-	await expect.poll(recoveryText).toContain('"createdAt":"yesterday","updatedAt":""');
+	await expect
+		.poll(recoveryText)
+		.toContain('"createdAt":"2026-01-02T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"');
 	await userEvent.keyboard(selectAll);
 	await userEvent.keyboard('{Backspace}');
 	await expect
@@ -298,8 +301,8 @@ test('malformed notes imports retain the current draft, notes, recovery, and ori
 	const wireNote = {
 		id: 'same',
 		body: 'Never installed',
-		createdAt: '',
-		updatedAt: '',
+		createdAt: '2026-01-01T00:00:00.000Z',
+		updatedAt: '2026-01-01T00:00:00.000Z',
 		resolved: false
 	};
 	await importFiles('Discarded replacement', {
@@ -406,7 +409,7 @@ function recoveryWire(text: string, extra: Readonly<Record<string, unknown>> = {
 		fileName: 'scratch.md',
 		sidecar: { version: 1, projectId, markdownFile: 'scratch.md', notes: [] },
 		context: { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: false },
-		updatedAt: '',
+		updatedAt: '2026-01-01T00:00:00.000Z',
 		revision: 5,
 		...rest
 	});
@@ -665,7 +668,7 @@ test.each([
 
 // Approved behaviour change 6: opening and saving follow folder access. Without it Save and
 // Save As are one download, so Save As is hidden and Mod+Shift+S still downloads.
-async function expectFileRows(rows: readonly (readonly [string, string])[]): Promise<void> {
+async function expectFileRows(rows: readonly (readonly [string, HotkeyChord])[]): Promise<void> {
 	await page.getByRole('button', { name: 'File', exact: true }).click();
 	const items = page.getByRole('menuitem');
 	await expect.element(items.first()).toBeVisible();
@@ -791,7 +794,13 @@ test('without folder access, Mod+Shift+S still downloads the manuscript and note
 
 test('without folder access, a failed Open offers two notice actions and the first downloads', async () => {
 	await render(WriterWorkspace);
-	const wireNote = { id: 'same', body: 'Duplicate', createdAt: '', updatedAt: '', resolved: false };
+	const wireNote = {
+		id: 'same',
+		body: 'Duplicate',
+		createdAt: '2026-01-01T00:00:00.000Z',
+		updatedAt: '2026-01-01T00:00:00.000Z',
+		resolved: false
+	};
 	await importFiles('Rejected', {
 		version: 1,
 		projectId: 'bad',
@@ -1163,7 +1172,15 @@ test('reconnecting recovered work asks for incomplete v1 evidence, retains histo
 		version: 1,
 		projectId: 'recovered-id',
 		markdownFile: 'scratch.md',
-		notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+		notes: [
+			{
+				id: 'same-note',
+				body,
+				createdAt: '2026-01-01T00:00:00.000Z',
+				updatedAt: '2026-01-01T00:00:00.000Z',
+				resolved: false
+			}
+		]
 	});
 	const folder = await scratchDirectory({
 		'scratch.md': 'Disk original',
@@ -1286,8 +1303,8 @@ test('fallback file selection consumes the matching companion even when an unrel
 						{
 							id: 'matched-note',
 							body: 'Matching note',
-							createdAt: '',
-							updatedAt: '',
+							createdAt: '2026-01-01T00:00:00.000Z',
+							updatedAt: '2026-01-01T00:00:00.000Z',
 							resolved: false
 						}
 					]
@@ -1335,7 +1352,15 @@ test.each(['open', 'restore'] as const)(
 			version: 1,
 			projectId: 'copied-manuscript',
 			markdownFile: 'renamed.txt',
-			notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+			notes: [
+				{
+					id: 'same-note',
+					body,
+					createdAt: '2026-01-01T00:00:00.000Z',
+					updatedAt: '2026-01-01T00:00:00.000Z',
+					resolved: false
+				}
+			]
 		});
 		await render(WriterWorkspace);
 		await importFiles('Same manuscript text', sidecar('First body'));
@@ -1379,7 +1404,15 @@ test('a pending note confirmation is cancelled when delayed Open replaces reused
 		version: 1,
 		projectId: 'copied-manuscript',
 		markdownFile: 'renamed.txt',
-		notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+		notes: [
+			{
+				id: 'same-note',
+				body,
+				createdAt: '2026-01-01T00:00:00.000Z',
+				updatedAt: '2026-01-01T00:00:00.000Z',
+				resolved: false
+			}
+		]
 	});
 	const folder = await scratchDirectory({
 		'renamed.txt': 'Second text',
@@ -1452,7 +1485,15 @@ test('pending editor layout, annotation refresh and navigation frames are cancel
 		version: 1,
 		projectId: 'frame-owner',
 		markdownFile: 'renamed.txt',
-		notes: [{ id: 'frame-note', body: 'A note', createdAt: '', updatedAt: '', resolved: false }]
+		notes: [
+			{
+				id: 'frame-note',
+				body: 'A note',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				updatedAt: '2026-01-01T00:00:00.000Z',
+				resolved: false
+			}
+		]
 	});
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	await page.getByRole('button', { name: 'Outline', exact: true }).click();

@@ -3,7 +3,7 @@
 	import WriterDialog from './WriterDialog.svelte';
 	import type { OutlineItem } from '#lib/writer-document.js';
 	import { NotebookPen } from '@lucide/svelte';
-	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
+	import { getFormatForDisplay, type HotkeyChord } from '@tanstack/svelte-hotkeys';
 	import { commandHelp } from './writer-commands';
 	import type { NoteView } from './writer-types';
 	import { focusRing } from './writer-styles';
@@ -11,6 +11,7 @@
 	import WriterKbd from './WriterKbd.svelte';
 	import WriterNoteEditor from './WriterNoteEditor.svelte';
 	import WriterSectionLabel from './WriterSectionLabel.svelte';
+	const formatForDisplay = getFormatForDisplay();
 
 	interface Props {
 		readonly activeNoteId?: string | undefined;
@@ -62,7 +63,7 @@
 	const help = $derived(commandHelp(pickerAvailable));
 	const guideScopes = ['App', 'Editor'] as const;
 
-	function parseShortcutKeys(shortcut: string): string[] {
+	function parseShortcutKeys(shortcut: HotkeyChord): string[] {
 		return formatForDisplay(shortcut, { separatorToken: '|' }).split('|');
 	}
 

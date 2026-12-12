@@ -319,7 +319,6 @@ export function createWriterBrowser(
 					flush();
 					if (warn()) {
 						event.preventDefault();
-						event.returnValue = '';
 					}
 				};
 				host.addEventListener('pagehide', pagehide);

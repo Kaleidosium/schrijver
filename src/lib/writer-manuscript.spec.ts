@@ -1,6 +1,6 @@
 import { Result } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
-import legacy from './manuscript/fixtures/legacy-v1.json';
+import stored from './manuscript/fixtures/sidecar-v1.json';
 import {
 	addNote,
 	attachNote,
@@ -20,7 +20,7 @@ const now = '2026-10-16T00:00:00.000Z';
 const text = 'First repeated phrase. Later repeated phrase.';
 const context = { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: true };
 const snapshot = { fileName: 'renamed.txt', context, updatedAt: now, revision: 1 };
-const accepted = () => Result.getOrThrow(decodeSidecar(legacy, text, 'renamed.txt')).manuscript;
+const accepted = () => Result.getOrThrow(decodeSidecar(stored, text, 'renamed.txt')).manuscript;
 const journal = () => ({
 	version: 1,
 	markdown: text,
@@ -28,19 +28,19 @@ const journal = () => ({
 	sidecar: encodeSidecar(accepted(), snapshot.fileName)
 });
 
-describe('temporary v1 compatibility', () => {
-	it('preserves metadata and note variants, rebinds filenames, and round-trips v1', () => {
+describe('v1 wire codec', () => {
+	it('decodes note variants, rebinds filenames, and round-trips v1', () => {
 		const manuscript = accepted();
 		expect(manuscript.id).toBe('old identity');
 		expect(manuscript.notes[0]).toMatchObject({
 			kind: 'manuscript',
 			id: 'note',
-			createdAt: 'yesterday',
-			updatedAt: ''
+			createdAt: '2026-01-02T00:00:00.000Z',
+			updatedAt: '2026-01-01T00:00:00.000Z'
 		});
 		expect(manuscript.notes[1]?.kind).toBe('annotation');
 		expect(manuscript.notes[1]?.selection).toEqual({ from: 35, to: 50, quote: 'repeated phrase' });
-		expect(manuscript.notes[2]?.selection).toEqual(legacy.notes[2]?.selection);
+		expect(manuscript.notes[2]?.selection).toEqual(stored.notes[2]?.selection);
 		const wire = encodeSidecar(manuscript, 'renamed.txt');
 		expect(wire.markdownFile).toBe('renamed.txt');
 		expect(wire.notes[0]).not.toHaveProperty('kind');
@@ -60,30 +60,42 @@ describe('temporary v1 compatibility', () => {
 		{ from: NaN, to: 1, quote: 'x' },
 		{ from: -1, to: 0, quote: 'x' },
 		{ from: 2, to: 1, quote: 'x' },
-		{ from: 0, to: 2, quote: 'x' }
-	])('rejects unsafe anchors as values: %j', (selection) => {
+		{ from: 0, to: 2, quote: 'x' },
+		null,
+		{ from: 0, to: 0, quote: '', prefix: 7 },
+		{ from: 0, to: 0, quote: '', suffix: null }
+	])('rejects unsafe or malformed anchors: %j', (selection) => {
 		expect(
 			Result.isFailure(
-				decodeSidecar({ ...legacy, notes: [{ ...legacy.notes[0], selection }] }, text, 'a.md')
+				decodeSidecar({ ...stored, notes: [{ ...stored.notes[0], selection }] }, text, 'a.md')
 			)
 		).toBe(true);
 	});
+	it.each(['', 'yesterday', '2026-01-01', '2026-01-01T00:00:00Z', '2026-02-30T00:00:00.000Z'])(
+		'rejects note timestamp %j',
+		(createdAt) => {
+			const note = { ...stored.notes[0], createdAt };
+			expect(Result.isFailure(decodeSidecar({ ...stored, notes: [note] }, text, 'a.md'))).toBe(
+				true
+			);
+		}
+	);
 	it('rejects duplicate identities without changing source bytes or accepted work', () => {
 		const manuscript = accepted();
-		const bytes = JSON.stringify({ ...legacy, notes: [legacy.notes[0], legacy.notes[0]] });
+		const bytes = JSON.stringify({ ...stored, notes: [stored.notes[0], stored.notes[0]] });
 		const result = decodeSidecarJson(bytes, 'replacement', 'new.md');
 		expect(Result.isFailure(result) && result.failure).toMatchObject({
 			reason: 'duplicate-id',
 			input: bytes
 		});
 		expect(manuscript).toEqual(accepted());
-		expect(bytes).toBe(JSON.stringify({ ...legacy, notes: [legacy.notes[0], legacy.notes[0]] }));
+		expect(bytes).toBe(JSON.stringify({ ...stored, notes: [stored.notes[0], stored.notes[0]] }));
 	});
 	it('accepts finite integer offsets/revisions outside the safe-integer range', () => {
 		const large = Number.MAX_SAFE_INTEGER + 1;
 		const value = {
-			...legacy,
-			notes: [{ ...legacy.notes[0], selection: { from: large, to: large, quote: 'deleted' } }]
+			...stored,
+			notes: [{ ...stored.notes[0], selection: { from: large, to: large, quote: 'deleted' } }]
 		};
 		expect(Result.isSuccess(decodeSidecar(value, '', 'a.md'))).toBe(true);
 		expect(
@@ -98,7 +110,7 @@ describe('temporary v1 compatibility', () => {
 			expect(Result.isFailure(decoded) && decoded.failure.input).toBe(bytes);
 		}
 	);
-	it('distinguishes absent, malformed, and valid adjusted recovery', () => {
+	it('distinguishes absent, malformed, and valid recovery and normalizes stale navigation', () => {
 		expect(Result.getOrThrow(decodeRecovery(null))).toBeUndefined();
 		expect(Result.isFailure(decodeRecovery(''))).toBe(true);
 		expect(Result.isFailure(decodeRecovery('{bad'))).toBe(true);
@@ -112,22 +124,21 @@ describe('temporary v1 compatibility', () => {
 			throw new Error('Expected recovery');
 		}
 		expect(restored.context).toEqual({ ...context, head: 1, scrollTop: 12.5 });
-		expect(restored.adjustments).toEqual(['activeNoteId', 'anchor', 'head']);
 		const unusable = JSON.stringify({
 			...wire,
-			context: { ...context, anchor: 1.5, head: 1, scrollTop: -1, activeNoteId: 42 }
+			context: { ...context, anchor: 1.5, head: 1, scrollTop: -1 }
 		});
-		const adjusted = Result.getOrThrow(decodeRecovery(unusable));
-		if (!adjusted) {
-			throw new Error('Expected recovery');
+		expect(Result.getOrThrow(decodeRecovery(unusable))?.context).toEqual({ ...context, head: 1 });
+		for (const malformed of [
+			{ ...wire, context: { ...context, anchor: 'bad' } },
+			{ ...wire, context: { ...context, activeNoteId: 42 } },
+			{ ...wire, baselineHash: 7 }
+		]) {
+			expect(
+				Result.isFailure(decodeRecovery(JSON.stringify(malformed))),
+				JSON.stringify(malformed)
+			).toBe(true);
 		}
-		expect(adjusted.context).toEqual({ ...context, head: 1 });
-		expect(adjusted.adjustments).toEqual(['scrollTop', 'activeNoteId', 'anchor']);
-		expect(
-			Result.isFailure(
-				decodeRecovery(JSON.stringify({ ...wire, context: { ...context, anchor: 'bad' } }))
-			)
-		).toBe(true);
 	});
 	it('encodes accepted recovery snapshots as v1 and restores the same manuscript', () => {
 		const encoded = Result.getOrThrow(
@@ -136,7 +147,6 @@ describe('temporary v1 compatibility', () => {
 		const restored = Result.getOrThrow(decodeRecovery(encoded));
 		expect(restored?.manuscript).toEqual(accepted());
 		expect(restored?.context.activeNoteId).toBe('note');
-		expect(restored?.adjustments).toEqual([]);
 		expect(encoded).toContain('"version":1');
 		expect(encoded).not.toContain('"kind"');
 		expect(Result.isFailure(encodeRecovery(accepted(), { ...snapshot, revision: -1 }))).toBe(true);
@@ -152,7 +162,6 @@ describe('temporary v1 compatibility', () => {
 		}
 		expect(restored.context.anchor).toBe(0);
 		expect(restored.context.scrollTop).toBe(0);
-		expect(restored.adjustments).toEqual(['scrollTop', 'anchor']);
 		expect(
 			Result.isFailure(
 				decodeRecovery(JSON.stringify(journal()).replace('"revision":1', '"revision":1e400'))
@@ -160,7 +169,7 @@ describe('temporary v1 compatibility', () => {
 		).toBe(true);
 		expect(
 			Result.isFailure(
-				decodeSidecarJson(JSON.stringify(legacy).replace('"from":35', '"from":1e400'), text, 'a.md')
+				decodeSidecarJson(JSON.stringify(stored).replace('"from":35', '"from":1e400'), text, 'a.md')
 			)
 		).toBe(true);
 	});
@@ -210,7 +219,7 @@ describe('immutable manuscript operations', () => {
 			editText(manuscript, 'new ' + text, [{ id: 'historical', from: 33, to: 48 }])
 		);
 		expect(moved.notes[1]?.selection).toMatchObject({ from: 33, to: 48, quote: 'repeated phrase' });
-		expect(moved.notes[1]?.updatedAt).toBe('now');
+		expect(moved.notes[1]?.updatedAt).toBe('2026-01-04T00:00:00.000Z');
 		expect(moved.notes[2]?.selection).toEqual(manuscript.notes[2]?.selection);
 		const collapsed = Result.getOrThrow(
 			editText(moved, '', [{ id: 'historical', from: 0, to: 0 }])

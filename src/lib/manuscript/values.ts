@@ -1,10 +1,19 @@
-// Internal construction shared by current operations and the temporary v1 adapter.
+// Internal construction shared by current operations and the v1 wire codec.
 import { Result, Schema } from 'effect';
 
 export const Offset = Schema.Number.check(
 	Schema.isFinite(),
 	Schema.makeFilter((value: number) => Number.isInteger(value)),
 	Schema.isGreaterThanOrEqualTo(0)
+);
+// An exact `Date#toISOString()` value, the only form the app writes.
+export const Timestamp = Schema.String.check(
+	Schema.makeFilter(
+		(value: string) =>
+			/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
+			Number.isFinite(Date.parse(value)) &&
+			new Date(value).toISOString() === value
+	)
 );
 const Anchor = Schema.Struct({
 	from: Offset,
@@ -24,8 +33,8 @@ const Anchor = Schema.Struct({
 const fields = {
 	id: Schema.String,
 	body: Schema.String,
-	createdAt: Schema.String,
-	updatedAt: Schema.String,
+	createdAt: Timestamp,
+	updatedAt: Timestamp,
 	resolved: Schema.Boolean
 };
 const Note = Schema.Union([
@@ -90,9 +99,7 @@ export function accept(
 }
 
 export function timestamp(value: string): Result.Result<string, ManuscriptError> {
-	return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
-		Number.isFinite(Date.parse(value)) &&
-		new Date(value).toISOString() === value
+	return Schema.is(Timestamp)(value)
 		? Result.succeed(value)
 		: failure('invalid-time', 'Supply a valid current timestamp.');
 }
