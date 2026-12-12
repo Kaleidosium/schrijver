@@ -1,6 +1,5 @@
 <script lang="ts">
 	import WriterButton from './WriterButton.svelte';
-	import { Dialog } from 'bits-ui';
 	import type { PendingWriterDialog } from '#lib/writer-browser.js';
 	import { focusRing } from './writer-styles';
 	import WriterDialog from './WriterDialog.svelte';
@@ -73,77 +72,66 @@
 	{/if}
 {/snippet}
 
-<!-- Open manuscript keeps its own frame and header Cancel until it moves onto WriterDialog. -->
-{#if request?.kind === 'manuscript'}
-	<Dialog.Root open onOpenChange={(open) => { if (!open) answer(null); }}>
-		<Dialog.Portal>
-			<Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-			<Dialog.Content onCloseAutoFocus={closeFocus} class="fixed top-1/2 left-1/2 z-51 max-h-[85vh] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none">
-				<header class="flex items-center justify-between gap-s">
-					<Dialog.Title class="m-0 text-step-2 font-bold text-pretty text-ink">{title}</Dialog.Title>
-					<WriterButton type="button" onclick={() => answer(null)}>Cancel</WriterButton>
-				</header>
-				<Dialog.Description class="mt-2xs text-step-0 leading-relaxed text-muted">
-					{@render descriptionText()}
-				</Dialog.Description>
-				<div class="mt-s grid gap-2xs">
-					{#each request.candidates as candidate (candidate.name)}
-						<button
-							type="button"
-							class={['group @container flex min-w-0 flex-col rounded-surface border border-rule bg-page p-xs text-left transition-colors cursor-pointer hover:border-accent', focusRing]}
-							onclick={() => answer(candidate.name)}
-							aria-label={candidate.name}
-						>
-							<div class="flex min-w-0 flex-wrap items-center justify-between gap-x-xs">
-								<span class="line-clamp-2 min-w-[min(10ch,100%)] flex-1 basis-0 text-step-0 font-medium text-ink leading-snug wrap-anywhere">
-									{titleOf(candidate.name)}
-								</span>
-								{#if candidate.hasNotes}
-									<span class="ml-auto max-w-full flex-none text-step--1 font-medium text-accent">Notes found</span>
-								{:else}
-									<span class="ml-auto max-w-full flex-none text-step--1 text-muted">No notes</span>
-								{/if}
-							</div>
-							<div class="mt-2xs flex min-w-0 flex-wrap items-center justify-between gap-x-xs font-mono text-step--1 text-muted @max-[26rem]:flex-col @max-[26rem]:items-start">
-								<span class="min-w-[min(10ch,100%)] flex-1 basis-0 truncate @max-[26rem]:max-w-full @max-[26rem]:flex-none">{candidate.name}</span>
-								<span class="max-w-full flex-none truncate">{formatDate(candidate.modifiedAt)}</span>
-							</div>
-						</button>
-					{/each}
-				</div>
-			</Dialog.Content>
-		</Dialog.Portal>
-	</Dialog.Root>
-{:else}
-	<WriterDialog
-		open={pending !== undefined}
-		onOpenChange={(open) => { if (!open) answer(null); }}
-		{title}
-		description={descriptionText}
-		initialFocus={request?.kind === 'name' ? fileInput : null}
-		children={request?.kind === 'name' ? nameForm : undefined}
-		onCloseAutoFocus={closeFocus}
-	>
-		{#snippet footer()}
-			{#if request?.kind === 'name'}
-				<WriterButton size="action" type="button" onclick={() => answer(null)}>Cancel</WriterButton>
-				<WriterButton variant="primary" size="action" type="submit" form={formId}>
-					{request.download ? 'Download' : 'Save'}
+{#snippet manuscriptCards()}
+	{#if request?.kind === 'manuscript'}
+		<div class="grid gap-2xs">
+			{#each request.candidates as candidate (candidate.name)}
+				<button
+					type="button"
+					class={['group @container flex min-w-0 flex-col rounded-surface border border-rule bg-page p-xs text-left transition-colors cursor-pointer hover:border-accent', focusRing]}
+					onclick={() => answer(candidate.name)}
+					aria-label={candidate.name}
+				>
+					<div class="flex min-w-0 flex-wrap items-center justify-between gap-x-xs">
+						<span class="line-clamp-2 min-w-[min(10ch,100%)] flex-1 basis-0 text-step-0 font-medium text-ink leading-snug wrap-anywhere">
+							{titleOf(candidate.name)}
+						</span>
+						{#if candidate.hasNotes}
+							<span class="ml-auto max-w-full flex-none text-step--1 font-medium text-accent">Notes found</span>
+						{:else}
+							<span class="ml-auto max-w-full flex-none text-step--1 text-muted">No notes</span>
+						{/if}
+					</div>
+					<div class="mt-2xs flex min-w-0 flex-wrap items-center justify-between gap-x-xs font-mono text-step--1 text-muted @max-[26rem]:flex-col @max-[26rem]:items-start">
+						<span class="min-w-[min(10ch,100%)] flex-1 basis-0 truncate @max-[26rem]:max-w-full @max-[26rem]:flex-none">{candidate.name}</span>
+						<span class="max-w-full flex-none truncate">{formatDate(candidate.modifiedAt)}</span>
+					</div>
+				</button>
+			{/each}
+		</div>
+	{/if}
+{/snippet}
+
+<WriterDialog
+	open={pending !== undefined}
+	onOpenChange={(open) => { if (!open) answer(null); }}
+	{title}
+	description={descriptionText}
+	initialFocus={request?.kind === 'name' ? fileInput : null}
+	children={request?.kind === 'name' ? nameForm : request?.kind === 'manuscript' ? manuscriptCards : undefined}
+	onCloseAutoFocus={closeFocus}
+>
+	{#snippet footer()}
+		{#if request?.kind === 'name'}
+			<WriterButton size="action" type="button" onclick={() => answer(null)}>Cancel</WriterButton>
+			<WriterButton variant="primary" size="action" type="submit" form={formId}>
+				{request.download ? 'Download' : 'Save'}
+			</WriterButton>
+		{:else if request?.kind === 'manuscript'}
+			<WriterButton size="action" type="button" onclick={() => answer(null)}>Cancel</WriterButton>
+		{:else if request}
+			<WriterButton size="action" type="button" onclick={() => answer('cancel')}>Cancel</WriterButton>
+			{#if request.kind === 'replacement'}
+				<WriterButton destructive size="action" type="button" onclick={() => answer('discard')}>Discard</WriterButton>
+				<WriterButton variant="primary" size="action" type="button" onclick={() => answer('save')}>
+					{pickerAvailable ? 'Save' : 'Download…'}
 				</WriterButton>
-			{:else if request}
-				<WriterButton size="action" type="button" onclick={() => answer('cancel')}>Cancel</WriterButton>
-				{#if request.kind === 'replacement'}
-					<WriterButton destructive size="action" type="button" onclick={() => answer('discard')}>Discard</WriterButton>
-					<WriterButton variant="primary" size="action" type="button" onclick={() => answer('save')}>
-						{pickerAvailable ? 'Save' : 'Download…'}
-					</WriterButton>
-				{:else}
-					<WriterButton size="action" type="button" onclick={() => answer('use-disk')}>Use disk copy</WriterButton>
-					<WriterButton variant="primary" size="action" type="button" onclick={() => answer('keep-recovered')}>
-						Keep recovered work
-					</WriterButton>
-				{/if}
+			{:else}
+				<WriterButton size="action" type="button" onclick={() => answer('use-disk')}>Use disk copy</WriterButton>
+				<WriterButton variant="primary" size="action" type="button" onclick={() => answer('keep-recovered')}>
+					Keep recovered work
+				</WriterButton>
 			{/if}
-		{/snippet}
-	</WriterDialog>
-{/if}
+		{/if}
+	{/snippet}
+</WriterDialog>

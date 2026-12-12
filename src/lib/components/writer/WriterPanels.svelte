@@ -1,9 +1,9 @@
 <script lang="ts">
 	import WriterButton from './WriterButton.svelte';
+	import WriterDialog from './WriterDialog.svelte';
 	import type { OutlineItem } from '#lib/writer-document.js';
 	import { NotebookPen } from '@lucide/svelte';
 	import { formatForDisplay } from '@tanstack/svelte-hotkeys';
-	import { Dialog } from 'bits-ui';
 	import { commandHelp } from './writer-commands';
 	import type { NoteView } from './writer-types';
 	import { focusRing } from './writer-styles';
@@ -59,6 +59,7 @@
 		searchOpen = false
 	}: Props = $props();
 	const help = $derived(commandHelp(pickerAvailable));
+	const guideScopes = ['App', 'Editor'] as const;
 
 	function parseShortcutKeys(shortcut: string): string[] {
 		return formatForDisplay(shortcut, { separatorToken: '|' }).split('|');
@@ -202,38 +203,38 @@
 	</aside>
 {/if}
 
-<Dialog.Root open={guideOpen} onOpenChange={(open) => { if (!open) onCloseGuide(); }}>
-	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-51 max-h-[min(38rem,calc(100svh-2rem))] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto overscroll-contain rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none"
-		>
-			<header class="flex items-center justify-between gap-s">
-				<Dialog.Title class="m-0 text-step-2 font-bold text-pretty">Keyboard shortcuts</Dialog.Title>
-				<Dialog.Close>
-					{#snippet child({ props })}
-						<WriterButton {...props} aria-label="Close keyboard shortcuts">Close</WriterButton>
-					{/snippet}
-				</Dialog.Close>
-			</header>
-			<Dialog.Description class="sr-only">
-				Keyboard shortcuts for the application and editor.
-			</Dialog.Description>
-			{#each ['App', 'Editor'] as scope (scope)}
-				<WriterSectionLabel as="h3" class="mt-s">{scope}</WriterSectionLabel>
-				<dl class="mt-2xs mb-0">
-					{#each help.filter((command) => command.scope === scope) as command (command.label)}
-						<div class="flex flex-wrap items-center justify-between gap-x-s gap-y-3xs border-b border-rule py-2xs">
-							<dt class="m-0 text-step-0 text-ink">{command.label}</dt>
-							<dd class="m-0 ml-auto flex flex-wrap items-center justify-end gap-1">
-								{#each parseShortcutKeys(command.shortcut) as key, i (`${command.label}-${key}-${i}`)}
-									<WriterKbd>{key}</WriterKbd>
-								{/each}
-							</dd>
-						</div>
-					{/each}
-				</dl>
+{#snippet guideDescription()}Keyboard shortcuts for the application and editor.{/snippet}
+
+<WriterDialog
+	open={guideOpen}
+	onOpenChange={(open) => { if (!open) onCloseGuide(); }}
+	title="Keyboard shortcuts"
+	description={guideDescription}
+	descriptionHidden
+>
+	{#each guideScopes as scope, s (scope)}
+		{@const rows = help.filter((command) => command.scope === scope)}
+		<WriterSectionLabel as="h3" class={s > 0 ? 'mt-s' : ''}>{scope}</WriterSectionLabel>
+		<dl class="mt-2xs mb-0">
+			{#each rows as command, r (command.label)}
+				<!-- While the footer's rule closes the list, the last row drops its own. -->
+				<div
+					class={[
+						'flex flex-wrap items-center justify-between gap-x-s gap-y-3xs border-b border-rule py-2xs',
+						s === guideScopes.length - 1 && r === rows.length - 1 && 'in-data-overflowing:border-transparent'
+					]}
+				>
+					<dt class="m-0 text-step-0 text-ink">{command.label}</dt>
+					<dd class="m-0 ml-auto flex flex-wrap items-center justify-end gap-1">
+						{#each parseShortcutKeys(command.shortcut) as key, i (`${command.label}-${key}-${i}`)}
+							<WriterKbd>{key}</WriterKbd>
+						{/each}
+					</dd>
+				</div>
 			{/each}
-		</Dialog.Content>
-	</Dialog.Portal>
-</Dialog.Root>
+		</dl>
+	{/each}
+	{#snippet footer()}
+		<WriterButton size="action" type="button" aria-label="Close keyboard shortcuts" onclick={onCloseGuide}>Close</WriterButton>
+	{/snippet}
+</WriterDialog>

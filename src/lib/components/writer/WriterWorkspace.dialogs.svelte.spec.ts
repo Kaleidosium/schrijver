@@ -161,6 +161,8 @@ type Kind = {
 	readonly dismissal: 'Cancel' | 'Close';
 	// The accessible name of the control focus starts on.
 	readonly start: string;
+	// The guide's description is for screen readers only.
+	readonly descriptionHidden?: true;
 	readonly open: () => Promise<void>;
 };
 const kinds = {
@@ -259,6 +261,30 @@ const kinds = {
 				.toHaveTextContent('Passage not found');
 			await page.getByRole('button', { name: /^Reattach annotation/ }).click();
 		}
+	},
+	guide: {
+		title: 'Keyboard shortcuts',
+		dismissal: 'Close',
+		start: 'Close keyboard shortcuts',
+		descriptionHidden: true,
+		open: async () => {
+			await render(WriterWorkspace);
+			await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+		}
+	},
+	'Open manuscript': {
+		title: 'Open manuscript',
+		dismissal: 'Cancel',
+		start: 'Cancel',
+		open: async () => {
+			const folder = await scratchDirectory({ 'story-alpha.md': 'Alpha', 'story-beta.md': 'Beta' });
+			vi.stubGlobal(
+				'showDirectoryPicker',
+				vi.fn(async () => folder)
+			);
+			await render(WriterWorkspace);
+			await fileAction(/^Open /);
+		}
 	}
 } satisfies Readonly<Record<string, Kind>>;
 
@@ -321,9 +347,14 @@ for (const [kindName, kind] of Object.entries(kinds)) {
 			expect(title?.textContent?.trim()).toBe(kind.title);
 			expect(title?.getBoundingClientRect().height).toBeCloseTo(28, 1);
 			const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
-			expect(description?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-				title?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY
-			);
+			if ('descriptionHidden' in kind) {
+				expect(description?.textContent?.trim()).not.toBe('');
+				expect(description?.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+			} else {
+				expect(description?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+					title?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY
+				);
+			}
 
 			const footer = footerOf(dialog);
 			expect(getComputedStyle(footer).justifyContent).toBe('flex-end');
@@ -402,6 +433,41 @@ for (const [kindName, kind] of Object.entries(kinds)) {
 	});
 }
 
+for (const kindName of ['guide', 'Open manuscript'] as const) {
+	test(`Tab in the ${kindName} dialog goes through the content and reaches the dismissal last`, async () => {
+		const kind = kinds[kindName];
+		const dialog = await openKind(kind, 1280, 800);
+		const order = focusables(dialog);
+		const [dismissal] = footerButtons(dialog);
+		expect(order.at(-1)).toBe(dismissal);
+		expect(accessibleName(dismissal ?? null)).toBe(kind.start);
+
+		// Focus starts on the dismissal, so Tab wraps to the content and ends back on it.
+		const visited: (string | undefined)[] = [];
+		for (const _ of order) {
+			await userEvent.tab();
+			visited.push(accessibleName(document.activeElement));
+		}
+		expect(visited).toEqual(order.map((control) => accessibleName(control)));
+	});
+}
+
+test('the scrolling guide drops the rule under its last row', async () => {
+	const dialog = await openKind(kinds.guide, 360, 760);
+	await expect.poll(() => dialog.hasAttribute('data-overflowing')).toBe(true);
+	const rows = Array.from(dialog.querySelectorAll<HTMLElement>('dl > div'));
+	const last = rows.at(-1);
+	if (!last) {
+		throw new Error('Expected guide rows');
+	}
+	const rule = getComputedStyle(footerOf(dialog)).borderTopColor;
+	for (const row of rows.slice(0, -1)) {
+		expect(getComputedStyle(row).borderBottomColor, row.textContent ?? '').toBe(rule);
+	}
+	expect(getComputedStyle(last).borderBottomWidth).toBe('1px');
+	expect(getComputedStyle(last).borderBottomColor).toBe('rgba(0, 0, 0, 0)');
+});
+
 test('data-overflowing follows the content as the window changes', async () => {
 	const dialog = await openKind(kinds.reconnect, 1280, 800);
 	expect(overflows(dialog)).toBe(false);
@@ -470,9 +536,8 @@ for (const [width, height] of [
 		await fileAction(/^Open /);
 		const dialog = page.getByRole('dialog', { name: 'Open manuscript' });
 		await expect.element(dialog.getByRole('button', { name, exact: true })).toBeVisible();
-		// The header's Cancel can still push the dialog wider until it moves to the
-		// footer (ticket 22), so this measures the cards against the content box.
 		const element = dialog.element() as HTMLElement;
+		expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
 		const content = contentBox(element);
 		for (const card of element.querySelectorAll('button[aria-label$=".md"]')) {
 			const box = card.getBoundingClientRect();
