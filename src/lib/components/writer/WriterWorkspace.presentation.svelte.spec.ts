@@ -216,11 +216,11 @@ test('outline rows and annotation cards name themselves by their visible text fi
 		await expectLabelsInNames(rail('Notes'), labels, []);
 	};
 	await expect
-		.element(page.getByRole('button', { name: 'Opening, jump to heading', exact: true }))
+		.element(page.getByRole('button', { name: 'Opening: jump to heading', exact: true }))
 		.toBeVisible();
 	await expect
 		.element(
-			page.getByRole('button', { name: '“Selected passage”, jump to annotation', exact: true })
+			page.getByRole('button', { name: '“Selected passage”: jump to annotation', exact: true })
 		)
 		.toBeVisible();
 	await expectRails();
@@ -710,7 +710,7 @@ test('the focus ring appears on every focusable kind', async () => {
 	await expect.element(page.getByRole('textbox', { name: /^Annotation on/ })).toHaveFocus();
 	await expectRing(
 		'annotation jump',
-		page.getByRole('button', { name: /, jump to annotation$|^Passage not found/ }).element()
+		page.getByRole('button', { name: /: jump to annotation$|^Passage not found/ }).element()
 	);
 	await toolbarButton('Outline').click();
 	await expectRing('outline row', document.querySelector('[data-rail="outline"] nav button'));
@@ -948,7 +948,7 @@ for (const width of [360, 1280]) {
 		const annotationNote = page.getByRole('textbox', { name: /^Annotation on/ });
 		await expect.element(annotationNote).toHaveFocus();
 		const jump = page
-			.getByRole('button', { name: /, jump to annotation$|^Passage not found/ })
+			.getByRole('button', { name: /: jump to annotation$|^Passage not found/ })
 			.element();
 		const annotation = jump.closest('article') as HTMLElement;
 		await expect.poll(border(annotation)).toBe(accent);
@@ -987,7 +987,7 @@ for (const width of [360, 1280]) {
 		await userEvent.keyboard(selectAll);
 		await userEvent.keyboard('{Backspace}');
 		await expect
-			.element(page.getByRole('button', { name: /, jump to annotation$|^Passage not found/ }))
+			.element(page.getByRole('button', { name: /: jump to annotation$|^Passage not found/ }))
 			.toHaveTextContent('Passage not found');
 		await expect.poll(border(annotation)).toBe(markBorder);
 		await expect.poll(border(noteCard)).toBe(accent);
