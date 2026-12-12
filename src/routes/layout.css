@@ -69,6 +69,10 @@
 	--editor-scroll-space: clamp(2.5rem, 2.0909rem + 1.8182vw, 3.5rem);
 	/* Two 2rem rows, the row gap, the block padding and the one rule under the panel. */
 	--search-panel-height: calc(2 * 2rem + var(--spacing-3xs) + 2 * var(--spacing-3xs) + 1px);
+	/* Stacked, below 20rem: four rows and three gaps. */
+	--search-panel-height-stacked: calc(
+		4 * 2rem + 3 * var(--spacing-3xs) + 2 * var(--spacing-3xs) + 1px
+	);
 
 	--shadow-resting: 0 1px 2px color-mix(in srgb, var(--color-ink) 4%, transparent);
 	--shadow-overlay: 0 0.5rem 1.5rem color-mix(in srgb, var(--color-ink) 5%, transparent);
@@ -205,6 +209,15 @@ body {
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
 	text-rendering: optimizeLegibility;
+}
+
+/* Below 20rem, which only a raised text size reaches (html is at least 320px), the
+   Find row can't hold a 10-character field beside its actions, so the editor theme
+   stacks the search panel. Everything placed under the panel follows its height. */
+@container writing-surface (width < 20rem) {
+	#writing-surface > * {
+		--search-panel-height: var(--search-panel-height-stacked);
+	}
 }
 
 .cm-writer-note-anchor {

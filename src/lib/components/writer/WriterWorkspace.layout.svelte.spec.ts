@@ -517,6 +517,55 @@ test('the Find field is 123.6px at 360px and holds 10 characters at 200% zoom', 
 		.toBeGreaterThanOrEqual(10);
 });
 
+// At 200% text size the Find row needs 20rem for a 10-character field beside its
+// actions. Below that each field and its actions take a row, and the scroll padding and
+// the rails follow the taller panel.
+for (const view of [
+	{ width: 360, rows: 4 },
+	{ width: 640, rows: 2 }
+]) {
+	test(`the search panel has ${view.rows} rows at 200% text size on ${view.width}px`, async () => {
+		await setViewport(view.width, 760);
+		await setTextSize(32);
+		await openFind();
+		await toolbarButton('Notes').click();
+		const panels = document.querySelector('.cm-panels-top') as HTMLElement;
+		const height = panels.getBoundingClientRect().height;
+		const rows =
+			(height - 1 - 2 * resolvedHeight('--spacing-3xs') + resolvedHeight('--spacing-3xs')) /
+			(64 + resolvedHeight('--spacing-3xs'));
+		expect(rows, 'rows').toBeCloseTo(view.rows, 1);
+		expect(height, 'token').toBeCloseTo(resolvedHeight('--search-panel-height'), 1);
+		const scroller = document.querySelector('.cm-editor .cm-scroller') as HTMLElement;
+		expect(
+			Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop),
+			'scroll padding'
+		).toBeCloseTo(height + 32, 1);
+		const rail = document.querySelector('[data-rail="notes"]') as HTMLElement;
+		expect(rail.getBoundingClientRect().top, 'rail top').toBeCloseTo(
+			panels.getBoundingClientRect().bottom,
+			1
+		);
+		const field = page
+			.getByRole('textbox', { name: 'Find', exact: true })
+			.element() as HTMLInputElement;
+		expect(queryCharacters(field), 'Find field').toBeGreaterThanOrEqual(10);
+		const options = searchOptionsButton().element().getBoundingClientRect();
+		const select = page
+			.getByRole('button', { name: 'Select all matches' })
+			.element()
+			.getBoundingClientRect();
+		const overlap =
+			options.right > select.left &&
+			select.right > options.left &&
+			options.bottom > select.top &&
+			select.bottom > options.top;
+		expect(overlap, 'Search options clear of Select all').toBe(false);
+		await searchOptionsButton().click();
+		await expect.element(searchOptionsPopover()).toBeVisible();
+	});
+}
+
 // Scroll padding: the editor's runs on the shared fluid range, 40 → 56px. While Find is
 // open, the top padding clears the panel and 1rem more, so the caret lands below it.
 for (const view of [

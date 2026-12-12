@@ -302,6 +302,15 @@ export const writerTheme = EditorView.theme({
 			display: 'none'
 		}
 	},
+	// Below 20rem (a raised text size on a narrow window) the Find row can't hold a
+	// 10-character field beside its actions, so each field and its actions take a 2rem
+	// row. `layout.css` gives `--search-panel-height` four rows under the same query.
+	'@container writing-surface (width < 20rem)': {
+		'.cm-panel.cm-search': {
+			gridTemplateColumns: 'minmax(0, 1fr)',
+			gridAutoRows: '2rem'
+		}
+	},
 	// Off and open: the wash with ink. On (any option on): the chip, which keeps the
 	// one wash when hovered or open.
 	'.cm-search-input-box:has(.cm-search-input-toggles:popover-open) .cm-search-options-btn': {

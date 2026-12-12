@@ -2088,7 +2088,7 @@
         </aside>
     {/if}
     </div>
-    <section id="writing-surface" class="relative min-h-0 flex-1 overflow-hidden p-0" aria-label="Writing surface">
+    <section id="writing-surface" class="@container/writing-surface relative min-h-0 flex-1 overflow-hidden p-0" aria-label="Writing surface">
         <WriterPanels
             editingSessionId={writer?.work.sessionId}
             {activeNoteId}
