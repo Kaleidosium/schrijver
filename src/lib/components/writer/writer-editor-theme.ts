@@ -377,19 +377,18 @@ export const writerTheme = EditorView.theme({
 		color: 'var(--color-syntax-conjunction)'
 	},
 	'.cm-heading-mark': {
-		position: 'relative',
-		left: 'calc(-1 * var(--heading-marker-width))',
 		display: 'inline-block',
-		width: '0',
 		color: 'var(--color-muted)',
 		opacity: '0.55',
 		whiteSpace: 'pre'
 	},
-	'@media (max-width: 60rem)': {
+	// Markers hang outside the column only where the scroller has room for them, in its
+	// own font. `WriterWorkspace` evaluates this query once more after mounting.
+	'@container (min-width: 83ch)': {
 		'.cm-heading-mark': {
-			position: 'static',
-			left: 'auto',
-			width: 'auto'
+			position: 'relative',
+			left: 'calc(-1 * var(--heading-marker-width))',
+			width: '0'
 		}
 	}
 });

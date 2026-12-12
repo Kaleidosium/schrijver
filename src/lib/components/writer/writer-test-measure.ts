@@ -1,8 +1,10 @@
 /**
  * Shared measuring for the browser presentation and layout specs: computed token
- * colours, the focus ring, label starts, boxes inside scrollers and ring room.
+ * colours, the focus ring, label starts, boxes inside scrollers, ring room and the
+ * stored editor zoom.
  */
 import { page } from 'vite-plus/test/browser/context';
+import { createWriterPreferences } from './writer-preferences';
 
 /** A token as the browser computes it for one property, read off a probe so the
  * serialisation matches the element it is compared with. */
@@ -124,4 +126,10 @@ export async function setViewport(width: number, height: number): Promise<void> 
 /** 200% browser zoom of a window: a viewport of half its width and height. */
 export function browserZoom(width: number, height: number): { width: number; height: number } {
 	return { width: width / 2, height: height / 2 };
+}
+
+/** Store the editor zoom the way the workspace persists it, so the next mount
+ * starts at `percent`. Storing `DEFAULT_ZOOM` resets it. */
+export function storeEditorZoom(percent: number): void {
+	createWriterPreferences(() => localStorage).setZoom(percent);
 }

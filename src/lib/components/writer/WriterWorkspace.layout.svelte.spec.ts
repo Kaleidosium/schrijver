@@ -9,8 +9,10 @@ import {
 	clippingAncestor,
 	labelStart,
 	ringRoom,
-	setViewport
+	setViewport,
+	storeEditorZoom
 } from './writer-test-measure';
+import { DEFAULT_ZOOM } from './writer-preferences';
 import '../../../routes/layout.css';
 
 const scratch = vi.hoisted(() => ({ key: '' }));
@@ -32,6 +34,7 @@ afterEach(async () => {
 	cleanup();
 	await page.viewport(1280, 800);
 	localStorage.removeItem(scratch.key);
+	storeEditorZoom(DEFAULT_ZOOM);
 	vi.unstubAllGlobals();
 });
 
@@ -631,9 +634,9 @@ const DOCKED_TEXT = [
 ].join('\n');
 
 /** The manuscript with the named rails open. */
-async function openDocked(rails: readonly ('outline' | 'notes')[]) {
+async function openDocked(rails: readonly ('outline' | 'notes')[], text = DOCKED_TEXT) {
 	await render(WriterWorkspace);
-	await writeManuscript(DOCKED_TEXT);
+	await writeManuscript(text);
 	for (const name of rails) {
 		await toolbarButton(name === 'outline' ? 'Outline' : 'Notes').click();
 		await expect.poll(() => document.querySelector(`[data-rail="${name}"]`)).not.toBeNull();
@@ -750,5 +753,72 @@ for (const view of [
 		await setViewport(view.width, 800);
 		await annotateDocked('Docked');
 		await expect.poll(cardBelowAnchor).toBeCloseTo(view.firstLine, 0);
+	});
+}
+
+const HEADINGS_TEXT = ['# One', '', 'A line.', '', '###### Six', '', 'Another line.'].join('\n');
+
+/** Where each heading marker's text sits: hanging left of its line, inline at the
+ * line's start, or clipped by the scroller's box. */
+function markerPlaces(): string[] {
+	const scroller = (document.querySelector('.cm-scroller') as Element).getBoundingClientRect();
+	return Array.from(document.querySelectorAll('.cm-heading-mark'), (mark) => {
+		const range = document.createRange();
+		range.selectNodeContents(mark);
+		const text = range.getBoundingClientRect();
+		const line = (mark.closest('.cm-line') as Element).getBoundingClientRect();
+		if (text.left < scroller.left - 0.5 || text.right > scroller.right + 0.5) {
+			return `clipped by ${Math.round(scroller.left - text.left)}px`;
+		}
+		if (text.right <= line.left + 0.5) {
+			return 'hangs';
+		}
+		return text.left >= line.left - 0.5 ? 'inline' : 'overlaps';
+	});
+}
+
+async function zoomTo(percent: number) {
+	for (let zoom = DEFAULT_ZOOM; zoom < percent; zoom += 10) {
+		await toolbarButton('View').click();
+		await page.getByRole('menuitem', { name: /^Zoom in/ }).click();
+		await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+	}
+}
+
+// Heading markers hang outside the column only when the scroller is at least 83ch wide
+// in its own font, and sit inline otherwise.
+test('heading markers hang at 1280px and 100% zoom with the rails closed', async () => {
+	await setViewport(1280, 800);
+	await render(WriterWorkspace);
+	await writeManuscript(HEADINGS_TEXT);
+	await expect.poll(markerPlaces).toEqual(['hangs', 'hangs']);
+});
+
+test('heading markers sit inline at 1280px after the zoom changes to 150%', async () => {
+	await setViewport(1280, 800);
+	await render(WriterWorkspace);
+	await writeManuscript(HEADINGS_TEXT);
+	await expect.poll(markerPlaces).toEqual(['hangs', 'hangs']);
+	await zoomTo(150);
+	await expect.poll(markerPlaces).toEqual(['inline', 'inline']);
+});
+
+test('heading markers sit inline with both rails docked at 1032px', async () => {
+	await setViewport(1032, 800);
+	await openDocked(['outline', 'notes'], HEADINGS_TEXT);
+	await settled(document.querySelector('.cm-scroller') as HTMLElement);
+	await expect.poll(markerPlaces).toEqual(['inline', 'inline']);
+});
+
+// Chromium keeps a stale container query result when the workspace mounts at a stored
+// zoom, so the markers would hang and clip; the workspace evaluates the query again.
+for (const width of [1032, 1280]) {
+	test(`heading markers sit inline, unclipped, on a mount at a stored 150% zoom at ${width}px`, async () => {
+		storeEditorZoom(150);
+		await setViewport(width, 800);
+		await render(WriterWorkspace);
+		await writeManuscript(HEADINGS_TEXT);
+		await document.fonts.ready;
+		await expect.poll(markerPlaces).toEqual(['inline', 'inline']);
 	});
 }

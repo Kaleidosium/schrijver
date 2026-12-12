@@ -944,6 +944,17 @@
                 editor.scrollDOM.scrollTop = view.navigation.scrollTop;
                 updateNotePositions();
             });
+            void document.fonts.ready.then(() => {
+                if (!mounted || !editor) {
+                    return;
+                }
+                // Chromium keeps a stale result for the heading markers' container query
+                // when the editor mounts at a stored zoom, so evaluate it once more.
+                const scroller = editor.scrollDOM;
+                scroller.style.containerType = "normal";
+                void scroller.offsetWidth;
+                scroller.style.removeProperty("container-type");
+            });
             editor.focus();
             scheduleAnalysis("syntax");
             scheduleAnalysis("style");
