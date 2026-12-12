@@ -68,23 +68,16 @@ export function resolvedAnnotationPassages(
 }
 
 export interface NoteAnchorProjection {
-	readonly anchorLabel: string;
 	readonly orphaned: boolean;
 	readonly range?: TextRange;
 }
 
 export function projectNoteAnchor(note: WriterNote, text: string): NoteAnchorProjection {
 	if (note.kind !== 'annotation') {
-		return { anchorLabel: 'Manuscript note', orphaned: false };
+		return { orphaned: false };
 	}
 	const range = resolveTextSelector(note.selection, text);
-	const label = range
-		? text.slice(range.from, range.to).replace(/\s+/g, ' ').trim().slice(0, 54)
-		: note.selection.quote
-			? `"${note.selection.quote.replace(/\s+/g, ' ').trim().slice(0, 48)}"`
-			: 'Passage not found';
 	return {
-		anchorLabel: label || 'Empty paragraph',
 		orphaned: !range,
 		...(range ? { range } : {})
 	};

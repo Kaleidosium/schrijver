@@ -1591,8 +1591,8 @@
 
     function buildNoteViews(): NoteView[] {
         return notes.map((note) => {
-            const { anchorLabel, orphaned, range } = projectNoteAnchor(note, draft);
-            const label = note.kind !== "annotation" ? anchorLabel :
+            const { orphaned, range } = projectNoteAnchor(note, draft);
+            const label = note.kind !== "annotation" ? "Manuscript note" :
                 range ? quotePassage(draft.slice(range.from, range.to)) || "Empty paragraph" :
                 "Passage not found";
             const passage = quotePassage(note.selection?.quote ?? "") || "Passage not found";

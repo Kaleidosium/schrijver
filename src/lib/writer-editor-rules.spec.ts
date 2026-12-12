@@ -141,7 +141,6 @@ describe('annotation projections', () => {
 			throw new Error('Expected annotation');
 		}
 		expect(projectNoteAnchor(note, changedText)).toEqual({
-			anchorLabel: 'DrXaft',
 			orphaned: false,
 			range: { from: 40, to: 46 }
 		});
@@ -166,7 +165,6 @@ describe('annotation projections', () => {
 			throw new Error('Expected annotation');
 		}
 		expect(projectNoteAnchor(note, edited.text)).toEqual({
-			anchorLabel: '"Draft"',
 			orphaned: true
 		});
 	});
@@ -191,7 +189,6 @@ describe('annotation projections', () => {
 			throw new Error('Expected manuscript note');
 		}
 		expect(projectNoteAnchor(note, withNote.text)).toEqual({
-			anchorLabel: 'Manuscript note',
 			orphaned: false
 		});
 	});
