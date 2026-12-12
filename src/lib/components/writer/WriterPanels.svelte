@@ -223,9 +223,9 @@
 				<WriterSectionLabel as="h3" class="mt-s">{scope}</WriterSectionLabel>
 				<dl class="mt-2xs mb-0">
 					{#each help.filter((command) => command.scope === scope) as command (command.label)}
-						<div class="flex items-center justify-between gap-s border-b border-rule py-2">
+						<div class="flex flex-wrap items-center justify-between gap-x-s gap-y-3xs border-b border-rule py-2xs">
 							<dt class="m-0 text-step-0 text-ink">{command.label}</dt>
-							<dd class="m-0 flex items-center gap-1">
+							<dd class="m-0 ml-auto flex flex-wrap items-center justify-end gap-1">
 								{#each parseShortcutKeys(command.shortcut) as key, i (`${command.label}-${key}-${i}`)}
 									<WriterKbd>{key}</WriterKbd>
 								{/each}

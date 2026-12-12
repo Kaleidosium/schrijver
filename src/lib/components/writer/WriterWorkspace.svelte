@@ -60,6 +60,7 @@
     import { createHotkey, createHotkeys } from "@tanstack/svelte-hotkeys";
     import { tick, untrack } from "svelte";
     import WriterActionDialog from "./WriterActionDialog.svelte";
+    import WriterDialog from "./WriterDialog.svelte";
     import WriterButton from "./WriterButton.svelte";
     import { createWriterController, type WriterController, type WriterView } from "#lib/writer-controller.js";
     import { createWriterBrowser, createWriterDialogs, type PendingWriterDialog, type WriterDialogBridge } from "#lib/writer-browser.js";
@@ -2157,91 +2158,48 @@
 
     <WriterActionDialog pending={pendingDialog} {pickerAvailable} onAnswer={(id, answer) => { dialogs?.answer(id, answer); }} onClose={() => { if (!readerMode) { editor?.focus(); } }} />
 
-    <Dialog.Root
+    <WriterDialog
         open={confirmModal !== null}
         onOpenChange={(open) => {
             if (!open) {
                 handleConfirmResult(false);
             }
         }}
+        title={confirmModal?.title ?? ""}
+        description={confirmDescription}
     >
-        {#if confirmModal}
-            <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-                <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none"
-                >
-                    <header class="flex items-start justify-between gap-s">
-                        <div>
-                            <Dialog.Title class="m-0 text-step-2 font-bold text-pretty text-ink">
-                                {confirmModal.title}
-                            </Dialog.Title>
-                            <Dialog.Description class="mt-2 text-step-0 leading-relaxed text-muted">
-                                {confirmModal.description}
-                            </Dialog.Description>
-                        </div>
-                    </header>
-                    <div class="mt-6 flex items-center justify-end gap-2">
-                        <WriterButton
-                            size="action"
-                            type="button"
-                            onclick={() => handleConfirmResult(false)}
-                        >
-                            Cancel
-                        </WriterButton>
-                        <WriterButton
-                            variant="primary"
-                            size="action"
-                            destructive={confirmModal.destructive ?? false}
-                            type="button"
-                            onclick={() => handleConfirmResult(true)}
-                        >
-                            {confirmModal.confirmLabel ?? "Confirm"}
-                        </WriterButton>
-                    </div>
-                </Dialog.Content>
-            </Dialog.Portal>
-        {/if}
-    </Dialog.Root>
+        {#snippet footer()}
+            <WriterButton size="action" type="button" onclick={() => handleConfirmResult(false)}>
+                Cancel
+            </WriterButton>
+            <WriterButton
+                variant="primary"
+                size="action"
+                destructive={confirmModal?.destructive ?? false}
+                type="button"
+                onclick={() => handleConfirmResult(true)}
+            >
+                {confirmModal?.confirmLabel ?? "Confirm"}
+            </WriterButton>
+        {/snippet}
+    </WriterDialog>
+    {#snippet confirmDescription()}{confirmModal?.description}{/snippet}
 
-    <Dialog.Root
+    <WriterDialog
         open={alertModal !== null}
         onOpenChange={(open) => {
             if (!open) {
                 handleAlertClose();
             }
         }}
+        title={alertModal?.title ?? ""}
+        description={alertDescription}
     >
-        {#if alertModal}
-            <Dialog.Portal>
-                <Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
-                <Dialog.Content
-                    class="fixed top-1/2 left-1/2 z-51 w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-surface border border-rule bg-paper p-6 font-sans text-ink shadow-modal outline-none"
-                >
-                    <header class="flex items-start justify-between gap-s">
-                        <div>
-                            <Dialog.Title class="m-0 text-step-2 font-bold text-pretty text-ink">
-                                {alertModal.title}
-                            </Dialog.Title>
-                            <Dialog.Description class="mt-2 text-step-0 leading-relaxed text-muted">
-                                {alertModal.description}
-                            </Dialog.Description>
-                        </div>
-                    </header>
-                    <div class="mt-6 flex items-center justify-end">
-                        <WriterButton
-                            variant="primary"
-                            size="action"
-                            type="button"
-                            onclick={handleAlertClose}
-                        >
-                            OK
-                        </WriterButton>
-                    </div>
-                </Dialog.Content>
-            </Dialog.Portal>
-        {/if}
-    </Dialog.Root>
+        {#snippet footer()}
+            <WriterButton size="action" type="button" onclick={handleAlertClose}>Close</WriterButton>
+        {/snippet}
+    </WriterDialog>
+    {#snippet alertDescription()}{alertModal?.description}{/snippet}
 
     {#if actionBarOpen}
         <WriterStatus

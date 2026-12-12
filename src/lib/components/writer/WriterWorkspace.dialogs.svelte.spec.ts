@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { formatForDisplay } from '@tanstack/svelte-hotkeys';
-import { page } from 'vite-plus/test/browser/context';
+import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
+import { hashText } from '#lib/writer-document.js';
 import WriterWorkspace from './WriterWorkspace.svelte';
+import { clippingAncestor, ringRoom, setViewport } from './writer-test-measure';
 import '../../../routes/layout.css';
 
 const scratch = vi.hoisted(() => ({ key: '' }));
@@ -20,10 +22,15 @@ beforeEach(async () => {
 	await page.viewport(1280, 800);
 	scratch.key = `schrijver-dialogs-${crypto.randomUUID()}`;
 });
-afterEach(() => {
+const scratchFolders: string[] = [];
+afterEach(async () => {
 	cleanup();
 	localStorage.removeItem(scratch.key);
 	vi.unstubAllGlobals();
+	const root = await navigator.storage.getDirectory();
+	for (const name of scratchFolders.splice(0)) {
+		await root.removeEntry(name, { recursive: true });
+	}
 });
 
 test('the guide lists each toggle and find action by its one name', async () => {
@@ -116,3 +123,376 @@ for (const [access, picker] of [
 		expect(guideRows(guide.element())).toContain(`Toggle notes ${keyText('Mod+Alt+Y')}`);
 	});
 }
+
+// ---- WriterDialog: the frame, footer and starting focus of six dialog kinds ----------
+
+const selectAll = navigator.platform.includes('Mac') ? '{Meta>}a{/Meta}' : '{Control>}a{/Control}';
+const editorBox = () => page.getByRole('textbox', { name: 'Markdown manuscript' });
+
+async function fileAction(name: RegExp): Promise<void> {
+	await page.getByRole('button', { name: 'File', exact: true }).click();
+	await page.getByRole('menuitem', { name }).click();
+}
+async function scratchDirectory(
+	files: Readonly<Record<string, string>>
+): Promise<FileSystemDirectoryHandle> {
+	const root = await navigator.storage.getDirectory();
+	const name = `dialogs-${crypto.randomUUID()}`;
+	scratchFolders.push(name);
+	const folder = await root.getDirectoryHandle(name, { create: true });
+	for (const [file, text] of Object.entries(files)) {
+		const stream = await (await folder.getFileHandle(file, { create: true })).createWritable();
+		await stream.write(text);
+		await stream.close();
+	}
+	return folder;
+}
+async function annotate(): Promise<void> {
+	await userEvent.type(editorBox(), 'Selected passage');
+	await userEvent.keyboard(selectAll);
+	await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+	await expect
+		.element(page.getByRole('textbox', { name: 'Annotation on “Selected passage”' }))
+		.toHaveFocus();
+}
+
+type Kind = {
+	readonly title: string;
+	readonly dismissal: 'Cancel' | 'Close';
+	// The accessible name of the control focus starts on.
+	readonly start: string;
+	readonly open: () => Promise<void>;
+};
+const kinds = {
+	name: {
+		title: 'Download manuscript',
+		dismissal: 'Cancel',
+		start: 'File name',
+		open: async () => {
+			vi.stubGlobal('showDirectoryPicker', undefined);
+			await render(WriterWorkspace);
+			await userEvent.type(editorBox(), 'Draft');
+			await fileAction(/^Download manuscript/);
+		}
+	},
+	unsaved: {
+		title: 'Unsaved changes',
+		dismissal: 'Cancel',
+		start: 'Cancel',
+		open: async () => {
+			await render(WriterWorkspace);
+			await userEvent.type(editorBox(), 'Draft');
+			await fileAction(/^New manuscript/);
+		}
+	},
+	reconnect: {
+		title: 'Reconnect recovered work',
+		dismissal: 'Cancel',
+		start: 'Cancel',
+		open: async () => {
+			const sidecar = (body: string) => ({
+				version: 1,
+				projectId: 'recovered-id',
+				markdownFile: 'scratch.md',
+				notes: [{ id: 'same-note', body, createdAt: '', updatedAt: '', resolved: false }]
+			});
+			const folder = await scratchDirectory({
+				'scratch.md': 'Disk original',
+				'scratch.schrijver.json': JSON.stringify(sidecar('Disk note'))
+			});
+			localStorage.setItem(
+				scratch.key,
+				JSON.stringify({
+					version: 1,
+					markdown: 'Recovered edits',
+					fileName: 'scratch.md',
+					sidecar: sidecar('Recovered note'),
+					context: { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: false },
+					updatedAt: '',
+					revision: 5,
+					baselineHash: hashText('Disk original')
+				})
+			);
+			vi.stubGlobal(
+				'showDirectoryPicker',
+				vi.fn(async () => folder)
+			);
+			await render(WriterWorkspace);
+			await expect.element(editorBox()).toHaveTextContent('Recovered edits');
+			await fileAction(/^Open /);
+		}
+	},
+	'note confirm': {
+		title: 'Delete manuscript note',
+		dismissal: 'Cancel',
+		start: 'Cancel',
+		open: async () => {
+			await render(WriterWorkspace);
+			await page.getByRole('button', { name: 'Notes', exact: true }).click();
+			await page.getByRole('button', { name: 'Add manuscript note' }).click();
+			await page.getByRole('button', { name: 'Delete manuscript note' }).click();
+		}
+	},
+	'annotation confirm': {
+		title: 'Delete annotation',
+		dismissal: 'Cancel',
+		start: 'Cancel',
+		open: async () => {
+			await render(WriterWorkspace);
+			await annotate();
+			await page.getByRole('button', { name: 'Delete annotation: “Selected passage”' }).click();
+		}
+	},
+	alert: {
+		title: 'Select text',
+		dismissal: 'Close',
+		start: 'Close',
+		open: async () => {
+			await render(WriterWorkspace);
+			await annotate();
+			// The notes rail overlays the editor below 64rem, so focus it without a click.
+			(editorBox().element() as HTMLElement).focus();
+			await userEvent.keyboard(selectAll);
+			await userEvent.keyboard('{Backspace}');
+			await expect
+				.element(page.getByRole('button', { name: 'Jump to annotation: “Selected passage”' }))
+				.toHaveTextContent('Passage not found');
+			await page.getByRole('button', { name: /^Reattach annotation/ }).click();
+		}
+	}
+} satisfies Readonly<Record<string, Kind>>;
+
+/** Open one kind at a viewport and return its dialog, settled on its starting focus. */
+async function openKind(kind: Kind, width: number, height: number): Promise<HTMLElement> {
+	await setViewport(width, height);
+	await kind.open();
+	const dialog = page.getByRole('dialog', { name: kind.title, exact: true });
+	await expect.element(dialog).toBeVisible();
+	const element = dialog.element();
+	if (!(element instanceof HTMLElement)) {
+		throw new Error(`Expected the ${kind.title} dialog to be HTML`);
+	}
+	await expect.poll(() => accessibleName(document.activeElement)).toBe(kind.start);
+	return element;
+}
+function accessibleName(element: Element | null): string | undefined {
+	return element?.getAttribute('aria-label') ?? element?.textContent?.trim();
+}
+function footerOf(dialog: HTMLElement): HTMLElement {
+	const footer = dialog.querySelector<HTMLElement>('[data-dialog-footer]');
+	if (!footer) {
+		throw new Error('Expected a dialog footer');
+	}
+	return footer;
+}
+const footerButtons = (dialog: HTMLElement) =>
+	Array.from(footerOf(dialog).querySelectorAll<HTMLElement>('button'));
+const focusables = (dialog: HTMLElement) =>
+	Array.from(
+		dialog.querySelectorAll<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')
+	);
+/** The dialog's content box in the viewport: its padding box less its padding. */
+function contentBox(dialog: HTMLElement): { left: number; right: number } {
+	const box = dialog.getBoundingClientRect();
+	const style = getComputedStyle(dialog);
+	return {
+		left: box.left + dialog.clientLeft + Number.parseFloat(style.paddingLeft),
+		right: box.left + dialog.clientLeft + dialog.clientWidth - Number.parseFloat(style.paddingRight)
+	};
+}
+// Both heights are rounded, so 1px past the box is not overflow.
+const overflows = (dialog: HTMLElement) => dialog.scrollHeight > dialog.clientHeight + 1;
+
+const windows = [
+	[360, 760],
+	[1280, 800]
+] as const;
+
+for (const [kindName, kind] of Object.entries(kinds)) {
+	for (const [width, height] of windows) {
+		test(`the ${kindName} dialog has the one frame, header and footer at ${width}px`, async () => {
+			const dialog = await openKind(kind, width, height);
+
+			expect(Number.parseFloat(getComputedStyle(dialog).maxHeight)).toBeCloseTo(
+				Math.min(608, height - 32),
+				1
+			);
+			const title = document.getElementById(dialog.getAttribute('aria-labelledby') ?? '');
+			expect(title?.textContent?.trim()).toBe(kind.title);
+			expect(title?.getBoundingClientRect().height).toBeCloseTo(28, 1);
+			const description = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+			expect(description?.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+				title?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY
+			);
+
+			const footer = footerOf(dialog);
+			expect(getComputedStyle(footer).justifyContent).toBe('flex-end');
+			const buttons = footerButtons(dialog);
+			const last = buttons.at(-1)?.getBoundingClientRect();
+			expect(last?.right).toBeCloseTo(contentBox(dialog).right, 0);
+			const [dismissal] = buttons;
+			expect(dismissal?.textContent?.trim()).toBe(kind.dismissal);
+			const secondary = getComputedStyle(dismissal ?? footer);
+			const paper = getComputedStyle(dialog).backgroundColor;
+			expect(secondary.backgroundColor).toBe(paper);
+			expect(secondary.borderTopColor).not.toBe(secondary.backgroundColor);
+		});
+	}
+}
+
+test('the alert has one secondary button, Close', async () => {
+	const dialog = await openKind(kinds.alert, 1280, 800);
+	const buttons = footerButtons(dialog);
+	expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Close']);
+	const [close] = buttons;
+	if (!close) {
+		throw new Error('Expected a Close button');
+	}
+	expect(getComputedStyle(close).backgroundColor).toBe(getComputedStyle(dialog).backgroundColor);
+	await close.click();
+	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+});
+
+for (const [kindName, kind] of Object.entries(kinds)) {
+	test(`the ${kindName} dialog fits and pins its footer at 200% zoom`, async () => {
+		const dialog = await openKind(kind, 180, 380);
+		const view = dialog.getBoundingClientRect();
+		const content = contentBox(dialog);
+
+		for (const control of focusables(dialog)) {
+			const box = control.getBoundingClientRect();
+			const name = accessibleName(control);
+			expect(box.left, name).toBeGreaterThanOrEqual(content.left - 0.5);
+			expect(box.right, name).toBeLessThanOrEqual(content.right + 0.5);
+			expect(box.left, name).toBeGreaterThanOrEqual(0);
+			expect(box.right, name).toBeLessThanOrEqual(window.innerWidth);
+		}
+		const inView = (button: HTMLElement) => {
+			const box = button.getBoundingClientRect();
+			return box.top >= view.top - 0.5 && box.bottom <= view.bottom + 0.5;
+		};
+		for (const button of footerButtons(dialog)) {
+			expect(inView(button), accessibleName(button)).toBe(true);
+		}
+
+		const footer = footerOf(dialog);
+		expect(getComputedStyle(footer).position).toBe('sticky');
+		dialog.scrollTop = dialog.scrollHeight / 2;
+		await expect.poll(() => footerButtons(dialog).every(inView)).toBe(true);
+		dialog.scrollTop = 0;
+
+		// Tab through every control: each one outside the footer scrolls clear of it.
+		for (let step = 0; step < focusables(dialog).length; step += 1) {
+			await userEvent.tab();
+			const focused = document.activeElement;
+			if (!(focused instanceof HTMLElement) || footer.contains(focused)) {
+				continue;
+			}
+			await expect
+				.poll(
+					() => focused.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 0.5
+				)
+				.toBe(true);
+		}
+
+		for (const control of focusables(dialog)) {
+			expect(clippingAncestor(control)).toBe(dialog);
+			expect(ringRoom(control), accessibleName(control)).toBeGreaterThanOrEqual(3);
+		}
+	});
+}
+
+test('data-overflowing follows the content as the window changes', async () => {
+	const dialog = await openKind(kinds.reconnect, 1280, 800);
+	expect(overflows(dialog)).toBe(false);
+	expect(dialog.hasAttribute('data-overflowing')).toBe(false);
+	const footer = footerOf(dialog);
+	expect(getComputedStyle(footer).borderTopWidth).toBe('0px');
+
+	await setViewport(180, 380);
+	await expect.poll(() => dialog.hasAttribute('data-overflowing')).toBe(true);
+	expect(overflows(dialog)).toBe(true);
+	expect(getComputedStyle(footer).borderTopWidth).toBe('1px');
+	const probe = document.createElement('div');
+	probe.style.paddingTop = 'var(--spacing-2xs)';
+	document.body.append(probe);
+	expect(getComputedStyle(footer).paddingTop).toBe(getComputedStyle(probe).paddingTop);
+	probe.remove();
+	expect(Number.parseFloat(dialog.style.getPropertyValue('--dialog-footer-size'))).toBeCloseTo(
+		footer.getBoundingClientRect().height,
+		0
+	);
+	expect(getComputedStyle(dialog).scrollPaddingBlockEnd).toBe(
+		`${Number.parseFloat(dialog.style.getPropertyValue('--dialog-footer-size')) + 3}px`
+	);
+
+	await setViewport(1280, 800);
+	await expect.poll(() => dialog.hasAttribute('data-overflowing')).toBe(false);
+	expect(getComputedStyle(footer).borderTopWidth).toBe('0px');
+});
+
+test('footer buttons stack full width at 180px and stay one row at 360px', async () => {
+	const dialog = await openKind(kinds.unsaved, 360, 760);
+	const tops = () => footerButtons(dialog).map((button) => button.getBoundingClientRect().top);
+	expect(new Set(tops()).size).toBe(1);
+
+	await setViewport(180, 380);
+	const footer = footerOf(dialog);
+	await expect
+		.poll(() =>
+			footerButtons(dialog).every(
+				(button) => Math.abs(button.getBoundingClientRect().width - footer.clientWidth) < 0.5
+			)
+		)
+		.toBe(true);
+	const stacked = tops();
+	expect(stacked).toEqual([...stacked].sort((a, b) => a - b));
+	expect(new Set(stacked).size).toBe(stacked.length);
+});
+
+for (const [width, height] of [
+	[1280, 800],
+	[180, 380]
+] as const) {
+	test(`Open manuscript cards with a long file name stay inside the dialog at ${width}px`, async () => {
+		const name =
+			'the-long-chapter-about-the-river-and-the-old-stone-bridge-and-everything-after.md';
+		const folder = await scratchDirectory({
+			'story-alpha.md': 'Alpha',
+			[name]: 'Bridge'
+		});
+		vi.stubGlobal(
+			'showDirectoryPicker',
+			vi.fn(async () => folder)
+		);
+		await setViewport(width, height);
+		await render(WriterWorkspace);
+		await fileAction(/^Open /);
+		const dialog = page.getByRole('dialog', { name: 'Open manuscript' });
+		await expect.element(dialog.getByRole('button', { name, exact: true })).toBeVisible();
+		// The header's Cancel can still push the dialog wider until it moves to the
+		// footer (ticket 22), so this measures the cards against the content box.
+		const element = dialog.element() as HTMLElement;
+		const content = contentBox(element);
+		for (const card of element.querySelectorAll('button[aria-label$=".md"]')) {
+			const box = card.getBoundingClientRect();
+			expect(box.right, card.getAttribute('aria-label') ?? '').toBeLessThanOrEqual(
+				content.right + 0.5
+			);
+			expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+		}
+	});
+}
+
+test('guide keys stay inside the dialog at 180px', async () => {
+	await setViewport(180, 380);
+	await render(WriterWorkspace);
+	await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+	const guide = page.getByRole('dialog', { name: 'Keyboard shortcuts', exact: true });
+	await expect.element(guide).toBeVisible();
+	const element = guide.element() as HTMLElement;
+	const content = contentBox(element);
+	for (const key of element.querySelectorAll('kbd')) {
+		expect(key.getBoundingClientRect().right).toBeLessThanOrEqual(content.right + 0.5);
+	}
+});
