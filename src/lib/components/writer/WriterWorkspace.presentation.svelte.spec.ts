@@ -199,6 +199,45 @@ for (const [width, access, picker, saveName] of [360, 1280].flatMap((width) => [
 	});
 }
 
+// The rails' jump buttons lead with their visible text, live or orphaned.
+test('outline rows and annotation cards name themselves by their visible text first', async () => {
+	await page.viewport(1280, 800);
+	await render(WriterWorkspace);
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	await userEvent.type(editor, '# Opening{Enter}{Enter}Selected passage');
+	await userEvent.keyboard('{Shift>}{Home}{/Shift}');
+	await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+	await expect.element(page.getByRole('textbox', { name: /^Annotation on/ })).toHaveFocus();
+	await page.getByRole('button', { name: 'Outline', exact: true }).click();
+	const rail = (name: string) => page.getByRole('complementary', { name, exact: true });
+	const expectRails = async () => {
+		const labels = new Map<Element, string>();
+		await expectLabelsInNames(rail('Outline'), labels, []);
+		await expectLabelsInNames(rail('Notes'), labels, []);
+	};
+	await expect
+		.element(page.getByRole('button', { name: 'Opening, jump to heading', exact: true }))
+		.toBeVisible();
+	await expect
+		.element(
+			page.getByRole('button', { name: '“Selected passage”, jump to annotation', exact: true })
+		)
+		.toBeVisible();
+	await expectRails();
+
+	(editor.element() as HTMLElement).focus();
+	await userEvent.keyboard(
+		navigator.platform.includes('Mac') ? '{Meta>}a{/Meta}' : '{Control>}a{/Control}'
+	);
+	await userEvent.keyboard('{Backspace}');
+	await expect
+		.element(
+			page.getByRole('button', { name: 'Passage not found: “Selected passage”', exact: true })
+		)
+		.toBeVisible();
+	await expectRails();
+});
+
 const SYNTAX_LEGEND = [
 	['Adjectives', 'adjective'],
 	['Nouns', 'noun'],
@@ -671,7 +710,7 @@ test('the focus ring appears on every focusable kind', async () => {
 	await expect.element(page.getByRole('textbox', { name: /^Annotation on/ })).toHaveFocus();
 	await expectRing(
 		'annotation jump',
-		page.getByRole('button', { name: /^Jump to annotation/ }).element()
+		page.getByRole('button', { name: /, jump to annotation$|^Passage not found/ }).element()
 	);
 	await toolbarButton('Outline').click();
 	await expectRing('outline row', document.querySelector('[data-rail="outline"] nav button'));
@@ -908,7 +947,9 @@ for (const width of [360, 1280]) {
 		await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
 		const annotationNote = page.getByRole('textbox', { name: /^Annotation on/ });
 		await expect.element(annotationNote).toHaveFocus();
-		const jump = page.getByRole('button', { name: /^Jump to annotation/ }).element();
+		const jump = page
+			.getByRole('button', { name: /, jump to annotation$|^Passage not found/ })
+			.element();
 		const annotation = jump.closest('article') as HTMLElement;
 		await expect.poll(border(annotation)).toBe(accent);
 		const field = annotationNote.element().closest('.cm-editor') as Element;
@@ -946,7 +987,7 @@ for (const width of [360, 1280]) {
 		await userEvent.keyboard(selectAll);
 		await userEvent.keyboard('{Backspace}');
 		await expect
-			.element(page.getByRole('button', { name: /^Jump to annotation/ }))
+			.element(page.getByRole('button', { name: /, jump to annotation$|^Passage not found/ }))
 			.toHaveTextContent('Passage not found');
 		await expect.poll(border(annotation)).toBe(markBorder);
 		await expect.poll(border(noteCard)).toBe(accent);

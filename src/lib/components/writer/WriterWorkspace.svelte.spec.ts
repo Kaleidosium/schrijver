@@ -229,7 +229,7 @@ test('imported annotations remap live passages, refresh highlights, orphan, and 
 	await page.getByRole('button', { name: 'Notes', exact: true }).click();
 	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: “Draft”' }))
+		.element(page.getByRole('button', { name: '“Draft”, jump to annotation' }))
 		.toBeVisible();
 	// Import resolves a historical location before CodeMirror maps it.
 	await editor.click();
@@ -239,14 +239,14 @@ test('imported annotations remap live passages, refresh highlights, orphan, and 
 		.poll(() => document.querySelector('.cm-writer-note-anchor')?.textContent)
 		.toBe('DrXaft');
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: “DrXaft”' }))
+		.element(page.getByRole('button', { name: '“DrXaft”, jump to annotation' }))
 		.toBeVisible();
 	await expect.poll(recoveryText).toContain('"markdownFile":"renamed.txt"');
 	await expect.poll(recoveryText).toContain('"createdAt":"yesterday","updatedAt":""');
 	await userEvent.keyboard(selectAll);
 	await userEvent.keyboard('{Backspace}');
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: “DrXaft”' }))
+		.element(page.getByRole('button', { name: 'Passage not found: “DrXaft”' }))
 		.toHaveTextContent('Passage not found');
 	await expect.poll(() => document.querySelector('.cm-writer-note-anchor')).toBeNull();
 	await expect.poll(recoveryText).toContain('"quote":"DrXaft"');
@@ -254,7 +254,7 @@ test('imported annotations remap live passages, refresh highlights, orphan, and 
 	await userEvent.keyboard(selectAll);
 	await page.getByRole('button', { name: /Reattach annotation/ }).click();
 	await expect
-		.element(page.getByRole('button', { name: 'Jump to annotation: “Replacement”' }))
+		.element(page.getByRole('button', { name: '“Replacement”, jump to annotation' }))
 		.toBeVisible();
 	await expect
 		.poll(() => document.querySelector('.cm-writer-note-anchor')?.textContent)
@@ -1476,7 +1476,7 @@ test('pending editor layout, annotation refresh and navigation frames are cancel
 		pending.delete(id);
 	});
 	editor.dispatch({ changes: { from: editor.state.doc.length, insert: ' latest' } });
-	const heading = page.getByRole('button', { name: 'Jump to heading: Heading' }).element();
+	const heading = page.getByRole('button', { name: 'Heading, jump to heading' }).element();
 	if (!(heading instanceof HTMLElement)) {
 		throw new Error('Missing heading button');
 	}

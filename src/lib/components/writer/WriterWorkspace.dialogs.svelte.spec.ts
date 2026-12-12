@@ -266,7 +266,7 @@ const kinds = {
 			await userEvent.keyboard(selectAll);
 			await userEvent.keyboard('{Backspace}');
 			await expect
-				.element(page.getByRole('button', { name: 'Jump to annotation: “Selected passage”' }))
+				.element(page.getByRole('button', { name: 'Passage not found: “Selected passage”' }))
 				.toHaveTextContent('Passage not found');
 			await page.getByRole('button', { name: /^Reattach annotation/ }).click();
 		}

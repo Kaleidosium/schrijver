@@ -74,6 +74,14 @@
 		return activeNoteId === view.note.id ? 'active' : undefined;
 	}
 
+	// The visible text comes first. An orphaned card adds the passage it lost.
+	function jumpName(view: NoteView): string {
+		if (!view.orphaned) {
+			return `${view.label}, jump to annotation`;
+		}
+		return view.passage === view.label ? view.label : `${view.label}: ${view.passage}`;
+	}
+
 	function controlName(verb: string, view: NoteView): string {
 		return view.note.kind === 'annotation'
 			? `${verb} annotation: ${view.passage}`
@@ -97,7 +105,7 @@
 			<nav class="-mx-2 grid gap-0.5" aria-label="Manuscript headings">
 				{#each outline as item (item.id)}
 					<button
-						aria-label={`Jump to heading: ${item.label}`}
+						aria-label={`${item.label}, jump to heading`}
 						class={['w-full truncate rounded-control border-0 bg-transparent px-2 py-1.5 text-left text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
 						style:padding-left={`calc(0.5rem + ${item.level - 1} * var(--spacing-2xs))`}
 						type="button"
@@ -146,7 +154,7 @@
 					>
 						{#if view.note.kind === 'annotation'}
 							<button
-								aria-label={controlName('Jump to', view)}
+								aria-label={jumpName(view)}
 								class={[
 									'truncate border-0 bg-transparent p-0 text-left text-step--1 cursor-pointer',
 									view.orphaned ? 'text-mark' : 'text-muted hover:text-ink',
