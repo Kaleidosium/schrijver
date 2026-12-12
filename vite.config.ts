@@ -143,7 +143,7 @@ export default defineConfig({
 			{
 				extends: './vite.config.ts',
 				optimizeDeps: {
-					include: ['compromise', 'write-good']
+					include: ['compromise', 'write-good', 'dompurify']
 				},
 				test: {
 					name: 'client',

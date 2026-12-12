@@ -413,385 +413,380 @@ export function createWriterController(
 		publish();
 		return current.action.kind === 'idle' ? { kind: 'busy' } : current.action.id;
 	}
-	function saveEffect(id: string, saveAs: boolean, picked?: Pick): Effect.Effect<SaveOutcome> {
-		return Effect.gen(function* () {
-			lastSave = null;
-			let target = saveAs ? null : directory;
-			let targetName = fileName;
-			let location = saveAs ? null : current.work.location;
-			if (!target && capabilities.files.pickerAvailable) {
-				if (!picked) {
-					return failed('prepare', invalid('Choose a folder from the original user handler.'));
-				}
-				const selected = yield* Effect.promise(() => picked);
-				if (Result.isFailure(selected)) {
-					return selected.failure.kind === 'cancelled'
-						? cancelled('picker')
-						: failed('prepare', selected.failure.issue);
-				}
-				target = selected.success;
+	const saveEffect = Effect.fnUntraced(function* (
+		id: string,
+		saveAs: boolean,
+		picked?: Pick
+	): Effect.fn.Return<SaveOutcome> {
+		lastSave = null;
+		let target = saveAs ? null : directory;
+		let targetName = fileName;
+		let location = saveAs ? null : current.work.location;
+		if (!target && capabilities.files.pickerAvailable) {
+			if (!picked) {
+				return failed('prepare', invalid('Choose a folder from the original user handler.'));
 			}
-			if (!location || !target) {
-				const name = yield* Effect.promise(() =>
-					capabilities.dialogs.ask({
-						kind: 'name',
-						defaultValue: fileName.replace(/\.(?:md|markdown|txt)$/i, ''),
-						download: !target,
-						intent: saveAs ? 'save-as' : 'save'
-					})
-				);
-				if (name === null) {
-					return cancelled('name');
-				}
-				const normalized = parseMarkdownFileName(name);
-				if (Result.isFailure(normalized)) {
-					return failed('prepare', invalid(normalized.failure.message));
-				}
-				targetName = normalized.success;
-				if (!target) {
-					downloadTime = Math.max(new Date(capabilities.now()).getTime(), downloadTime + 1);
-					targetName = fallbackFileNames(normalized.success, new Date(downloadTime)).markdown;
-				}
-				location = Object.freeze({
-					id: capabilities.id(),
-					markdownName: targetName,
-					notesName: sidecarName(targetName)
+			const selected = yield* Effect.promise(() => picked);
+			if (Result.isFailure(selected)) {
+				return selected.failure.kind === 'cancelled'
+					? cancelled('picker')
+					: failed('prepare', selected.failure.issue);
+			}
+			target = selected.success;
+		}
+		if (!location || !target) {
+			const name = yield* Effect.promise(() =>
+				capabilities.dialogs.ask({
+					kind: 'name',
+					defaultValue: fileName.replace(/\.(?:md|markdown|txt)$/i, ''),
+					download: !target,
+					intent: saveAs ? 'save-as' : 'save'
+				})
+			);
+			if (name === null) {
+				return cancelled('name');
+			}
+			const normalized = parseMarkdownFileName(name);
+			if (Result.isFailure(normalized)) {
+				return failed('prepare', invalid(normalized.failure.message));
+			}
+			targetName = normalized.success;
+			if (!target) {
+				downloadTime = Math.max(new Date(capabilities.now()).getTime(), downloadTime + 1);
+				targetName = fallbackFileNames(normalized.success, new Date(downloadTime)).markdown;
+			}
+			location = Object.freeze({
+				id: capabilities.id(),
+				markdownName: targetName,
+				notesName: sidecarName(targetName)
+			});
+		}
+		if (target) {
+			const selectedTarget = target;
+			const permission = yield* Effect.promise(() =>
+				browserPromise(async () => {
+					const options = { mode: 'readwrite' as const };
+					const known = selectedTarget.queryPermission
+						? await selectedTarget.queryPermission(options)
+						: null;
+					if (known === 'granted') {
+						return true;
+					}
+					return selectedTarget.requestPermission
+						? (await selectedTarget.requestPermission(options)) === 'granted'
+						: known === null;
+				})
+			);
+			if (Result.isFailure(permission)) {
+				return failed('permission', permission.failure);
+			}
+			if (!permission.success) {
+				return failed('permission', {
+					kind: 'expected',
+					reason: 'permission-denied',
+					message: 'Folder edit permission denied.'
 				});
 			}
-			if (target) {
-				const selectedTarget = target;
-				const permission = yield* Effect.promise(() =>
-					browserPromise(async () => {
-						const options = { mode: 'readwrite' as const };
-						const known = selectedTarget.queryPermission
-							? await selectedTarget.queryPermission(options)
-							: null;
-						if (known === 'granted') {
-							return true;
-						}
-						return selectedTarget.requestPermission
-							? (await selectedTarget.requestPermission(options)) === 'granted'
-							: known === null;
-					})
-				);
-				if (Result.isFailure(permission)) {
-					return failed('permission', permission.failure);
-				}
-				if (!permission.success) {
-					return failed('permission', {
-						kind: 'expected',
-						reason: 'permission-denied',
-						message: 'Folder edit permission denied.'
-					});
-				}
-			}
-			const bytes = Object.freeze({
-				markdown: current.work.manuscript.text,
-				notes: `${JSON.stringify(encodeSidecar(current.work.manuscript, location.markdownName), null, 2)}\n`
-			});
-			const captured = captureSave(current, location, {
-				markdown: hashText(bytes.markdown),
-				notes: hashText(bytes.notes)
-			});
-			if (Result.isFailure(captured)) {
-				return failed('prepare', captured.failure);
-			}
-			current = captured.success;
-			publish();
-			let result: SaveOutcome;
-			if (target) {
-				result = yield* writeManuscriptPair(
-					target,
-					location,
-					bytes,
-					(value) => {
-						lastSave = Object.freeze(value);
-					},
-					capabilities.lateIssue
-				);
-			} else {
-				const markdown = capabilities.downloads.request(
-					location.markdownName,
-					bytes.markdown,
-					'text/markdown;charset=utf-8'
-				);
-				const notes = Result.isSuccess(markdown)
-					? capabilities.downloads.request(location.notesName, bytes.notes, 'application/json')
-					: markdown;
-				result = Result.isFailure(notes)
-					? failed('prepare', notes.failure, notes.failure.cleanupIssue)
-					: { kind: 'downloads-requested' };
-			}
-			lastSave = Object.freeze(result);
-			if (!alive) {
-				return result;
-			}
-			current = completeSave(current, id, result).state;
-			if (result.kind === 'saved') {
-				directory = target;
-				fileName = location.markdownName;
-				cleanupRecovery('saved-current');
-			}
-			outcome = Object.freeze(result);
-			scheduleRecovery();
-			publish();
+		}
+		const bytes = Object.freeze({
+			markdown: current.work.manuscript.text,
+			notes: `${JSON.stringify(encodeSidecar(current.work.manuscript, location.markdownName), null, 2)}\n`
+		});
+		const captured = captureSave(current, location, {
+			markdown: hashText(bytes.markdown),
+			notes: hashText(bytes.notes)
+		});
+		if (Result.isFailure(captured)) {
+			return failed('prepare', captured.failure);
+		}
+		current = captured.success;
+		publish();
+		let result: SaveOutcome;
+		if (target) {
+			result = yield* writeManuscriptPair(
+				target,
+				location,
+				bytes,
+				(value) => {
+					lastSave = Object.freeze(value);
+				},
+				capabilities.lateIssue
+			);
+		} else {
+			const markdown = capabilities.downloads.request(
+				location.markdownName,
+				bytes.markdown,
+				'text/markdown;charset=utf-8'
+			);
+			const notes = Result.isSuccess(markdown)
+				? capabilities.downloads.request(location.notesName, bytes.notes, 'application/json')
+				: markdown;
+			result = Result.isFailure(notes)
+				? failed('prepare', notes.failure, notes.failure.cleanupIssue)
+				: { kind: 'downloads-requested' };
+		}
+		lastSave = Object.freeze(result);
+		if (!alive) {
 			return result;
-		});
-	}
-	function gate(id: string): Effect.Effect<boolean> {
-		return Effect.gen(function* () {
-			while (alive && current.action.kind === 'decide-replacement') {
-				const intent = current.action.intent;
-				let picked: Pick | undefined;
-				const answer = yield* Effect.promise(() =>
-					capabilities.dialogs.ask({ kind: 'replacement', intent }, (choice) => {
-						if (alive && choice === 'save' && needsPicker()) {
-							picked = beginPick('readwrite');
-						}
-					})
-				);
-				if (!alive) {
-					return false;
-				}
-				const choice = answer === 'save' || answer === 'discard' ? answer : 'cancel';
-				const chosen = chooseReplacement(current, choice);
-				if (Result.isFailure(chosen)) {
-					return false;
-				}
-				current = chosen.success;
-				publish();
-				if (choice === 'cancel') {
-					return false;
-				}
-				if (choice === 'save') {
-					const saved = yield* saveEffect(id, false, picked);
-					if (current.action.kind === 'save-before-replacement') {
-						current = finishPreparation(
-							current,
-							id,
-							saved.kind === 'failed' || saved.kind === 'cancelled'
-								? saved
-								: cancelled('replacement')
-						).state;
+		}
+		current = completeSave(current, id, result).state;
+		if (result.kind === 'saved') {
+			directory = target;
+			fileName = location.markdownName;
+			cleanupRecovery('saved-current');
+		}
+		outcome = Object.freeze(result);
+		scheduleRecovery();
+		publish();
+		return result;
+	});
+	const gate = Effect.fnUntraced(function* (id: string): Effect.fn.Return<boolean> {
+		while (alive && current.action.kind === 'decide-replacement') {
+			const intent = current.action.intent;
+			let picked: Pick | undefined;
+			const answer = yield* Effect.promise(() =>
+				capabilities.dialogs.ask({ kind: 'replacement', intent }, (choice) => {
+					if (alive && choice === 'save' && needsPicker()) {
+						picked = beginPick('readwrite');
 					}
-					outcome = saved;
-					publish();
-				}
+				})
+			);
+			if (!alive) {
+				return false;
 			}
-			return alive && current.action.kind === 'replace-ready';
-		});
-	}
-	function install(
+			const choice = answer === 'save' || answer === 'discard' ? answer : 'cancel';
+			const chosen = chooseReplacement(current, choice);
+			if (Result.isFailure(chosen)) {
+				return false;
+			}
+			current = chosen.success;
+			publish();
+			if (choice === 'cancel') {
+				return false;
+			}
+			if (choice === 'save') {
+				const saved = yield* saveEffect(id, false, picked);
+				if (current.action.kind === 'save-before-replacement') {
+					current = finishPreparation(
+						current,
+						id,
+						saved.kind === 'failed' || saved.kind === 'cancelled' ? saved : cancelled('replacement')
+					).state;
+				}
+				outcome = saved;
+				publish();
+			}
+		}
+		return alive && current.action.kind === 'replace-ready';
+	});
+	const install = Effect.fnUntraced(function* (
 		id: string,
 		candidate: Candidate,
 		intent: ReplacementKind
-	): Effect.Effect<WriterActionOutcome> {
-		return Effect.gen(function* () {
-			if (
-				intent === 'open' &&
-				current.work.recoveredFrom &&
-				current.work.location === null &&
-				candidate.work.location
-			) {
-				const match = reconnectDecision(current.work, candidate.work);
-				const choice =
-					match === 'matching-original'
-						? 'keep-recovered'
-						: yield* Effect.promise(() => capabilities.dialogs.ask({ kind: 'reconnect' }));
-				if (!alive) {
-					return { kind: 'closed' };
-				}
-				if (choice === 'cancel' || choice === null) {
-					return cancelled('replacement');
-				}
-				if (choice === 'keep-recovered') {
-					const connected = reconnectWork(
-						current,
-						candidate.work,
-						match === 'matching-original' ? 'matching-original' : 'keep-recovered'
-					);
-					if (Result.isFailure(connected)) {
-						return failed('prepare', connected.failure);
-					}
-					current = connected.success.state;
-					directory = candidate.directory;
-					fileName = candidate.fileName;
-					sessionChange = Object.freeze({
-						serial: ++sessionSerial,
-						kind: connected.success.session
-					});
-					scheduleRecovery();
-					return { kind: 'reconnected' };
-				}
+	): Effect.fn.Return<WriterActionOutcome> {
+		if (
+			intent === 'open' &&
+			current.work.recoveredFrom &&
+			current.work.location === null &&
+			candidate.work.location
+		) {
+			const match = reconnectDecision(current.work, candidate.work);
+			const choice =
+				match === 'matching-original'
+					? 'keep-recovered'
+					: yield* Effect.promise(() => capabilities.dialogs.ask({ kind: 'reconnect' }));
+			if (!alive) {
+				return { kind: 'closed' };
 			}
-			if (!(yield* gate(id))) {
+			if (choice === 'cancel' || choice === null) {
 				return cancelled('replacement');
 			}
-			// Edits made during a reconnect dialog can revoke replace-ready permission; gate sees the latest state.
-			if (intent !== 'restore') {
-				cleanupRecovery('discard-work');
+			if (choice === 'keep-recovered') {
+				const connected = reconnectWork(
+					current,
+					candidate.work,
+					match === 'matching-original' ? 'matching-original' : 'keep-recovered'
+				);
+				if (Result.isFailure(connected)) {
+					return failed('prepare', connected.failure);
+				}
+				current = connected.success.state;
+				directory = candidate.directory;
+				fileName = candidate.fileName;
+				sessionChange = Object.freeze({
+					serial: ++sessionSerial,
+					kind: connected.success.session
+				});
+				scheduleRecovery();
+				return { kind: 'reconnected' };
 			}
-			const replaced = replaceWork(current, id, candidate.work);
-			if (Result.isFailure(replaced)) {
-				return failed('prepare', replaced.failure);
-			}
-			current = replaced.success.state;
-			directory = candidate.directory;
-			fileName = candidate.fileName;
-			navigation = Object.freeze({
-				...(candidate.navigation ?? {
-					outlineOpen: navigation.outlineOpen,
-					notesOpen: navigation.notesOpen,
-					anchor: 0,
-					head: 0,
-					scrollTop: 0
-				})
-			});
-			sessionChange = Object.freeze({ serial: ++sessionSerial, kind: replaced.success.session });
-			scheduleRecovery();
-			return { kind: 'replaced' };
+		}
+		if (!(yield* gate(id))) {
+			return cancelled('replacement');
+		}
+		// Edits made during a reconnect dialog can revoke replace-ready permission; gate sees the latest state.
+		if (intent !== 'restore') {
+			cleanupRecovery('discard-work');
+		}
+		const replaced = replaceWork(current, id, candidate.work);
+		if (Result.isFailure(replaced)) {
+			return failed('prepare', replaced.failure);
+		}
+		current = replaced.success.state;
+		directory = candidate.directory;
+		fileName = candidate.fileName;
+		navigation = Object.freeze({
+			...(candidate.navigation ?? {
+				outlineOpen: navigation.outlineOpen,
+				notesOpen: navigation.notesOpen,
+				anchor: 0,
+				head: 0,
+				scrollTop: 0
+			})
 		});
-	}
-	function readCandidate(
+		sessionChange = Object.freeze({ serial: ++sessionSerial, kind: replaced.success.session });
+		scheduleRecovery();
+		return { kind: 'replaced' };
+	});
+	const readCandidate = Effect.fnUntraced(function* (
 		markdown: WriterInputFile,
 		notes: WriterInputFile | undefined,
 		target: WriterDirectory | null
-	): Effect.Effect<Result.Result<Candidate, SaveOutcome>> {
-		return Effect.gen(function* () {
-			if (!isManuscriptFileName(markdown.name)) {
-				return Result.fail(
-					failed('prepare', invalid('Select a .md, .markdown or .txt manuscript to open.'))
-				);
-			}
-			const companion = notes?.name === sidecarName(markdown.name) ? notes : undefined;
-			const read = yield* Effect.promise(() =>
-				browserPromise(async () => ({
-					markdown: await markdown.text(),
-					notes: companion ? await companion.text() : null
-				}))
+	): Effect.fn.Return<Result.Result<Candidate, SaveOutcome>> {
+		if (!isManuscriptFileName(markdown.name)) {
+			return Result.fail(
+				failed('prepare', invalid('Select a .md, .markdown or .txt manuscript to open.'))
 			);
-			if (Result.isFailure(read)) {
-				return Result.fail(failed('read', read.failure));
-			}
-			const bytes = read.success;
-			const decoded =
+		}
+		const companion = notes?.name === sidecarName(markdown.name) ? notes : undefined;
+		const read = yield* Effect.promise(() =>
+			browserPromise(async () => ({
+				markdown: await markdown.text(),
+				notes: companion ? await companion.text() : null
+			}))
+		);
+		if (Result.isFailure(read)) {
+			return Result.fail(failed('read', read.failure));
+		}
+		const bytes = read.success;
+		const decoded =
+			bytes.notes === null
+				? Result.succeed({
+						manuscript: createManuscript(capabilities.id(), bytes.markdown),
+						fileName: markdown.name
+					})
+				: decodeSidecarJson(bytes.notes, bytes.markdown, markdown.name);
+		if (Result.isFailure(decoded)) {
+			return Result.fail(failed('parse', invalid(decoded.failure.message)));
+		}
+		const work = prepareWork(decoded.success.manuscript, capabilities.id(), 0, {
+			kind: 'opened',
+			location: target
+				? {
+						id: capabilities.id(),
+						markdownName: markdown.name,
+						notesName: sidecarName(markdown.name)
+					}
+				: null,
+			evidence:
 				bytes.notes === null
-					? Result.succeed({
-							manuscript: createManuscript(capabilities.id(), bytes.markdown),
-							fileName: markdown.name
-						})
-					: decodeSidecarJson(bytes.notes, bytes.markdown, markdown.name);
-			if (Result.isFailure(decoded)) {
-				return Result.fail(failed('parse', invalid(decoded.failure.message)));
-			}
-			const work = prepareWork(decoded.success.manuscript, capabilities.id(), 0, {
-				kind: 'opened',
-				location: target
-					? {
-							id: capabilities.id(),
-							markdownName: markdown.name,
-							notesName: sidecarName(markdown.name)
-						}
-					: null,
-				evidence:
-					bytes.notes === null
-						? { kind: 'text', markdown: hashText(bytes.markdown) }
-						: { kind: 'pair', markdown: hashText(bytes.markdown), notes: hashText(bytes.notes) }
-			});
-			if (Result.isFailure(work)) {
-				return Result.fail(failed('prepare', work.failure));
-			}
-			return Result.succeed({
-				work: work.success,
-				fileName: decoded.success.fileName,
-				directory: target
-			});
+					? { kind: 'text', markdown: hashText(bytes.markdown) }
+					: { kind: 'pair', markdown: hashText(bytes.markdown), notes: hashText(bytes.notes) }
 		});
-	}
-	function openEffect(id: string, pick: Pick): Effect.Effect<WriterActionOutcome> {
-		return Effect.gen(function* () {
-			const picked = yield* Effect.promise(() => pick);
-			if (Result.isFailure(picked)) {
-				return picked.failure.kind === 'cancelled'
-					? cancelled('picker')
-					: failed('prepare', picked.failure.issue);
-			}
-			const target = picked.success;
-			const listed = yield* Effect.promise(() =>
-				browserPromise(async () => {
-					const files: WriterFile[] = [];
-					const existingNames = new Set<string>();
-					for await (const file of target.values()) {
-						if (file.kind === 'file') {
-							existingNames.add(file.name);
-							if (isManuscriptFileName(file.name)) {
-								files.push(file);
-							}
-						}
-					}
-					const candidates = [];
-					for (const file of files) {
-						const snapshot = await file.getFile();
-						candidates.push({
-							name: file.name,
-							modifiedAt: snapshot.lastModified,
-							hasNotes: existingNames.has(sidecarName(file.name))
-						});
-					}
-					return candidates.sort(
-						(a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name)
-					);
-				})
-			);
-			if (Result.isFailure(listed)) {
-				return failed('read', listed.failure);
-			}
-			if (listed.success.length === 0) {
-				return failed('read', invalid('No manuscripts found in this folder.'));
-			}
-			const single = listed.success.length === 1 ? listed.success[0] : undefined;
-			const name = single
-				? single.name
-				: yield* Effect.promise(() =>
-						capabilities.dialogs.ask({
-							kind: 'manuscript',
-							candidates: Object.freeze(listed.success.map((item) => Object.freeze(item)))
-						})
-					);
-			if (!name) {
-				return cancelled('name');
-			}
-			if (!listed.success.some((candidate) => candidate.name === name)) {
-				return failed('prepare', invalid('Unknown manuscript selection.'));
-			}
-			const loaded = yield* Effect.promise(() =>
-				browserPromise(async () => {
-					const file = await (await target.getFileHandle(name)).getFile();
-					let notes: WriterInputFile | undefined;
-					try {
-						const noteFile = await (await target.getFileHandle(sidecarName(name))).getFile();
-						notes = { name: sidecarName(name), text: () => noteFile.text() };
-					} catch (error) {
-						if (!(error instanceof Error && error.name === 'NotFoundError')) {
-							throw error;
-						}
-					}
-					return { file, notes };
-				})
-			);
-			if (Result.isFailure(loaded)) {
-				return failed('read', loaded.failure);
-			}
-			const candidate = yield* readCandidate(
-				{ name, text: () => loaded.success.file.text() },
-				loaded.success.notes,
-				target
-			);
-			return Result.isFailure(candidate)
-				? candidate.failure
-				: yield* install(id, candidate.success, 'open');
+		if (Result.isFailure(work)) {
+			return Result.fail(failed('prepare', work.failure));
+		}
+		return Result.succeed({
+			work: work.success,
+			fileName: decoded.success.fileName,
+			directory: target
 		});
-	}
+	});
+	const openEffect = Effect.fnUntraced(function* (
+		id: string,
+		pick: Pick
+	): Effect.fn.Return<WriterActionOutcome> {
+		const picked = yield* Effect.promise(() => pick);
+		if (Result.isFailure(picked)) {
+			return picked.failure.kind === 'cancelled'
+				? cancelled('picker')
+				: failed('prepare', picked.failure.issue);
+		}
+		const target = picked.success;
+		const listed = yield* Effect.promise(() =>
+			browserPromise(async () => {
+				const files: WriterFile[] = [];
+				const existingNames = new Set<string>();
+				for await (const file of target.values()) {
+					if (file.kind === 'file') {
+						existingNames.add(file.name);
+						if (isManuscriptFileName(file.name)) {
+							files.push(file);
+						}
+					}
+				}
+				const candidates = [];
+				for (const file of files) {
+					const snapshot = await file.getFile();
+					candidates.push({
+						name: file.name,
+						modifiedAt: snapshot.lastModified,
+						hasNotes: existingNames.has(sidecarName(file.name))
+					});
+				}
+				return candidates.sort(
+					(a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name)
+				);
+			})
+		);
+		if (Result.isFailure(listed)) {
+			return failed('read', listed.failure);
+		}
+		if (listed.success.length === 0) {
+			return failed('read', invalid('No manuscripts found in this folder.'));
+		}
+		const single = listed.success.length === 1 ? listed.success[0] : undefined;
+		const name = single
+			? single.name
+			: yield* Effect.promise(() =>
+					capabilities.dialogs.ask({
+						kind: 'manuscript',
+						candidates: Object.freeze(listed.success.map((item) => Object.freeze(item)))
+					})
+				);
+		if (!name) {
+			return cancelled('name');
+		}
+		if (!listed.success.some((candidate) => candidate.name === name)) {
+			return failed('prepare', invalid('Unknown manuscript selection.'));
+		}
+		const loaded = yield* Effect.promise(() =>
+			browserPromise(async () => {
+				const file = await (await target.getFileHandle(name)).getFile();
+				let notes: WriterInputFile | undefined;
+				try {
+					const noteFile = await (await target.getFileHandle(sidecarName(name))).getFile();
+					notes = { name: sidecarName(name), text: () => noteFile.text() };
+				} catch (error) {
+					if (!(error instanceof Error && error.name === 'NotFoundError')) {
+						throw error;
+					}
+				}
+				return { file, notes };
+			})
+		);
+		if (Result.isFailure(loaded)) {
+			return failed('read', loaded.failure);
+		}
+		const candidate = yield* readCandidate(
+			{ name, text: () => loaded.success.file.text() },
+			loaded.success.notes,
+			target
+		);
+		return Result.isFailure(candidate)
+			? candidate.failure
+			: yield* install(id, candidate.success, 'open');
+	});
 
 	readRecovery();
 	const stopObserve = capabilities.recovery.observe(() => {

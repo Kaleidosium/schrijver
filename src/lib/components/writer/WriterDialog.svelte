@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
 	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 
 	interface Props {
 		readonly open: boolean;
@@ -27,15 +28,15 @@
 		onCloseAutoFocus
 	}: Props = $props();
 
-	let content = $state<HTMLElement | null>(null);
-	let footerElement = $state<HTMLElement | null>(null);
+	let footerElement: HTMLElement | null = null;
 
 	// The footer pins under a rule only while the content overflows, and the scroll
-	// padding keeps a focused control clear of it.
-	$effect(() => {
-		const node = content;
-		const foot = footerElement;
-		if (!node || !foot) {
+	// padding keeps a focused control clear of it. The footer sits directly in the
+	// dialog content, which is the box that scrolls.
+	const attachFooter: Attachment<HTMLElement> = (foot) => {
+		footerElement = foot;
+		const node = foot.parentElement;
+		if (!node) {
 			return;
 		}
 		// The body comes and goes with `children` while the dialog stays open, so
@@ -52,7 +53,7 @@
 			observer.observe(child);
 		}
 		return () => observer.disconnect();
-	});
+	};
 
 	function focusStart(event: Event): void {
 		const target = initialFocus ?? footerElement?.querySelector('button');
@@ -67,7 +68,6 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-ink/20 backdrop-blur-xs" />
 		<Dialog.Content
-			bind:ref={content}
 			onOpenAutoFocus={focusStart}
 			onCloseAutoFocus={(event) => onCloseAutoFocus?.(event)}
 			class="fixed top-1/2 left-1/2 z-51 max-h-[min(38rem,calc(100svh-2rem))] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto overscroll-contain rounded-surface border border-rule bg-paper p-m font-sans text-ink shadow-modal outline-none [scroll-padding-block-end:calc(var(--dialog-footer-size,0px)+3px)]"
@@ -84,7 +84,7 @@
 				<div class="mt-s">{@render children()}</div>
 			{/if}
 			<div
-				bind:this={footerElement}
+				{@attach attachFooter}
 				data-dialog-footer
 				class="@container sticky -bottom-m mt-m -mb-m flex flex-wrap items-center justify-end gap-2xs bg-paper pb-m in-data-overflowing:border-t in-data-overflowing:border-rule in-data-overflowing:pt-2xs *:@max-[15rem]:w-full"
 			>

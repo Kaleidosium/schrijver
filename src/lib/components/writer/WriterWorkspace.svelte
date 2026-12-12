@@ -125,6 +125,7 @@
 
     import { createWriterPreferences, DEFAULT_ZOOM } from "./writer-preferences";
     import { focusRing, raisedFloat } from "./writer-styles";
+    import { clonedChildren, sanitizedHtml } from "./writer-reader-html";
 
     const formatForDisplay = getFormatForDisplay();
     const sentenceSegmentation = resolveSentenceSegmentation();
@@ -591,7 +592,7 @@
 
     interface FootnotePopoverState {
         readonly trigger: HTMLElement;
-        readonly html: string;
+        readonly content: HTMLElement;
         readonly reference: DOMRect;
     }
 
@@ -666,13 +667,14 @@
                 return;
             }
 
-            const cleanHtml = targetElement.innerHTML
-                .replace(/<a[^>]*data-footnote-backref[^>]*>[\s\S]*?<\/a>/gi, "")
-                .trim();
+            const content = targetElement.cloneNode(true) as HTMLElement;
+            for (const backref of content.querySelectorAll("[data-footnote-backref]")) {
+                backref.remove();
+            }
 
             footnotePopover = {
                 trigger: refLink,
-                html: cleanHtml,
+                content,
                 reference: refLink.getBoundingClientRect(),
             };
         };
@@ -705,8 +707,9 @@
             const id = href.slice(1);
             const targetElement = node.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
             if (targetElement) {
+                // An explicit smooth scroll overrides the reduced-motion `scroll-behavior` reset.
                 targetElement.scrollIntoView({
-                    behavior: "smooth",
+                    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
                     block: "nearest",
                 });
                 targetElement.classList.add("footnote-target-highlight");
@@ -2129,9 +2132,8 @@
                 <article
                     class="prose font-serif max-w-[70ch] mx-auto px-(--editor-inline-space) py-(--editor-block-space) leading-relaxed"
                     style:font-size="calc(1.2rem * var(--editor-zoom-factor, 1))"
-                >
-                    {@html renderedHtml}
-                </article>
+                    {@attach sanitizedHtml(renderedHtml)}
+                ></article>
             </div>
         {/if}
         {#if readerMode && footnotePopover}
@@ -2152,9 +2154,9 @@
                     footnotePopover = null;
                 }}
             >
-                <div class="prose prose-sm font-serif max-h-48 overflow-y-auto overscroll-contain text-step-0 [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
-                    {@html footnotePopover.html}
-                </div>
+                <div class="prose prose-sm font-serif max-h-48 overflow-y-auto overscroll-contain text-step-0 [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0"
+                    {@attach clonedChildren(footnotePopover.content)}
+                ></div>
             </div>
         {/if}
         <div

@@ -118,6 +118,15 @@ function getSearchPanelHtml(formatForDisplay: FormatForDisplay): string {
 `;
 }
 
+// The panel's markup is static, so a missing part is a programming error.
+function part<T extends Element>(root: ParentNode, selector: string, type: new () => T): T {
+	const element = root.querySelector(selector);
+	if (!(element instanceof type)) {
+		throw new Error(`Search panel markup has no ${selector}.`);
+	}
+	return element;
+}
+
 export class ZedSearchPanel implements Panel {
 	readonly dom: HTMLElement;
 	private readonly view: EditorView;
@@ -153,17 +162,17 @@ export class ZedSearchPanel implements Panel {
 			this.dom.querySelector('.cm-replace-row')?.remove();
 		}
 
-		this.searchField = this.dom.querySelector('input[name="search"]')!;
+		this.searchField = part(this.dom, 'input[name="search"]', HTMLInputElement);
 		this.replaceField = this.dom.querySelector('input[name="replace"]');
-		this.caseBtn = this.dom.querySelector('button[name="case"]')!;
-		this.wordBtn = this.dom.querySelector('button[name="word"]')!;
-		this.reBtn = this.dom.querySelector('button[name="re"]')!;
+		this.caseBtn = part(this.dom, 'button[name="case"]', HTMLButtonElement);
+		this.wordBtn = part(this.dom, 'button[name="word"]', HTMLButtonElement);
+		this.reBtn = part(this.dom, 'button[name="re"]', HTMLButtonElement);
 		// One set of options: in the Find box while it is wide, and in this popover
 		// behind "Search options" while it is narrow (the editor theme's container query).
-		this.optionsBtn = this.dom.querySelector('.cm-search-options-btn')!;
-		this.optionsGroup = this.dom.querySelector('.cm-search-input-toggles')!;
+		this.optionsBtn = part(this.dom, '.cm-search-options-btn', HTMLButtonElement);
+		this.optionsGroup = part(this.dom, '.cm-search-input-toggles', HTMLElement);
 		this.optionsBtn.popoverTargetElement = this.optionsGroup;
-		this.countBadge = this.dom.querySelector('.cm-search-count-badge')!;
+		this.countBadge = part(this.dom, '.cm-search-count-badge', HTMLSpanElement);
 
 		this.searchField.value = query.search;
 		if (this.replaceField) {

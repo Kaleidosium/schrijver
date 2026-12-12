@@ -1581,6 +1581,49 @@ for (const exit of ['reader-close', 'unmount'] as const) {
 	});
 }
 
+test('reader mode strips unsafe HTML from an opened manuscript and keeps footnotes', async () => {
+	const probe = window as { schrijverProbe?: string };
+	delete probe.schrijverProbe;
+	await render(WriterWorkspace);
+	await importFiles(
+		[
+			'Text[^one] <img src="data:," onerror="window.schrijverProbe = \'img\'"> [bad](javascript:void(0))',
+			'',
+			'<script>window.schrijverProbe = "script"</script>',
+			'',
+			'- [x] Done',
+			'',
+			'[^one]: Footnote body'
+		].join('\n'),
+		{ version: 1, projectId: 'reader-unsafe', markdownFile: 'unsafe.md', notes: [] }
+	);
+	await page.getByRole('button', { name: 'View', exact: true }).click();
+	await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+	await userEvent.keyboard('{Escape}');
+	const article = document.querySelector<HTMLElement>('[data-reader-mode] article');
+	await expect.poll(() => article?.querySelector('a[data-footnote-ref]')).not.toBeNull();
+	if (!article) {
+		throw new Error('Missing reader article');
+	}
+
+	expect(article.querySelector('script')).toBeNull();
+	expect(article.querySelector('[onerror]')).toBeNull();
+	expect(article.querySelector('a[href^="javascript:"]')).toBeNull();
+	expect(article.querySelector('input[type="checkbox"][checked]')).not.toBeNull();
+	expect(article.querySelector('#footnote-one')).not.toBeNull();
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(probe.schrijverProbe).toBeUndefined();
+
+	const reference = article.querySelector<HTMLElement>('a[data-footnote-ref]');
+	if (!reference) {
+		throw new Error('Missing footnote reference');
+	}
+	await userEvent.hover(reference);
+	const popover = page.getByRole('tooltip');
+	await expect.element(popover).toHaveTextContent('Footnote body');
+	expect(popover.element().querySelector('[data-footnote-backref]')).toBeNull();
+});
+
 for (const width of [1280, 360]) {
 	test(`quiet filename stays centered above the toolbar through rails, zoom, focus and reader mode at ${width}px`, async () => {
 		await page.viewport(width, 800);

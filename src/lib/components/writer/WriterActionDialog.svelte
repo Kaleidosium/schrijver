@@ -63,6 +63,8 @@
 					required
 					name="fileName"
 					aria-label="File name"
+					autocomplete="off"
+					spellcheck="false"
 					class="w-full rounded-control border border-rule bg-page px-3.5 py-2 text-step-0 leading-[1.43] text-ink transition-colors placeholder:text-muted/60 focus:outline-(length:--ring-width) focus:outline-offset-(--ring-offset) focus:outline-ring"
 					placeholder={request.defaultValue}
 					value={titleOf(request.defaultValue)}
