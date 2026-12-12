@@ -4,7 +4,15 @@ import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import { hashText } from '#lib/writer-document.js';
 import WriterWorkspace from './WriterWorkspace.svelte';
-import { clippingAncestor, ringRoom, setViewport } from './writer-test-measure';
+import {
+	clippingAncestor,
+	computedColour,
+	focusRingOutline,
+	labelStart,
+	outline,
+	ringRoom,
+	setViewport
+} from './writer-test-measure';
 import '../../../routes/layout.css';
 
 const scratch = vi.hoisted(() => ({ key: '' }));
@@ -26,6 +34,7 @@ const scratchFolders: string[] = [];
 afterEach(async () => {
 	cleanup();
 	localStorage.removeItem(scratch.key);
+	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	const root = await navigator.storage.getDirectory();
 	for (const name of scratchFolders.splice(0)) {
@@ -561,3 +570,173 @@ test('guide keys stay inside the dialog at 180px', async () => {
 		expect(key.getBoundingClientRect().right).toBeLessThanOrEqual(content.right + 0.5);
 	}
 });
+
+// ---- Notices ------------------------------------------------------------------------
+
+const notices = () => page.getByLabelText('Save and recovery notices');
+const noticeParagraphs = () => Array.from(notices().element().querySelectorAll('p'));
+/** The notice at `index`, in the strip's order. */
+function noticeParagraph(index: number): HTMLParagraphElement {
+	const paragraph = noticeParagraphs()[index];
+	if (!paragraph) {
+		throw new Error(`Missing notice ${index}`);
+	}
+	return paragraph;
+}
+const noticeLinks = (paragraph: Element) =>
+	Array.from(paragraph.querySelectorAll('button'), (button) => button.textContent?.trim());
+
+/** Open a manuscript pair whose notes file doesn't parse: the failed-action notice. */
+async function failOpen(): Promise<void> {
+	const note = { id: 'same', body: 'Duplicate', createdAt: '', updatedAt: '', resolved: false };
+	await page.getByLabelText('Open files', { exact: true }).upload([
+		new File(['Rejected'], 'renamed.txt', { type: 'text/plain' }),
+		new File(
+			[
+				JSON.stringify({
+					version: 1,
+					projectId: 'bad',
+					markdownFile: 'renamed.txt',
+					notes: [note, note]
+				})
+			],
+			'renamed.schrijver.json',
+			{ type: 'application/json' }
+		)
+	]);
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('Could not complete the parse step');
+}
+
+/** Storage that throws on reading the recovery copy: the recovery-unavailable notice. */
+function denyStorage(): void {
+	const get = Storage.prototype.getItem.bind(localStorage);
+	vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+		if (key === scratch.key) {
+			throw new DOMException('Injected storage denial', 'SecurityError');
+		}
+		return get(key);
+	});
+}
+
+/** Keyboard modality, so the programmatic focus that follows matches :focus-visible. */
+async function keyboardFocus(element: HTMLElement): Promise<void> {
+	await userEvent.keyboard('{Shift}');
+	element.focus();
+	await expect.poll(() => element.matches(':focus-visible')).toBe(true);
+}
+
+for (const [access, picker, names] of [
+	['with', vi.fn(), ['Save manuscript', 'Save manuscript as…', 'Open folder…']],
+	['without', undefined, ['Download manuscript…', 'Open files…']]
+] as const) {
+	test(`notice actions ${access} folder access are inline accent-ink links that ring on keyboard focus`, async () => {
+		vi.stubGlobal('showDirectoryPicker', picker);
+		await render(WriterWorkspace);
+		await failOpen();
+		expect(noticeParagraphs()).toHaveLength(1);
+		const paragraph = noticeParagraph(0);
+		expect(noticeLinks(paragraph)).toEqual(names);
+		expect(paragraph.textContent).toContain(` ${names.join(' · ')}`);
+		expect(notices().element().querySelectorAll('button')).toHaveLength(names.length);
+		const accentInk = computedColour('color', 'var(--color-accent-ink)');
+		for (const link of paragraph.querySelectorAll('button')) {
+			const style = getComputedStyle(link);
+			expect(style.color, link.textContent ?? '').toBe(accentInk);
+			expect(style.fontWeight, link.textContent ?? '').toBe('400');
+			expect(style.textDecorationLine, link.textContent ?? '').toBe('underline');
+			expect(style.display, link.textContent ?? '').not.toBe('block');
+			await keyboardFocus(link);
+			expect(outline(link), link.textContent ?? '').toBe(focusRingOutline());
+		}
+		expect(getComputedStyle(paragraph).color).toBe(computedColour('color', 'var(--color-ink)'));
+	});
+}
+
+test('recovery notices name their actions', async () => {
+	localStorage.setItem(scratch.key, '{"broken recovery');
+	await render(WriterWorkspace);
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('Unreadable recovery is retained');
+	expect(noticeLinks(noticeParagraph(0))).toEqual([
+		'Discard unreadable recovery copy',
+		'Retry recovery'
+	]);
+	cleanup();
+	localStorage.removeItem(scratch.key);
+
+	await render(WriterWorkspace);
+	await userEvent.type(page.getByRole('textbox', { name: 'Markdown manuscript' }), 'This tab');
+	window.dispatchEvent(new Event('pagehide'));
+	await expect.poll(() => localStorage.getItem(scratch.key)).toContain('This tab');
+	const stored = JSON.parse(localStorage.getItem(scratch.key) ?? '{}') as Record<string, unknown>;
+	const other = JSON.stringify({
+		...stored,
+		markdown: 'Other work',
+		sidecar: { ...(stored.sidecar as object), projectId: 'other-id' }
+	});
+	localStorage.setItem(scratch.key, other);
+	window.dispatchEvent(new StorageEvent('storage', { key: scratch.key, newValue: other }));
+	await expect
+		.poll(() => notices().element().textContent)
+		.toContain('shared recovery copy changed');
+	expect(noticeLinks(noticeParagraph(0))).toEqual([
+		'Restore other recovery copy',
+		'Keep this tab’s work',
+		'Retry recovery'
+	]);
+});
+
+test('an issue message without closing punctuation gets a full stop before the next sentence', async () => {
+	denyStorage();
+	await render(WriterWorkspace);
+	await expect
+		.poll(() => noticeParagraphs()[0]?.textContent ?? '')
+		.toContain('Injected storage denial. Editing and ');
+	expect(noticeLinks(noticeParagraph(0))).toEqual(['Keep this tab’s work', 'Retry recovery']);
+});
+
+for (const [width, start] of [
+	[360, 17],
+	[1280, 109]
+] as const) {
+	test(`the notice message starts on the label line at ${width}px`, async () => {
+		await setViewport(width, 800);
+		denyStorage();
+		await render(WriterWorkspace);
+		await expect.element(notices()).toBeVisible();
+		const paragraph = noticeParagraph(0);
+		expect(
+			paragraph.getBoundingClientRect().left + (labelStart(paragraph) ?? Number.NaN)
+		).toBeCloseTo(start, 0);
+	});
+}
+
+test('a single notice is 40px tall and two notices are 2xs apart at 1280px', async () => {
+	denyStorage();
+	await render(WriterWorkspace);
+	await expect.element(notices()).toBeVisible();
+	expect(notices().element().getBoundingClientRect().height).toBeCloseTo(40, 0);
+	await failOpen();
+	const [first, second] = [noticeParagraph(0), noticeParagraph(1)];
+	expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom).toBeCloseTo(
+		10,
+		1
+	);
+});
+
+for (const width of [360, 850, 1032, 1280]) {
+	test(`notice links keep at least 3px of ring room at ${width}px`, async () => {
+		await setViewport(width, 800);
+		denyStorage();
+		await render(WriterWorkspace);
+		await failOpen();
+		const links = Array.from(notices().element().querySelectorAll('button'));
+		expect(links).toHaveLength(5);
+		for (const link of links) {
+			expect(ringRoom(link), link.textContent ?? '').toBeGreaterThanOrEqual(3);
+		}
+	});
+}

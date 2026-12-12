@@ -62,6 +62,7 @@
     import WriterActionDialog from "./WriterActionDialog.svelte";
     import WriterDialog from "./WriterDialog.svelte";
     import WriterButton from "./WriterButton.svelte";
+    import WriterNotice from "./WriterNotice.svelte";
     import { createWriterController, type WriterController, type WriterView } from "#lib/writer-controller.js";
     import { createWriterBrowser, createWriterDialogs, type PendingWriterDialog, type WriterDialogBridge } from "#lib/writer-browser.js";
     import { prepareWork, type PersistenceIssue } from "#lib/writer-persistence.js";
@@ -311,18 +312,35 @@
     const actionProblem = $derived.by(() => {
         const result = writer?.outcome;
         if (result?.kind === "failed") {
-            return `Could not complete the ${result.stage} step. ${result.issue.message}${result.cleanupIssue ? ` Cleanup also failed: ${result.cleanupIssue.message}` : ""}`;
+            return `Could not complete the ${result.stage} step. ${result.cleanupIssue ? `${sentence(result.issue.message)} Cleanup also failed: ${result.cleanupIssue.message}` : result.issue.message}`;
         }
         if (result?.kind === "write-failed") {
-            return `${result.file === "notes" ? "Markdown committed. " : ""}${result.file === "notes" ? "Notes" : "Markdown"} ${result.step} failed. ${result.change === "entry-unconfirmed" ? "An empty file entry may have been created. " : result.change === "unconfirmed" ? "This file may have changed. " : ""}${result.issue.message}${"cleanupIssue" in result && result.cleanupIssue ? ` Cleanup also failed: ${result.cleanupIssue.message}` : ""} Your current work is retained; retry saving when ready.`;
+            return `${result.file === "notes" ? "Markdown committed. " : ""}${result.file === "notes" ? "Notes" : "Markdown"} ${result.step} failed. ${result.change === "entry-unconfirmed" ? "An empty file entry may have been created. " : result.change === "unconfirmed" ? "This file may have changed. " : ""}${sentence(result.issue.message)}${"cleanupIssue" in result && result.cleanupIssue ? ` Cleanup also failed: ${sentence(result.cleanupIssue.message)}` : ""} Your current work is retained; retry saving when ready.`;
         }
         return "";
     });
+    const actionNoticeActions = $derived([
+        { label: fileActions.save, onclick: saveProject },
+        ...(fileActions.saveAs ? [{ label: fileActions.saveAs, onclick: saveAsProject }] : []),
+        { label: fileActions.open, onclick: openProject }
+    ]);
+    // recovery.issue is set only together with access "unavailable", so that branch covers it.
     const recoveryProblem = $derived(writer?.recovery.access === "unavailable" ?
-        `Recovery unavailable. ${writer.recovery.issue?.message ?? "Storage could not be accessed."} Editing and ${pickerAvailable ? "file saving" : "downloads"} remain available.` :
+        `Recovery unavailable. ${sentence(writer.recovery.issue?.message ?? "Storage could not be accessed.")} Editing and ${pickerAvailable ? "file saving" : "downloads"} remain available.` :
         writer?.recovery.observed?.kind === "unreadable" ? `Unreadable recovery is retained. ${writer.recovery.observed.message}` :
-        writer?.recovery.permission === "choice-required" && !(writer.recovery.observed?.kind === "readable" && writer.work.recoveredFrom?.record === writer.recovery.observed.record) ? "The shared recovery copy changed. Choose which work to keep." :
-        writer?.recovery.issue ? `Recovery problem: ${writer.recovery.issue.message}` : "");
+        writer?.recovery.permission === "choice-required" && !(writer.recovery.observed?.kind === "readable" && writer.work.recoveredFrom?.record === writer.recovery.observed.record) ? "The shared recovery copy changed. Choose which work to keep." : "");
+    const recoveryNoticeActions = $derived([
+        ...(writer?.recovery.observed?.kind === "readable" ? [{ label: "Restore other recovery copy", onclick: () => void controller?.restoreRecovery() }] : []),
+        writer?.recovery.observed?.kind === "unreadable" ?
+            { label: "Discard unreadable recovery copy", onclick: () => controller?.discardUnreadable() } :
+            { label: "Keep this tab’s work", onclick: () => controller?.keepThisTab() },
+        { label: "Retry recovery", onclick: () => controller?.flushRecovery() }
+    ]);
+    /** An issue message as a sentence: a full stop when it has no closing punctuation,
+     * so the notice's next sentence doesn't run on from it. */
+    function sentence(message: string): string {
+        return /[.!?…]["'”’)\]]*$/.test(message.trimEnd()) ? message : `${message.trimEnd()}.`;
+    }
     let outlineOpen = $state(false);
     let notesOpen = $state(false);
     let guideOpen = $state(false);
@@ -2056,20 +2074,9 @@
     />
 
     {#if actionProblem || recoveryProblem}
-        <aside class="border-b border-rule bg-page px-bar-inset py-2 font-sans text-step--1 text-ink" aria-label="Save and recovery notices">
-            {#if actionProblem}<p>{actionProblem}</p><button class="underline" onclick={saveProject}>{fileActions.save}</button>{#if fileActions.saveAs} · <button class="underline" onclick={saveAsProject}>{fileActions.saveAs}</button>{/if} · <button class="underline" onclick={openProject}>{fileActions.open}</button>{/if}
-            {#if recoveryProblem}
-                <p>{recoveryProblem}</p>
-                {#if writer?.recovery.observed?.kind === "readable"}
-                    <button class="underline" onclick={() => void controller?.restoreRecovery()}>Restore other recovery copy</button> ·
-                {/if}
-                {#if writer?.recovery.observed?.kind === "unreadable"}
-                    <button class="underline" onclick={() => controller?.discardUnreadable()}>Discard unreadable recovery copy</button>
-                {:else}
-                    <button class="underline" onclick={() => controller?.keepThisTab()}>Keep this tab’s work</button>
-                {/if}
-                · <button class="underline" onclick={() => controller?.flushRecovery()}>Retry recovery</button>
-            {/if}
+        <aside class="flex flex-col gap-2xs border-b border-rule bg-page px-bar-inset py-2xs" aria-label="Save and recovery notices">
+            {#if actionProblem}<WriterNotice message={actionProblem} actions={actionNoticeActions} />{/if}
+            {#if recoveryProblem}<WriterNotice message={recoveryProblem} actions={recoveryNoticeActions} />{/if}
         </aside>
     {/if}
     </div>
