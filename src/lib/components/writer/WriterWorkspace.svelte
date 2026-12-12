@@ -1590,15 +1590,26 @@
             return;
         }
 
-        const surfaceTop = surface.getBoundingClientRect().top;
-        const searchOffset = searchOpen
-            ? parseFloat(
-                  getComputedStyle(surface).getPropertyValue(
-                      "--search-panel-height",
-                  ),
-              ) || 84
-            : 0;
-        const asideTop = surfaceTop + searchOffset;
+        const list = surface.querySelector<HTMLElement>("[data-note-list]");
+        const rail = list?.closest<HTMLElement>('[data-rail="notes"]');
+
+        if (!list || !rail) {
+            return;
+        }
+
+        // Cards are placed in the card list. The rail's top eases while Find opens or
+        // closes, so take the list's settled top: the surface's top, the search panel's
+        // measured box, and the list's unscrolled offset inside the rail.
+        const searchPanel = searchOpen
+            ? editor.dom.querySelector(".cm-panels-top")
+            : null;
+        const searchOffset = searchPanel?.getBoundingClientRect().height ?? 0;
+        const listOffset =
+            list.getBoundingClientRect().top -
+            rail.getBoundingClientRect().top +
+            rail.scrollTop;
+        const listTop =
+            surface.getBoundingClientRect().top + searchOffset + listOffset;
         const docLength = editor.state.doc.length;
         const ordered = notes
             .map((note) => {
@@ -1622,7 +1633,7 @@
                     ? 0
                     : Math.max(
                           0,
-                          (coordinates?.top ?? asideTop) - asideTop,
+                          (coordinates?.top ?? listTop) - listTop,
                       );
             const top = Math.max(anchorTop, previousBottom);
 

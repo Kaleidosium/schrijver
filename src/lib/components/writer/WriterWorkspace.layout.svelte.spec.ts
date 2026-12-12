@@ -705,3 +705,50 @@ test('docked rails pad the reader view at 1032px', async () => {
 	expect(left, 'reader padding left').toBeCloseTo(224, 1);
 	expect(right, 'reader padding right').toBeCloseTo(224, 1);
 });
+
+/** Annotate `passage` in the docked manuscript, with both rails open. */
+async function annotateDocked(passage: string) {
+	await openDocked(['outline', 'notes']);
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	const view = EditorView.findFromDOM(editor.element() as HTMLElement);
+	if (!view) {
+		throw new Error('Missing live manuscript editor');
+	}
+	const from = DOCKED_TEXT.indexOf(passage);
+	view.dispatch({ selection: { anchor: from, head: from + passage.length } });
+	await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+	await expect.poll(() => rail('notes').querySelectorAll('article').length).toBe(1);
+}
+
+/** How far the card's top sits below its anchor's top, once both have settled. */
+async function cardBelowAnchor(): Promise<number> {
+	const card = rail('notes').querySelector('article') as HTMLElement;
+	const anchor = document.querySelector('.cm-writer-note-anchor') as HTMLElement;
+	await Promise.all(
+		[card, rail('notes')].flatMap((element) => element.getAnimations()).map((a) => a.finished)
+	);
+	return card.getBoundingClientRect().top - anchor.getBoundingClientRect().top;
+}
+
+// Docked cards sit level with their anchors, measured against the card list, with Find
+// open or closed. The list can't start above the rail header: it starts 94 / 96px below
+// the surface, and the first line 77 / 85px, so a first-line card sits 16.7 / 11px low.
+for (const view of [
+	{ width: 1032, firstLine: 16.7 },
+	{ width: 1280, firstLine: 11 }
+]) {
+	test(`a docked card lines up with its anchor, with Find closed and open, at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await annotateDocked('A short line.');
+		await expect.poll(cardBelowAnchor).toBeCloseTo(0, 0);
+		await toolbarButton('Find').click();
+		await expect.element(page.getByRole('textbox', { name: 'Find', exact: true })).toBeVisible();
+		await expect.poll(cardBelowAnchor).toBeCloseTo(0, 0);
+	});
+
+	test(`a docked card on the first line sits ${view.firstLine}px below its anchor at ${view.width}px`, async () => {
+		await setViewport(view.width, 800);
+		await annotateDocked('Docked');
+		await expect.poll(cardBelowAnchor).toBeCloseTo(view.firstLine, 0);
+	});
+}

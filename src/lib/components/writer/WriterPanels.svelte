@@ -133,7 +133,7 @@
 		{#if noteViews.length === 0}
 			<p class="m-0 leading-relaxed">Add a manuscript note or select text to annotate.</p>
 		{:else}
-			<div class="relative min-h-auto lg:min-h-full">
+			<div class="relative min-h-auto lg:min-h-full" data-note-list>
 				{#each noteViews as view (view.note.id)}
 					<article
 						class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,opacity,top,box-shadow] duration-150 data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:opacity-55 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
