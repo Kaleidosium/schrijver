@@ -170,6 +170,13 @@ for (const [width, access, picker, saveName] of [360, 1280].flatMap((width) => [
 			await userEvent.keyboard('{Escape}');
 			await expect.element(menu).not.toBeInTheDocument();
 		}
+		// Below a 13rem Find box the search options sit in the Search options popover.
+		if (width === 360) {
+			await searchOptionsButton().click();
+			const options = page.getByRole('group', { name: 'Search options', exact: true });
+			await expect.element(options).toBeVisible();
+			await expectLabelsInNames(options, labels, iconNames);
+		}
 		expect([...labels.values()]).toEqual(
 			expect.arrayContaining([
 				'Find',
@@ -403,6 +410,15 @@ const toolbarButton = (name: string) =>
 		.getByLabelText('Writing controls', { exact: true })
 		.getByRole('button', { name, exact: true });
 const searchOption = (name: string) => page.getByRole('button', { name, exact: true });
+const searchOptionsButton = () => page.getByRole('button', { name: 'Search options', exact: true });
+const searchOptionsOpen = () =>
+	document.querySelector('.cm-search-input-toggles')?.matches(':popover-open') ?? false;
+
+/** Open the Search options popover, where the options sit below a 13rem Find box. */
+async function openSearchOptions(): Promise<void> {
+	await searchOptionsButton().click();
+	await expect.poll(searchOptionsOpen).toBe(true);
+}
 
 /** Keyboard modality, so the programmatic focus that follows matches :focus-visible. */
 async function keyboardFocus(element: HTMLElement): Promise<void> {
@@ -427,12 +443,15 @@ async function turnMenuRowOn(trigger: string, row: RegExp): Promise<void> {
 }
 
 /** Turn on every toolbar toggle and trigger, then every search option. */
-async function turnEverythingOn(): Promise<void> {
+async function turnEverythingOn(narrow: boolean): Promise<void> {
 	await turnMenuRowOn('Focus', /^Typewriter mode/);
 	await turnMenuRowOn('Syntax', /^Show syntax$/);
 	await turnMenuRowOn('Style', /^Show style checks$/);
 	for (const name of ON_TOGGLES) {
 		await toolbarButton(name).click();
+	}
+	if (narrow) {
+		await openSearchOptions();
 	}
 	for (const name of SEARCH_OPTIONS) {
 		await searchOption(name).click();
@@ -443,10 +462,16 @@ async function turnEverythingOn(): Promise<void> {
 	for (const name of SEARCH_OPTIONS) {
 		await expect.element(searchOption(name)).toHaveAttribute('aria-pressed', 'true');
 	}
+	if (narrow) {
+		await userEvent.keyboard('{Escape}');
+		await expect.poll(searchOptionsOpen).toBe(false);
+	}
 	await rest();
 }
 
 for (const width of [360, 1280]) {
+	// At 360px the Find box is under 13rem, so the options sit behind Search options.
+	const narrow = width === 360;
 	test(`every on control is the solid chip at rest, focused, hovered and open at ${width}px`, async () => {
 		await page.viewport(width, 800);
 		await render(WriterWorkspace);
@@ -454,7 +479,7 @@ for (const width of [360, 1280]) {
 			page.getByRole('textbox', { name: 'Markdown manuscript' }),
 			'The old writer quickly wrote the sentence.'
 		);
-		await turnEverythingOn();
+		await turnEverythingOn(narrow);
 		const chip = {
 			background: computed('backgroundColor', 'var(--color-on-fill)'),
 			border: computed('borderTopColor', 'var(--color-on-border)'),
@@ -466,14 +491,7 @@ for (const width of [360, 1280]) {
 			background: computed('backgroundColor', 'var(--color-on-fill-washed)')
 		};
 		const ring = focusRingOutline();
-		const controls = [
-			...[...ON_TOGGLES, ...ON_TRIGGERS].map(
-				(name) => [name, toolbarButton(name).element()] as const
-			),
-			...SEARCH_OPTIONS.map((name) => [name, searchOption(name).element()] as const)
-		];
-
-		for (const [name, control] of controls) {
+		const expectChip = async (name: string, control: Element) => {
 			await expect.poll(() => paint(control), { message: `${name} at rest` }).toEqual(chip);
 			await expect.poll(() => outline(control), { message: `${name} at rest` }).toBe('none');
 
@@ -485,6 +503,21 @@ for (const width of [360, 1280]) {
 			await userEvent.hover(control);
 			await expect.poll(() => paint(control), { message: `${name} hovered` }).toEqual(washed);
 			await rest();
+		};
+
+		for (const name of [...ON_TOGGLES, ...ON_TRIGGERS]) {
+			await expectChip(name, toolbarButton(name).element());
+		}
+		if (narrow) {
+			// Search options takes the chip while any option is on; open, it keeps the wash.
+			const button = searchOptionsButton().element();
+			await expectChip('Search options', button);
+			await openSearchOptions();
+			await rest();
+			await expect.poll(() => paint(button), { message: 'Search options open' }).toEqual(washed);
+		}
+		for (const name of SEARCH_OPTIONS) {
+			await expectChip(name, searchOption(name).element());
 		}
 
 		for (const name of ON_TRIGGERS) {
@@ -517,14 +550,7 @@ for (const width of [360, 1280]) {
 			text: computed('color', 'var(--color-ink)')
 		};
 		const ring = focusRingOutline();
-		const controls = [
-			['Hemingway', toolbarButton('Hemingway').element()],
-			['Style', toolbarButton('Style').element()],
-			['Match whole word', searchOption('Match whole word').element()],
-			['Next match', page.getByRole('button', { name: 'Next match', exact: true }).element()]
-		] as const;
-
-		for (const [name, control] of controls) {
+		const expectQuiet = async (name: string, control: Element) => {
 			await expect.poll(() => paint(control), { message: `${name} at rest` }).toEqual(quiet);
 			await userEvent.hover(control);
 			await expect.poll(() => paint(control), { message: `${name} hovered` }).toEqual(washed);
@@ -533,7 +559,23 @@ for (const width of [360, 1280]) {
 			await expect.poll(() => paint(control), { message: `${name} focused` }).toEqual(quiet);
 			await expect.poll(() => outline(control), { message: `${name} focused` }).toBe(ring);
 			await rest();
+		};
+
+		for (const [name, control] of [
+			['Hemingway', toolbarButton('Hemingway').element()],
+			['Style', toolbarButton('Style').element()],
+			['Next match', page.getByRole('button', { name: 'Next match', exact: true }).element()]
+		] as const) {
+			await expectQuiet(name, control);
 		}
+		if (narrow) {
+			const button = searchOptionsButton().element();
+			await expectQuiet('Search options', button);
+			await openSearchOptions();
+			await rest();
+			await expect.poll(() => paint(button), { message: 'Search options open' }).toEqual(washed);
+		}
+		await expectQuiet('Match whole word', searchOption('Match whole word').element());
 
 		// A toggle's tooltip states are not "open": keyboard focus opens its tooltip
 		// at once, and the toggle still draws only the ring.

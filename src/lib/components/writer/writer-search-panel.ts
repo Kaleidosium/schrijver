@@ -76,7 +76,10 @@ function getSearchPanelHtml(): string {
 <div class="cm-search-row">
 	<div class="cm-search-input-box">
 		<input class="cm-textfield cm-search-input-field" name="search" placeholder="Find…" aria-label="Find" main-field="true" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
-		<div class="cm-search-input-toggles" role="group" aria-label="Search options">
+		<button type="button" class="cm-search-toggle-btn cm-search-options-btn" title="Search options" aria-label="Search options">
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+		</button>
+		<div class="cm-search-input-toggles" role="group" aria-label="Search options" popover>
 			<button type="button" class="cm-search-toggle-btn" name="case" title="Match case (${formatForDisplay('Mod+Alt+C')})" aria-label="Match case" aria-pressed="false"><span aria-hidden="true">Aa</span></button>
 			<button type="button" class="cm-search-toggle-btn cm-search-toggle-word" name="word" title="Match whole word (${formatForDisplay('Mod+Alt+W')})" aria-label="Match whole word" aria-pressed="false"><span class="cm-search-word-label" aria-hidden="true">wd</span></button>
 			<button type="button" class="cm-search-toggle-btn" name="re" title="Use regular expression (${formatForDisplay('Mod+Alt+R')})" aria-label="Use regular expression" aria-pressed="false"><span aria-hidden="true">.*</span></button>
@@ -121,6 +124,8 @@ export class ZedSearchPanel implements Panel {
 	private readonly caseBtn: HTMLButtonElement;
 	private readonly wordBtn: HTMLButtonElement;
 	private readonly reBtn: HTMLButtonElement;
+	private readonly optionsBtn: HTMLButtonElement;
+	private readonly optionsGroup: HTMLElement;
 	private readonly countBadge: HTMLSpanElement;
 	private readonly listeners = new AbortController();
 	private readonly hotkeys: HotkeyRegistrationHandle[];
@@ -150,6 +155,11 @@ export class ZedSearchPanel implements Panel {
 		this.caseBtn = this.dom.querySelector('button[name="case"]')!;
 		this.wordBtn = this.dom.querySelector('button[name="word"]')!;
 		this.reBtn = this.dom.querySelector('button[name="re"]')!;
+		// One set of options: in the Find box while it is wide, and in this popover
+		// behind "Search options" while it is narrow (the editor theme's container query).
+		this.optionsBtn = this.dom.querySelector('.cm-search-options-btn')!;
+		this.optionsGroup = this.dom.querySelector('.cm-search-input-toggles')!;
+		this.optionsBtn.popoverTargetElement = this.optionsGroup;
 		this.countBadge = this.dom.querySelector('.cm-search-count-badge')!;
 
 		this.searchField.value = query.search;
@@ -209,7 +219,7 @@ export class ZedSearchPanel implements Panel {
 
 		const manager = getHotkeyManager();
 		const hotkeys = [
-			{ hotkey: 'Escape', callback: () => closeSearchPanel(this.view), target: this.dom },
+			{ hotkey: 'Escape', callback: () => this.closeOptionsOrPanel(), target: this.dom },
 			{ hotkey: 'Mod+Alt+C', callback: () => this.caseBtn.click(), target: this.dom },
 			{ hotkey: 'Mod+Alt+W', callback: () => this.wordBtn.click(), target: this.dom },
 			{ hotkey: 'Mod+Alt+R', callback: () => this.reBtn.click(), target: this.dom },
@@ -224,6 +234,17 @@ export class ZedSearchPanel implements Panel {
 		);
 		this.updateToggleStates();
 		this.updateMatchCount();
+	}
+
+	/** Escape closes the open options popover, with focus back on its button, before
+	 * it closes the panel. */
+	private closeOptionsOrPanel(): void {
+		if (this.optionsGroup.matches(':popover-open')) {
+			this.optionsGroup.hidePopover();
+			this.optionsBtn.focus();
+			return;
+		}
+		closeSearchPanel(this.view);
 	}
 
 	private updateToggleStates(): void {

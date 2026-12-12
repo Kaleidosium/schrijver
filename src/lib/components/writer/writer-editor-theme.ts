@@ -169,7 +169,10 @@ export const writerTheme = EditorView.theme({
 		borderRadius: 'var(--radius-control)',
 		backgroundColor: 'var(--color-page)',
 		padding: '0 0.25rem 0 0.55rem',
-		transition: 'border-color 0.12s, box-shadow 0.12s'
+		transition: 'border-color 0.12s, box-shadow 0.12s',
+		// The Find options switch queries this box (`@container` below).
+		containerType: 'inline-size',
+		anchorScope: '--search-options'
 	},
 	'.cm-search-input-box:has(.cm-search-input-field:focus)': {
 		outline: 'var(--ring-width) solid var(--color-ring)',
@@ -191,11 +194,37 @@ export const writerTheme = EditorView.theme({
 	'.cm-search-input-field::placeholder': {
 		color: 'color-mix(in srgb, var(--color-muted) 65%, transparent)'
 	},
+	// The options group is an HTML popover. While the Find box is wide it sits in the
+	// box, in flow, without the UA's popover box.
 	'.cm-search-input-toggles': {
+		position: 'static',
+		inset: 'auto',
 		display: 'flex',
 		alignItems: 'center',
 		gap: '0.15rem',
-		marginLeft: '0.35rem'
+		width: 'auto',
+		height: 'auto',
+		margin: '0 0 0 0.35rem',
+		padding: '0',
+		border: '0',
+		background: 'none',
+		color: 'inherit',
+		overflow: 'visible'
+	},
+	// Open, it hangs below "Search options", right edges aligned, on the raised float,
+	// with the ring's room around the options.
+	'.cm-search-input-toggles:popover-open': {
+		position: 'fixed',
+		positionAnchor: '--search-options',
+		positionArea: 'block-end span-inline-start',
+		margin: 'var(--spacing-3xs) 0 0',
+		padding: 'calc(var(--ring-width) + var(--ring-offset))',
+		border: '1px solid var(--color-rule)',
+		borderRadius: 'var(--radius-surface)',
+		backgroundColor: 'var(--color-paper-translucent)',
+		backdropFilter: 'blur(var(--blur-translucent))',
+		boxShadow: 'var(--shadow-floating)',
+		overflow: 'auto'
 	},
 	'.cm-search-toggle-btn': {
 		display: 'inline-flex',
@@ -236,6 +265,50 @@ export const writerTheme = EditorView.theme({
 		borderBottom: '1.5px solid currentColor',
 		lineHeight: '1.1'
 	},
+	// "Search options": shown only while the Find box is under 13rem.
+	'.cm-search-options-btn': {
+		display: 'none',
+		width: 'var(--size-control)',
+		minWidth: 'var(--size-control)',
+		padding: '0',
+		anchorName: '--search-options'
+	},
+	// Specific enough to replace the base theme's `.cm-panel.cm-search button` margins.
+	'.cm-panel.cm-search .cm-search-input-box .cm-search-options-btn': {
+		margin: '0 0 0 var(--spacing-3xs)'
+	},
+	'.cm-search-options-btn svg': {
+		width: 'var(--size-icon)',
+		height: 'var(--size-icon)',
+		strokeWidth: 'var(--stroke-icon)'
+	},
+	'.cm-search-options-btn svg > *': {
+		vectorEffect: 'non-scaling-stroke'
+	},
+	'@container (width < 13rem)': {
+		'.cm-search-options-btn': {
+			display: 'inline-flex'
+		},
+		'.cm-search-input-toggles:not(:popover-open)': {
+			display: 'none'
+		}
+	},
+	// Off and open: the wash with ink. On (any option on): the chip, which keeps the
+	// one wash when hovered or open.
+	'.cm-search-input-box:has(.cm-search-input-toggles:popover-open) .cm-search-options-btn': {
+		backgroundColor: 'var(--color-wash)',
+		color: 'var(--color-ink)'
+	},
+	'.cm-search-input-box:has([aria-pressed="true"]) .cm-search-options-btn': {
+		backgroundColor: 'var(--color-on-fill)',
+		borderColor: 'var(--color-on-border)',
+		color: 'var(--color-on-text)'
+	},
+	'.cm-search-input-box:has([aria-pressed="true"]) .cm-search-options-btn:hover, .cm-search-input-box:has([aria-pressed="true"]):has(.cm-search-input-toggles:popover-open) .cm-search-options-btn':
+		{
+			backgroundColor: 'var(--color-on-fill-washed)',
+			color: 'var(--color-on-text)'
+		},
 	'.cm-search-actions': {
 		display: 'flex',
 		alignItems: 'center',

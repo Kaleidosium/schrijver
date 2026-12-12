@@ -1,4 +1,5 @@
 import { EditorView } from '@codemirror/view';
+import { formatForDisplay } from '@tanstack/svelte-hotkeys';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
@@ -41,6 +42,14 @@ afterEach(async () => {
 const toolbar = () => page.getByLabelText('Writing controls', { exact: true });
 const toolbarButton = (name: string) => toolbar().getByRole('button', { name, exact: true });
 const SEARCH_OPTIONS = ['Match case', 'Match whole word', 'Use regular expression'] as const;
+const searchOptionsButton = () => page.getByRole('button', { name: 'Search options', exact: true });
+// The options group, which is the popover below a 13rem Find box.
+const searchOptionsPopover = () => page.getByRole('group', { name: 'Search options', exact: true });
+/** Whether the Find box is under 13rem, so the options sit behind "Search options". */
+const optionsNarrow = () =>
+	document.querySelector('.cm-search-options-btn')?.checkVisibility() ?? false;
+const popoverOpen = () =>
+	document.querySelector('.cm-search-input-toggles')?.matches(':popover-open') ?? false;
 
 /** Every labelled control's box and label start, keyed by its accessible name. */
 function geometry(controls: readonly Element[]): Record<string, unknown> {
@@ -107,19 +116,30 @@ for (const view of WINDOWS) {
 		}
 		expect(geometry(controls), 'toolbar').toEqual(off);
 
+		// Below a 13rem Find box the options sit in the popover behind "Search options",
+		// which takes the chip once one is on.
+		const optionsButton = document.querySelector('.cm-search-options-btn') as HTMLElement;
+		const narrow = optionsNarrow();
+		const optionsButtonOff = geometry([optionsButton]);
+		if (narrow) {
+			await searchOptionsButton().click();
+			await expect.element(searchOptionsPopover()).toBeVisible();
+		}
 		const options = SEARCH_OPTIONS.map((name) =>
 			page.getByRole('button', { name, exact: true }).element()
 		);
 		const optionsOff = geometry(options);
-		// Pressed from the keyboard: at a 320px layout the options run under the search
-		// actions, which would take a pointer click. Ticket 20 moves them behind
-		// "Search options" below 406px.
 		for (const option of options) {
 			(option as HTMLElement).focus();
 			await userEvent.keyboard(' ');
 			await expect.element(option).toHaveAttribute('aria-pressed', 'true');
 		}
 		expect(geometry(options), 'search options').toEqual(optionsOff);
+		if (narrow) {
+			await userEvent.keyboard('{Escape}');
+			await expect.poll(popoverOpen).toBe(false);
+			expect(geometry([optionsButton]), 'Search options').toEqual(optionsButtonOff);
+		}
 	});
 }
 
@@ -231,6 +251,11 @@ for (const view of WINDOWS) {
 		await render(WriterWorkspace);
 		await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toBeVisible();
 		await toolbarButton('Find').click();
+		await expect.element(page.getByRole('textbox', { name: 'Find', exact: true })).toBeVisible();
+		if (optionsNarrow()) {
+			await searchOptionsButton().click();
+			await expect.element(searchOptionsPopover()).toBeVisible();
+		}
 		const titleLine = page.getByLabelText('Manuscript header', { exact: true }).element();
 		const controls = toolbar().getByRole('button').elements();
 		const options = SEARCH_OPTIONS.map((name) =>
@@ -314,8 +339,15 @@ for (const width of [360, 850, 1032, 1280]) {
 		await setViewport(width, 800);
 		await openFind();
 		const panel = document.querySelector('.cm-zed-search') as HTMLElement;
-		const controls = Array.from(panel.querySelectorAll<HTMLElement>('button, input'));
-		expect(controls.length).toBeGreaterThan(0);
+		// Below a 13rem Find box the options are measured in their open popover.
+		if (optionsNarrow()) {
+			await searchOptionsButton().click();
+			await expect.element(searchOptionsPopover()).toBeVisible();
+		}
+		const controls = Array.from(panel.querySelectorAll<HTMLElement>('button, input')).filter(
+			(control) => control.checkVisibility()
+		);
+		expect(controls.length).toBe(width < 406 ? 11 : 10);
 		const cramped = controls
 			.map((control) => {
 				// A field's ring is drawn on its box.
@@ -328,6 +360,160 @@ for (const width of [360, 850, 1032, 1280]) {
 		expect(cramped).toEqual([]);
 	});
 }
+
+// The Find options switch: Aa, wd and .* sit in the Find box while it is at least
+// 13rem wide (from 406px), and in a popover behind "Search options" below that.
+const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
+
+/** Each option's name, pressed state and shortcut, in order. */
+function optionStates(): { name: string; pressed: string | null; title: string }[] {
+	return searchOptionsPopover()
+		.getByRole('button')
+		.elements()
+		.map((option) => ({
+			name: option.getAttribute('aria-label') ?? '',
+			pressed: option.getAttribute('aria-pressed'),
+			title: option.getAttribute('title') ?? ''
+		}));
+}
+
+/** The panel's height and the count badge's width, which no mode or state changes. */
+function panelGeometry(): { panel: number; badge: number } {
+	return {
+		panel: (document.querySelector('.cm-panels-top') as HTMLElement).getBoundingClientRect().height,
+		badge: (document.querySelector('.cm-search-count-badge') as HTMLElement).getBoundingClientRect()
+			.width
+	};
+}
+
+const OPTION_STATES = [
+	{ name: 'Match case', title: `Match case (${formatForDisplay('Mod+Alt+C')})` },
+	{ name: 'Match whole word', title: `Match whole word (${formatForDisplay('Mod+Alt+W')})` },
+	{
+		name: 'Use regular expression',
+		title: `Use regular expression (${formatForDisplay('Mod+Alt+R')})`
+	}
+];
+for (const mode of [
+	{ width: 1280, narrow: false },
+	{ width: 360, narrow: true }
+]) {
+	test(`the Find options keep their names, pressed states and shortcuts at ${mode.width}px`, async () => {
+		await setViewport(mode.width, 800);
+		await openFind();
+		const geometryAtRest = panelGeometry();
+		if (mode.narrow) {
+			await expect.element(searchOptionsButton()).toBeVisible();
+			await expect.element(searchOptionsPopover()).not.toBeInTheDocument();
+			await searchOptionsButton().click();
+		} else {
+			await expect.element(searchOptionsButton()).not.toBeInTheDocument();
+		}
+		await expect.element(searchOptionsPopover()).toBeVisible();
+		expect(optionStates()).toEqual(OPTION_STATES.map((state) => ({ ...state, pressed: 'false' })));
+		expect(panelGeometry(), 'popover open').toEqual(geometryAtRest);
+		if (mode.narrow) {
+			await userEvent.keyboard('{Escape}');
+			await expect.poll(popoverOpen).toBe(false);
+		}
+
+		// The shortcuts work from the Find field whether or not the options show.
+		await page.getByRole('textbox', { name: 'Find', exact: true }).click();
+		for (const key of ['c', 'w', 'r']) {
+			await userEvent.keyboard(`{${modifier}>}{Alt>}${key}{/Alt}{/${modifier}}`);
+		}
+		if (mode.narrow) {
+			await searchOptionsButton().click();
+		}
+		await expect.element(searchOptionsPopover()).toBeVisible();
+		expect(optionStates()).toEqual(OPTION_STATES.map((state) => ({ ...state, pressed: 'true' })));
+		expect(panelGeometry(), 'options on').toEqual(geometryAtRest);
+	});
+}
+
+for (const view of [
+	{ name: '360px', width: 360, height: 760 },
+	{ name: '200% zoom on 360px', ...browserZoom(360, 760) }
+]) {
+	test(`the Search options popover opens below its button, right edges aligned, at ${view.name}`, async () => {
+		await setViewport(view.width, view.height);
+		await openFind();
+		// At 200% zoom the page lays out at 320px, and a pointer click scrolls it sideways.
+		window.scrollTo({ left: 0, top: 0, behavior: 'instant' });
+		(searchOptionsButton().element() as HTMLElement).click();
+		await expect.element(searchOptionsPopover()).toBeVisible();
+		const button = searchOptionsButton().element().getBoundingClientRect();
+		const popover = searchOptionsPopover().element();
+		const box = popover.getBoundingClientRect();
+		expect(Math.abs(box.right - button.right), 'right edges').toBeLessThanOrEqual(1);
+		const gap = Number.parseFloat(getComputedStyle(popover).marginTop);
+		expect(gap, '3xs gap').toBeCloseTo(resolvedHeight('--spacing-3xs'), 1);
+		expect(box.top - button.bottom, 'below the button').toBeCloseTo(gap, 1);
+		for (const option of searchOptionsPopover().getByRole('button').elements()) {
+			expect(ringRoom(option), option.getAttribute('aria-label') ?? '').toBeGreaterThanOrEqual(
+				3 - 0.01
+			);
+		}
+	});
+}
+
+test('Escape closes the Search options popover with focus on its button', async () => {
+	await setViewport(360, 760);
+	await openFind();
+	await searchOptionsButton().click();
+	await expect.element(searchOptionsPopover()).toBeVisible();
+	const matchCase = page.getByRole('button', { name: 'Match case', exact: true });
+	await matchCase.click();
+	await expect.element(matchCase).toHaveFocus();
+	await userEvent.keyboard('{Escape}');
+	await expect.poll(popoverOpen).toBe(false);
+	await expect.element(searchOptionsButton()).toHaveFocus();
+	// The panel stays open; the next Escape closes it.
+	await expect.element(page.getByRole('textbox', { name: 'Find', exact: true })).toBeVisible();
+	await userEvent.keyboard('{Escape}');
+	await expect
+		.element(page.getByRole('textbox', { name: 'Find', exact: true }))
+		.not.toBeInTheDocument();
+});
+
+test('an outside click closes the Search options popover and keeps the focus it gave', async () => {
+	await setViewport(360, 760);
+	await openFind();
+	await searchOptionsButton().click();
+	await expect.element(searchOptionsPopover()).toBeVisible();
+	const replace = page.getByRole('textbox', { name: 'Replace', exact: true });
+	// Clear of the popover, which hangs over the Replace field's end.
+	await replace.click({ position: { x: 8, y: 8 } });
+	await expect.poll(popoverOpen).toBe(false);
+	await expect.element(replace).toHaveFocus();
+});
+
+// The Find field holds 10 query characters at 200% zoom on a 360px window.
+function queryCharacters(field: HTMLInputElement): number {
+	const probe = document.createElement('span');
+	probe.style.font = getComputedStyle(field).font;
+	probe.style.position = 'absolute';
+	probe.style.whiteSpace = 'pre';
+	probe.textContent = '0'.repeat(10);
+	document.body.append(probe);
+	const tenZeros = probe.getBoundingClientRect().width;
+	probe.remove();
+	return (field.getBoundingClientRect().width / tenZeros) * 10;
+}
+
+test('the Find field is 123.6px at 360px and holds 10 characters at 200% zoom', async () => {
+	await setViewport(360, 760);
+	await openFind();
+	const field = page
+		.getByRole('textbox', { name: 'Find', exact: true })
+		.element() as HTMLInputElement;
+	expect(field.getBoundingClientRect().width, '360px').toBeCloseTo(123.6, 0);
+	const zoomed = browserZoom(360, 760);
+	await setViewport(zoomed.width, zoomed.height);
+	await expect
+		.poll(() => queryCharacters(field), { message: '200% zoom' })
+		.toBeGreaterThanOrEqual(10);
+});
 
 // Scroll padding: the editor's runs on the shared fluid range, 40 → 56px. While Find is
 // open, the top padding clears the panel and 1rem more, so the caret lands below it.
