@@ -801,6 +801,90 @@ for (const view of [
 	});
 }
 
+// The footnote popover keeps 1rem from the viewport's edges and opens above its
+// reference only when its measured height plus the 8px gap fits there.
+const LONG_NOTE = Array.from(
+	{ length: 14 },
+	(_, i) => `Sentence ${i + 1} of the long note keeps going past the box.`
+).join(' ');
+
+async function readFootnotes() {
+	await render(WriterWorkspace);
+	await writeManuscript(
+		[
+			'Left.[^left] Right.[^right] Long.[^long]',
+			'[^left]: A short note.',
+			'[^right]: A short note.',
+			`[^long]: ${LONG_NOTE}`
+		].join('\n\n')
+	);
+	await toolbarButton('View').click();
+	await page.getByRole('menuitemcheckbox', { name: /Reader mode/ }).click();
+	await userEvent.keyboard('{Escape}');
+	await expect
+		.poll(() => document.querySelectorAll('[data-reader-mode] a[data-footnote-ref]').length)
+		.toBe(3);
+}
+
+/** Pin footnote reference `index` at a fixed spot, hover it, and return both boxes. */
+async function hoverFootnote(
+	index: number,
+	spot: Partial<CSSStyleDeclaration>
+): Promise<{ reference: DOMRect; popover: DOMRect }> {
+	const reference = document.querySelectorAll<HTMLElement>(
+		'[data-reader-mode] a[data-footnote-ref]'
+	)[index];
+	if (!reference) {
+		throw new Error(`Missing footnote reference ${index}`);
+	}
+	// `sup` sets no line height, so a pinned reference needs its own to keep a box.
+	Object.assign(reference.style, { position: 'fixed', zIndex: '60', lineHeight: '1.5' }, spot);
+	await userEvent.hover(reference);
+	const tooltip = page.getByRole('tooltip');
+	await expect.element(tooltip).toBeVisible();
+	await new Promise(requestAnimationFrame);
+	await new Promise(requestAnimationFrame);
+	return {
+		reference: reference.getBoundingClientRect(),
+		popover: tooltip.element().getBoundingClientRect()
+	};
+}
+
+for (const width of [320, 360, 384, 850, 1280]) {
+	test(`the footnote popover keeps 16px from both viewport edges at ${width}px`, async () => {
+		await setViewport(width, 800);
+		await readFootnotes();
+		// 24px in from each edge: near enough that the centre clamps at every width, and clear
+		// of the reader's scrollbar, which would take the hover.
+		for (const [index, side, spot] of [
+			[0, 'left', { left: '24px', top: '400px' }],
+			[1, 'right', { right: '24px', top: '400px' }]
+		] as const) {
+			const { popover } = await hoverFootnote(index, spot);
+			const clear = { left: popover.left, right: window.innerWidth - popover.right };
+			expect(clear.left, `${side} reference, left clearance`).toBeGreaterThanOrEqual(15.99);
+			expect(clear.right, `${side} reference, right clearance`).toBeGreaterThanOrEqual(15.99);
+			expect(clear[side], `${side} reference, near clearance`).toBeCloseTo(16, 1);
+		}
+	});
+}
+
+test('a short footnote opens above a reference well below the top', async () => {
+	await setViewport(1280, 800);
+	await readFootnotes();
+	const { reference, popover } = await hoverFootnote(0, { left: '600px', top: '400px' });
+	expect(popover.bottom, 'popover bottom').toBeCloseTo(reference.top - 8, 1);
+});
+
+test('the tallest footnote opens below a reference 201px from the top, fully in view', async () => {
+	await setViewport(1280, 800);
+	await readFootnotes();
+	const { reference, popover } = await hoverFootnote(2, { left: '600px', top: '201px' });
+	expect(popover.height, 'tallest box').toBeCloseTo(214, 1);
+	expect(popover.top, 'popover top').toBeCloseTo(reference.bottom + 8, 1);
+	expect(popover.bottom, 'popover bottom').toBeLessThanOrEqual(window.innerHeight);
+});
+
 /** Wait out the padding transition the rails start on the element. */
 async function settled(element: Element): Promise<CSSStyleDeclaration> {
 	const style = getComputedStyle(element);

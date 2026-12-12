@@ -590,13 +590,32 @@
 
     interface FootnotePopoverState {
         readonly html: string;
-        readonly x: number;
-        readonly y: number;
-        readonly placement: "top" | "bottom";
+        readonly reference: DOMRect;
     }
 
-    let footnotePopover = $state<FootnotePopoverState | null>(null);
+    let footnotePopover = $state.raw<FootnotePopoverState | null>(null);
     let footnoteHideTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const FOOTNOTE_GAP = 8;
+
+    /**
+     * Places the footnote popover from its measured box: centred on the reference but
+     * 1rem clear of each viewport edge, and above the reference only when it fits there.
+     * The observer delivers the first size before paint and re-places on any resize.
+     */
+    const placeFootnotePopover = (reference: DOMRect): Attachment<HTMLElement> => (node) => {
+        const observer = new ResizeObserver(() => {
+            const margin = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const { width, height } = node.getBoundingClientRect();
+            const centredLeft = reference.left + reference.width / 2 - width / 2;
+            const left = Math.max(margin, Math.min(window.innerWidth - margin - width, centredLeft));
+            const above = reference.top - FOOTNOTE_GAP - height;
+            node.style.left = `${left}px`;
+            node.style.top = `${above >= 0 ? above : reference.bottom + FOOTNOTE_GAP}px`;
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+    };
 
     const attachReaderNav: Attachment<HTMLDivElement> = (node) => {
         const session = editingSession;
@@ -652,15 +671,9 @@
                 .replace(/<a[^>]*data-footnote-backref[^>]*>[\s\S]*?<\/a>/gi, "")
                 .trim();
 
-            const rect = refLink.getBoundingClientRect();
-            const placement = rect.top > 200 ? "top" : "bottom";
-            const clampedX = Math.max(160, Math.min(window.innerWidth - 160, rect.left + rect.width / 2));
-
             footnotePopover = {
                 html: cleanHtml,
-                x: clampedX,
-                y: placement === "top" ? rect.top - 8 : rect.bottom + 8,
-                placement,
+                reference: refLink.getBoundingClientRect(),
             };
         };
 
@@ -2130,12 +2143,8 @@
                 class={[
                     "fixed z-50 w-[min(22rem,calc(100vw-2rem))] px-xs py-2xs font-serif text-step-0 leading-relaxed text-ink transition-opacity",
                     raisedFloat,
-                    footnotePopover.placement === "top"
-                        ? "-translate-x-1/2 -translate-y-full"
-                        : "-translate-x-1/2",
                 ]}
-                style:left="{footnotePopover.x}px"
-                style:top="{footnotePopover.y}px"
+                {@attach placeFootnotePopover(footnotePopover.reference)}
                 role="tooltip"
                 onpointerenter={() => {
                     if (footnoteHideTimer) {
