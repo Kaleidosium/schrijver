@@ -589,6 +589,7 @@
     }
 
     interface FootnotePopoverState {
+        readonly trigger: HTMLElement;
         readonly html: string;
         readonly reference: DOMRect;
     }
@@ -619,7 +620,6 @@
 
     const attachReaderNav: Attachment<HTMLDivElement> = (node) => {
         const session = editingSession;
-        let activeTrigger: HTMLElement | null = null;
         const highlights = new Map<ReturnType<typeof setTimeout>, HTMLElement>();
         const clearHighlights = () => {
             for (const [timer, target] of highlights) {
@@ -640,7 +640,6 @@
             clearHideTimer();
             footnoteHideTimer = setTimeout(() => {
                 footnotePopover = null;
-                activeTrigger = null;
             }, 180);
         };
 
@@ -651,7 +650,7 @@
             }
 
             clearHideTimer();
-            if (activeTrigger === refLink) {
+            if (footnotePopover?.trigger === refLink) {
                 return;
             }
 
@@ -666,12 +665,12 @@
                 return;
             }
 
-            activeTrigger = refLink;
             const cleanHtml = targetElement.innerHTML
                 .replace(/<a[^>]*data-footnote-backref[^>]*>[\s\S]*?<\/a>/gi, "")
                 .trim();
 
             footnotePopover = {
+                trigger: refLink,
                 html: cleanHtml,
                 reference: refLink.getBoundingClientRect(),
             };
@@ -685,10 +684,7 @@
         };
 
         const onScroll = () => {
-            if (footnotePopover) {
-                footnotePopover = null;
-                activeTrigger = null;
-            }
+            footnotePopover = null;
         };
 
         const onClick = (event: MouseEvent) => {
@@ -705,7 +701,6 @@
 
             event.preventDefault();
             footnotePopover = null;
-            activeTrigger = null;
             const id = href.slice(1);
             const targetElement = node.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
             if (targetElement) {

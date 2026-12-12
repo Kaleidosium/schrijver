@@ -869,6 +869,23 @@ for (const width of [320, 360, 384, 850, 1280]) {
 	});
 }
 
+// Leaving the popover clears it, so the same reference opens it again.
+test('a footnote reference opens its popover again after the pointer leaves the popover', async () => {
+	await readFootnotes();
+	const reference = document.querySelector<HTMLElement>('[data-reader-mode] a[data-footnote-ref]');
+	if (!reference) {
+		throw new Error('Missing footnote reference');
+	}
+	const tooltip = page.getByRole('tooltip');
+	await userEvent.hover(reference);
+	await expect.element(tooltip).toBeVisible();
+	await userEvent.hover(tooltip.element());
+	await userEvent.hover(toolbarButton('View').element());
+	await expect.element(tooltip).not.toBeInTheDocument();
+	await userEvent.hover(reference);
+	await expect.element(tooltip).toBeVisible();
+});
+
 test('a short footnote opens above a reference well below the top', async () => {
 	await setViewport(1280, 800);
 	await readFootnotes();
