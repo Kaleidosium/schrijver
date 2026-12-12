@@ -389,7 +389,7 @@ test('the alert has one secondary button, Close', async () => {
 		throw new Error('Expected a Close button');
 	}
 	expect(getComputedStyle(close).backgroundColor).toBe(getComputedStyle(dialog).backgroundColor);
-	await close.click();
+	close.click();
 	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
 });
 
