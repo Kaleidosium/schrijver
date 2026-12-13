@@ -13,12 +13,7 @@ overrides:
   vite@*: 'catalog:'
   vitest@*: 'catalog:'
 peerDependencyRules:
-  allowAny:
-    - vite
-    - vitest
   allowedVersions:
-    vite: '*'
-    vitest: '*'
     # Bits UI uses Runed's core utilities; the optional runed/kit integration is unused.
     # Recheck this exception when either version changes or runed/kit is introduced.
     'runed@0.35.1>@sveltejs/kit': '3.5.2'
