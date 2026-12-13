@@ -4,12 +4,12 @@
 	import WriterKbd from './WriterKbd.svelte';
 	import { focusRing } from './writer-styles';
 
-	type Shared = {
+	interface Shared {
 		readonly children: Snippet;
 		readonly kbd?: string;
 		/** Placement only (margin, flex, grid), never colour, type or state. */
 		readonly class?: string;
-	};
+	}
 	type Plain = Shared &
 		Omit<DropdownMenu.ItemProps, 'children' | 'child' | 'class'> & { readonly kind?: 'plain' };
 	type Checkbox = Shared &

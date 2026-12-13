@@ -93,7 +93,7 @@
 {#if outlineOpen}
 	<aside
 		class={[
-			'absolute bottom-0 left-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-r border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent transition-[top] lg:w-rail lg:shadow-none',
+			'absolute bottom-0 left-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-r border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
 		aria-label="Outline"
@@ -123,7 +123,7 @@
 {#if notesOpen}
 	<aside
 		class={[
-			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent transition-[top] lg:w-rail lg:shadow-none',
+			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
 		aria-label="Notes"
@@ -147,7 +147,8 @@
 			<div class="relative min-h-auto lg:min-h-full" data-note-list>
 				{#each noteViews as view (view.note.id)}
 					<article
-						class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,opacity,top,box-shadow] data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:opacity-55 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
+						class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,opacity,box-shadow] data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:opacity-55 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
+						data-note-id={view.note.id}
 						data-note={noteState(view)}
 						data-resolved={view.note.resolved || undefined}
 						style:--note-top={`${view.top}px`}

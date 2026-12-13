@@ -1,4 +1,4 @@
-import { Result, Schema } from 'effect';
+import { DateTime, Result, Schema } from 'effect';
 
 export interface OutlineItem {
 	readonly id: string;
@@ -29,10 +29,11 @@ export function parseMarkdownFileName(
 
 export function fallbackFileNames(
 	name: MarkdownFileName,
-	date: Date
+	date: Date | DateTime.Utc
 ): { readonly markdown: string; readonly sidecar: string } {
 	const extension = name.match(/\.(?:md|markdown|txt)$/i)?.[0] ?? '.md';
-	const timestamp = date.toISOString().replace('T', '-').replace(/[:.]/g, '-');
+	const iso = DateTime.isDateTime(date) ? DateTime.formatIso(date) : date.toISOString();
+	const timestamp = iso.replace('T', '-').replace(/[:.]/g, '-');
 	const markdown = `${name.slice(0, -extension.length)}-${timestamp}${extension}`;
 
 	return { markdown, sidecar: sidecarName(markdown) };

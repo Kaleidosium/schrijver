@@ -168,13 +168,13 @@ export function editText(
 	text: string,
 	mappings: readonly MappedAnchor[]
 ): Result.Result<Manuscript, ManuscriptError> {
-	const ids = new Set<string>();
+	const notesById = new Map(manuscript.notes.map((note) => [note.id, note]));
+	const mappingsById = new Map<string, MappedAnchor>();
 	for (const mapped of mappings) {
-		const note = manuscript.notes.find((note) => note.id === mapped.id);
-		if (ids.has(mapped.id)) {
+		if (mappingsById.has(mapped.id)) {
 			return failure('duplicate-id', 'Duplicate anchor mapping.');
 		}
-		ids.add(mapped.id);
+		const note = notesById.get(mapped.id);
 		if (!note) {
 			return failure('missing-note', 'Mapped note no longer exists.');
 		}
@@ -189,9 +189,10 @@ export function editText(
 		) {
 			return failure('invalid-selection', 'Invalid current annotation mapping.');
 		}
+		mappingsById.set(mapped.id, mapped);
 	}
 	const notes = manuscript.notes.map((note) => {
-		const mapped = mappings.find((candidate) => candidate.id === note.id);
+		const mapped = mappingsById.get(note.id);
 		if (!mapped || note.kind !== 'annotation') {
 			return note;
 		}

@@ -63,22 +63,22 @@
 		readonly outlineOpen: boolean;
 		readonly pickerAvailable: boolean;
 		readonly readerMode: boolean;
-		readonly reviewChecks: Record<ReviewCheck, boolean>;
+		readonly reviewChecks: Readonly<Record<ReviewCheck, boolean>>;
 		readonly reviewMode: boolean;
 		readonly searchOpen?: boolean;
 		readonly syntaxMode: boolean;
-		readonly syntaxParts: Record<PartOfSpeech, boolean>;
+		readonly syntaxParts: Readonly<Record<PartOfSpeech, boolean>>;
 		readonly typewriterMode: boolean;
 	}
 
-	const syntaxOptions = [
+	const SYNTAX_OPTIONS = [
 		{ part: 'Adjective', label: 'Adjectives', className: 'text-syntax-adjective' },
 		{ part: 'Noun', label: 'Nouns', className: 'text-syntax-noun' },
 		{ part: 'Adverb', label: 'Adverbs', className: 'text-syntax-adverb' },
 		{ part: 'Verb', label: 'Verbs', className: 'text-syntax-verb' },
 		{ part: 'Conjunction', label: 'Conjunctions', className: 'text-syntax-conjunction' }
 	] as const satisfies readonly { part: PartOfSpeech; label: string; className: string }[];
-	const reviewOptions = [
+	const REVIEW_OPTIONS = [
 		{ check: 'weasel', label: 'Weasel words' },
 		{ check: 'illusion', label: 'Repeated words' },
 		{ check: 'so', label: 'Starts with “so”' },
@@ -193,7 +193,7 @@
 </script>
 
 <header
-	class="flex items-center justify-between border-b border-rule bg-page px-bar-inset py-3xs font-sans text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
+	class="flex items-center justify-between border-b border-rule bg-page py-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
 	aria-label="Writing controls"
 	style:opacity={feedbackIssue ? 1 : undefined}
 	style:transition={feedbackIssue ? 'none' : undefined}
@@ -231,7 +231,7 @@
 							<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{actionStatus}</p>
 							<WriterSeparator kind="menu" />
 						{/if}
-						<WriterMenuItem onSelect={onNew} kbd={formatForDisplay(APP_SHORTCUTS.newDocument)}>New manuscript</WriterMenuItem>
+						<WriterMenuItem onSelect={onNew} kbd={formatForDisplay(APP_SHORTCUTS.newManuscript)}>New manuscript</WriterMenuItem>
 						<WriterMenuItem onSelect={() => void onOpen()} kbd={formatForDisplay(APP_SHORTCUTS.open)}>{fileActions.open}</WriterMenuItem>
 						<WriterMenuItem onSelect={() => void onSave()} kbd={formatForDisplay(APP_SHORTCUTS.save)}>{fileActions.save}</WriterMenuItem>
 						{#if fileActions.saveAs}
@@ -434,7 +434,7 @@
 			</Tooltip.Root>
 
 			<!-- 7. Syntax (Dropdown Menu) -->
-			<div class="flex shrink-0 items-center" aria-label="Syntax controls">
+			<div class="flex shrink-0 items-center" role="group" aria-label="Syntax controls">
 				<DropdownMenu.Root bind:open={() => syntaxMenuOpen && syntaxStatus.kind !== 'failed', setSyntaxMenuOpen}>
 					<DropdownMenu.Trigger disabled={readerMode && syntaxStatus.kind !== 'failed'}>
 						{#snippet child({ props: triggerProps })}
@@ -476,7 +476,7 @@
 							</WriterMenuItem>
 							<WriterSeparator kind="menu" />
 							<DropdownMenu.Group>
-								{#each syntaxOptions as option (option.part)}
+								{#each SYNTAX_OPTIONS as option (option.part)}
 									<WriterMenuItem
 										kind="checkbox"
 										checked={syntaxParts[option.part]}
@@ -492,13 +492,13 @@
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
 			<span id="writer-syntax-status" aria-label="Syntax status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
-				{#if syntaxStatus.kind !== 'off'}<span>{'Syntax: '}</span>{syntaxStatus.kind}{/if}
-				{#if syntaxStatus.kind === 'failed'}<span>. {syntaxStatus.message}</span>{/if}
+				{#if syntaxStatus.kind !== 'off'}Syntax: {syntaxStatus.kind}{/if}
+				{#if syntaxStatus.kind === 'failed'}. {syntaxStatus.message}{/if}
 			</span>
 			</div>
 
 			<!-- 8. Style (Dropdown Menu, formerly Review) -->
-			<div class="flex shrink-0 items-center" aria-label="Style controls">
+			<div class="flex shrink-0 items-center" role="group" aria-label="Style controls">
 				<DropdownMenu.Root bind:open={() => styleMenuOpen && styleStatus.kind !== 'failed', setStyleMenuOpen}>
 					<DropdownMenu.Trigger disabled={readerMode && styleStatus.kind !== 'failed'}>
 						{#snippet child({ props: triggerProps })}
@@ -540,7 +540,7 @@
 							</WriterMenuItem>
 							<WriterSeparator kind="menu" />
 							<DropdownMenu.Group>
-								{#each reviewOptions as option (option.check)}
+								{#each REVIEW_OPTIONS as option (option.check)}
 									<WriterMenuItem
 										kind="checkbox"
 										checked={reviewChecks[option.check]}
@@ -556,8 +556,8 @@
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
 			<span id="writer-style-status" aria-label="Style status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
-				{#if styleStatus.kind !== 'off'}<span>{'Style: '}</span>{styleStatus.kind}{/if}
-				{#if styleStatus.kind === 'failed'}<span>. {styleStatus.message}</span>{/if}
+				{#if styleStatus.kind !== 'off'}Style: {styleStatus.kind}{/if}
+				{#if styleStatus.kind === 'failed'}. {styleStatus.message}{/if}
 			</span>
 			</div>
 

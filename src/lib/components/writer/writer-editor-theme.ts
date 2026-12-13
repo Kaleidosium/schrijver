@@ -93,8 +93,7 @@ export const writerTheme = EditorView.theme({
 		fontFamily: 'inherit',
 		fontSize: 'calc(1.2rem * var(--editor-zoom-factor, 1))',
 		lineHeight: '1.75',
-		scrollPaddingBlock: 'var(--editor-scroll-space)',
-		...transition('padding')
+		scrollPaddingBlock: 'var(--editor-scroll-space)'
 	},
 	// Set here rather than as a utility on the host: a layered utility loses to the
 	// unlayered `scrollPaddingBlock` above.
@@ -206,27 +205,26 @@ export const writerTheme = EditorView.theme({
 	// The options group is an HTML popover. While the Find box is wide it sits in the
 	// box, in flow, without the UA's popover box.
 	'.cm-search-input-toggles': {
-		position: 'static',
-		inset: 'auto',
 		display: 'flex',
 		alignItems: 'center',
 		gap: '0.125rem',
 		width: 'auto',
 		height: 'auto',
+		color: 'inherit'
+	},
+	'.cm-search-input-toggles:not(:popover-open)': {
+		position: 'static',
+		inset: 'auto',
 		margin: '0 0 0 var(--spacing-3xs)',
 		padding: '0',
 		border: '0',
 		background: 'none',
-		color: 'inherit',
 		overflow: 'visible'
 	},
-	// Open, it hangs below "Search options", right edges aligned, on the raised float,
-	// with the ring's room around the options.
+	// Open, it sits on the raised float with ring room. Without CSS Anchor Positioning,
+	// it keeps UA popover centering instead of being stranded at (0, 0).
 	'.cm-search-input-toggles:popover-open': {
 		position: 'fixed',
-		positionAnchor: '--search-options',
-		positionArea: 'block-end span-inline-start',
-		margin: 'var(--spacing-3xs) 0 0',
 		padding: 'calc(var(--ring-width) + var(--ring-offset))',
 		border: '1px solid var(--color-rule)',
 		borderRadius: 'var(--radius-surface)',
@@ -234,6 +232,17 @@ export const writerTheme = EditorView.theme({
 		backdropFilter: 'blur(var(--blur-translucent))',
 		boxShadow: 'var(--shadow-floating)',
 		overflow: 'auto'
+	},
+	// Where anchor positioning is supported, hang below "Search options", right edges
+	// aligned, and flip if close to a viewport edge.
+	'@supports (position-area: block-end)': {
+		'.cm-search-input-toggles:popover-open': {
+			inset: 'auto',
+			positionAnchor: '--search-options',
+			positionArea: 'block-end span-inline-start',
+			positionTryFallbacks: 'flip-block, flip-inline, flip-block flip-inline',
+			margin: 'var(--spacing-3xs) 0 0'
+		}
 	},
 	'.cm-search-toggle-btn': {
 		display: 'inline-flex',

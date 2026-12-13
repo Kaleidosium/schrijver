@@ -37,6 +37,11 @@
 
 	const { autofocus = false, note, onAutofocus, onEscape, onUpdate }: Props = $props();
 	const editability = new Compartment();
+	const placeholderCompartment = new Compartment();
+
+	function notePlaceholder(kind: WriterNote['kind']): Extension {
+		return placeholder(kind === 'annotation' ? 'Write an annotation…' : 'Write a note…');
+	}
 
 	function noteEditability(resolved: boolean): Extension {
 		return [
@@ -54,6 +59,7 @@
 		let focused = false;
 		let destroyed = false;
 		let resolved = untrack(() => note.resolved);
+		let kind = untrack(() => note.kind);
 		const editor = new EditorView({
 			parent: element,
 			state: EditorState.create({
@@ -74,7 +80,7 @@
 						autocapitalize: 'sentences',
 						spellcheck: 'true'
 					}),
-					placeholder(note.kind === 'annotation' ? 'Write an annotation…' : 'Write a note…'),
+					placeholderCompartment.of(notePlaceholder(kind)),
 					EditorView.updateListener.of((update) => {
 						if (update.docChanged && !syncing) {
 							onUpdate(note.id, update.state.doc.toString());
@@ -142,6 +148,17 @@
 			if (resolved) {
 				editor.contentDOM.blur();
 			}
+		});
+
+		$effect(() => {
+			const nextKind = note.kind;
+			if (nextKind === kind) {
+				return;
+			}
+			kind = nextKind;
+			editor.dispatch({
+				effects: placeholderCompartment.reconfigure(notePlaceholder(kind))
+			});
 		});
 
 		$effect(() => {

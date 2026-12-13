@@ -18,7 +18,7 @@
 		Strikethrough,
 		type LucideIcon
 	} from '@lucide/svelte';
-	import type { DocumentStats, SelectionStats } from '#lib/writing.js';
+	import type { ManuscriptStats, SelectionStats } from '#lib/writing.js';
 	import { APP_SHORTCUTS, type HeadingLevel, type InlineFormat } from './writer-commands';
 	import WriterButton from './WriterButton.svelte';
 	import WriterIcon from './WriterIcon.svelte';
@@ -33,10 +33,11 @@
 	interface Props {
 		readonly addNoteDisabled?: boolean | undefined;
 		readonly disabled?: boolean | undefined;
-		readonly documentStats: DocumentStats;
-		readonly selectionStats?: SelectionStats | undefined;
+		readonly wordCount: number;
+		readonly getManuscriptStats: () => ManuscriptStats;
+		readonly hasSelection?: boolean | undefined;
+		readonly getSelectionStats: () => SelectionStats | undefined;
 		readonly onAddAnnotation?: (() => void) | undefined;
-		readonly onAddNote?: (() => void) | undefined;
 		readonly onToggleFormat: (format: InlineFormat) => void;
 		readonly onToggleHeading: (level: HeadingLevel) => void;
 		readonly onToggleBlockquote: () => void;
@@ -51,10 +52,11 @@
 	const {
 		addNoteDisabled = false,
 		disabled = false,
-		documentStats,
-		selectionStats,
+		wordCount,
+		getManuscriptStats,
+		hasSelection = false,
+		getSelectionStats,
 		onAddAnnotation,
-		onAddNote,
 		onToggleFormat,
 		onToggleHeading,
 		onToggleBlockquote,
@@ -67,16 +69,15 @@
 	}: Props = $props();
 
 	let statsOpen = $state(false);
-	const hasSelection = $derived(
-		Boolean(selectionStats && (selectionStats.words > 0 || selectionStats.characters > 0))
-	);
-	const wordCount = $derived(
-		`${documentStats.words.toLocaleString()} ${documentStats.words === 1 ? 'word' : 'words'}`
+	const manuscriptStats = $derived(statsOpen ? getManuscriptStats() : undefined);
+	const selectionStats = $derived(statsOpen ? getSelectionStats() : undefined);
+	const wordCountLabel = $derived(
+		`${wordCount.toLocaleString()} ${wordCount === 1 ? 'word' : 'words'}`
 	);
 </script>
 
 <footer
-	class="flex items-center justify-between gap-x-s border-t border-rule bg-page px-bar-inset py-3xs font-sans text-step--1 text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
+	class="flex items-center justify-between gap-x-s border-t border-rule bg-page pt-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pb-[calc(var(--spacing-3xs)+env(safe-area-inset-bottom))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-step--1 text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
 	aria-label="Formatting and manuscript statistics"
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
@@ -125,13 +126,13 @@
 				extraClass = '',
 				btnLabel
 			}: {
-				label: string;
-				hint?: string | undefined;
-				onclick?: (() => void) | undefined;
-				disabled?: boolean | undefined;
-				icon: LucideIcon;
-				extraClass?: string | undefined;
-				btnLabel?: string | undefined;
+				readonly label: string;
+				readonly hint?: string | undefined;
+				readonly onclick?: (() => void) | undefined;
+				readonly disabled?: boolean | undefined;
+				readonly icon: LucideIcon;
+				readonly extraClass?: string | undefined;
+				readonly btnLabel?: string | undefined;
 			})}
 				<Tooltip.Root>
 					<Tooltip.Trigger>
@@ -250,7 +251,7 @@
 				hint: formatForDisplay(APP_SHORTCUTS.addNote),
 				btnLabel: 'Add annotation',
 				disabled: disabled || addNoteDisabled || !hasSelection,
-				onclick: onAddAnnotation ?? onAddNote,
+				onclick: onAddAnnotation,
 				icon: SquarePen
 			})}
 		</div>
@@ -264,54 +265,56 @@
 					toolbar={false}
 					{...triggerProps}
 					type="button"
-					aria-label={`${wordCount}: manuscript statistics`}
+					aria-label={`${wordCountLabel}: manuscript statistics`}
 				>
-					<span class="tabular-nums">{wordCount}</span>
+					<span class="tabular-nums">{wordCountLabel}</span>
 				</WriterMenuTrigger>
 			{/snippet}
 		</Popover.Trigger>
 		<Popover.Portal>
 			<WriterMenuContent kind="popover" align="end" side="top">
-				<div class="mb-xs flex items-center justify-between border-b border-rule pb-2xs">
-					<span class="font-medium text-ink">Statistics</span>
-					<span class="flex items-center gap-1 text-step--1 font-medium text-muted">
-						<WriterIcon icon={Clock} kind="inline" />
-						{documentStats.readingTime}
-					</span>
-				</div>
-
-				<div class="grid grid-cols-2 gap-x-xs gap-y-2xs text-step--1">
-					<div class="flex items-baseline justify-between">
-						<span class="text-muted">Words</span>
-						<span class="font-mono font-medium tabular-nums">{documentStats.words.toLocaleString()}</span>
-					</div>
-					<div class="flex items-baseline justify-between">
-						<span class="text-muted">Sentences</span>
-						<span class="font-mono font-medium tabular-nums">{documentStats.sentences.toLocaleString()}</span>
-					</div>
-					<div class="flex items-baseline justify-between">
-						<span class="text-muted">Characters</span>
-						<span class="font-mono font-medium tabular-nums">{documentStats.characters.toLocaleString()}</span>
-					</div>
-					<div class="flex items-baseline justify-between">
-						<span class="text-muted">Without spaces</span>
-						<span class="font-mono font-medium tabular-nums">{documentStats.charactersWithoutSpaces.toLocaleString()}</span>
-					</div>
-					<div class="flex items-baseline justify-between">
-						<span class="text-muted">Paragraphs</span>
-						<span class="font-mono font-medium tabular-nums">{documentStats.paragraphs.toLocaleString()}</span>
-					</div>
-					<div class="flex items-baseline justify-between">
-						<span class="text-muted">Tasks</span>
-						<span class="font-mono font-medium tabular-nums">
-							{#if documentStats.tasks.total > 0}
-								{documentStats.tasks.completed}/{documentStats.tasks.total}
-							{:else}
-								0
-							{/if}
+				{#if manuscriptStats}
+					<div class="mb-xs flex items-center justify-between border-b border-rule pb-2xs">
+						<span class="font-medium text-ink">Statistics</span>
+						<span class="flex items-center gap-1 text-step--1 font-medium text-muted tabular-nums">
+							<WriterIcon icon={Clock} kind="inline" />
+							{manuscriptStats.readingTime}
 						</span>
 					</div>
-				</div>
+
+					<div class="grid grid-cols-2 gap-x-xs gap-y-2xs text-step--1">
+						<div class="flex items-baseline justify-between">
+							<span class="text-muted">Words</span>
+							<span class="font-mono font-medium tabular-nums">{manuscriptStats.words.toLocaleString()}</span>
+						</div>
+						<div class="flex items-baseline justify-between">
+							<span class="text-muted">Sentences</span>
+							<span class="font-mono font-medium tabular-nums">{manuscriptStats.sentences.toLocaleString()}</span>
+						</div>
+						<div class="flex items-baseline justify-between">
+							<span class="text-muted">Characters</span>
+							<span class="font-mono font-medium tabular-nums">{manuscriptStats.characters.toLocaleString()}</span>
+						</div>
+						<div class="flex items-baseline justify-between">
+							<span class="text-muted">Without spaces</span>
+							<span class="font-mono font-medium tabular-nums">{manuscriptStats.charactersWithoutSpaces.toLocaleString()}</span>
+						</div>
+						<div class="flex items-baseline justify-between">
+							<span class="text-muted">Paragraphs</span>
+							<span class="font-mono font-medium tabular-nums">{manuscriptStats.paragraphs.toLocaleString()}</span>
+						</div>
+						<div class="flex items-baseline justify-between">
+							<span class="text-muted">Tasks</span>
+							<span class="font-mono font-medium tabular-nums">
+								{#if manuscriptStats.tasks.total > 0}
+									{manuscriptStats.tasks.completed}/{manuscriptStats.tasks.total}
+								{:else}
+									0
+								{/if}
+							</span>
+						</div>
+					</div>
+				{/if}
 
 				{#if selectionStats && (selectionStats.words > 0 || selectionStats.characters > 0)}
 					<div class="mt-xs border-t border-rule pt-2xs">

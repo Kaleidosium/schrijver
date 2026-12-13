@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, Layer, ManagedRuntime, Result } from 'effect';
+import { Cause, DateTime, Effect, Exit, Layer, ManagedRuntime, Option, Result } from 'effect';
 import {
 	createManuscript,
 	decodeSidecarJson,
@@ -124,7 +124,7 @@ export interface WriterController {
 	}>;
 }
 
-const emptyContext: RecoveryContext = Object.freeze({
+const EMPTY_CONTEXT: RecoveryContext = Object.freeze({
 	anchor: 0,
 	head: 0,
 	scrollTop: 0,
@@ -182,7 +182,7 @@ export function createWriterController(
 	let current = startPersistence(initial.work);
 	let recovery = startRecovery();
 	let fileName = initial.fileName;
-	let navigation = Object.freeze({ ...(initial.navigation ?? emptyContext) });
+	let navigation = Object.freeze({ ...(initial.navigation ?? EMPTY_CONTEXT) });
 	let directory = initial.directory ?? null;
 	let alive = true;
 	let outcome: WriterActionOutcome | null = null;
@@ -452,8 +452,13 @@ export function createWriterController(
 			}
 			targetName = normalized.success;
 			if (!target) {
-				downloadTime = Math.max(new Date(capabilities.now()).getTime(), downloadTime + 1);
-				targetName = fallbackFileNames(normalized.success, new Date(downloadTime)).markdown;
+				const parsedNow = DateTime.make(capabilities.now());
+				const nowMillis = Option.isSome(parsedNow) ? DateTime.toEpochMillis(parsedNow.value) : 0;
+				downloadTime = Math.max(nowMillis, downloadTime + 1);
+				targetName = fallbackFileNames(
+					normalized.success,
+					DateTime.makeUnsafe(downloadTime)
+				).markdown;
 			}
 			location = Object.freeze({
 				id: capabilities.id(),

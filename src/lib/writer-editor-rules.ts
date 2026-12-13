@@ -1,14 +1,26 @@
 import { resolveTextSelector } from './writer-anchor';
 import type { MappedAnchor, WriterNote } from './writer-manuscript';
-import type { FocusScope, PartOfSpeech } from './components/writer/writer-types';
 import type { TextRange } from './writing';
+
+export type FocusScope = 'all' | 'paragraph' | 'sentence';
+export type PartOfSpeech = 'Adjective' | 'Noun' | 'Adverb' | 'Verb' | 'Conjunction';
+export type ReviewCheck =
+	| 'weasel'
+	| 'illusion'
+	| 'so'
+	| 'thereIs'
+	| 'passive'
+	| 'adverb'
+	| 'tooWordy'
+	| 'cliches'
+	| 'eprime';
 
 export interface HemingwayTransactionFacts {
 	readonly enabled: boolean;
 	readonly disabling: boolean;
 	readonly event: 'undo' | 'redo' | 'composition' | 'other';
-	readonly documentEnd: number;
-	readonly newDocumentEnd: number;
+	readonly manuscriptEnd: number;
+	readonly newManuscriptEnd: number;
 	readonly changes: readonly {
 		readonly from: number;
 		readonly to: number;
@@ -28,27 +40,27 @@ export function planHemingwayTransaction(facts: HemingwayTransactionFacts): Hemi
 		return { kind: 'pass' };
 	}
 	if (facts.event === 'undo' || facts.event === 'redo') {
-		return { kind: 'reset', anchor: facts.documentEnd };
+		return { kind: 'reset', anchor: facts.manuscriptEnd };
 	}
 	if (facts.changes.length > 0) {
 		const append = facts.changes.every(
 			(change) =>
 				change.insertedLength > 0 &&
-				change.to === facts.documentEnd &&
-				(facts.event === 'composition' || change.from === facts.documentEnd)
+				change.to === facts.manuscriptEnd &&
+				(facts.event === 'composition' || change.from === facts.manuscriptEnd)
 		);
 		return append
-			? { kind: 'accept-at-end', anchor: facts.newDocumentEnd }
-			: { kind: 'reset', anchor: facts.documentEnd };
+			? { kind: 'accept-at-end', anchor: facts.newManuscriptEnd }
+			: { kind: 'reset', anchor: facts.manuscriptEnd };
 	}
 	const cursor = facts.selection[0];
 	if (
 		facts.selectionSet &&
 		(facts.selection.length !== 1 ||
-			cursor?.anchor !== facts.newDocumentEnd ||
-			cursor.head !== facts.newDocumentEnd)
+			cursor?.anchor !== facts.newManuscriptEnd ||
+			cursor.head !== facts.newManuscriptEnd)
 	) {
-		return { kind: 'accept-at-end', anchor: facts.newDocumentEnd };
+		return { kind: 'accept-at-end', anchor: facts.newManuscriptEnd };
 	}
 	return { kind: 'pass' };
 }
@@ -123,7 +135,7 @@ export interface SyntaxRange extends TextRange {
 	readonly part: PartOfSpeech;
 }
 
-const syntaxPriority: readonly PartOfSpeech[] = [
+const SYNTAX_PRIORITY: readonly PartOfSpeech[] = [
 	'Adjective',
 	'Noun',
 	'Adverb',
@@ -137,7 +149,7 @@ export function projectSyntaxRanges(
 	enabled: Readonly<Record<PartOfSpeech, boolean>>
 ): SyntaxRange[] {
 	return terms.flatMap((term) => {
-		const part = syntaxPriority.find((tag) => term.tags?.includes(tag));
+		const part = SYNTAX_PRIORITY.find((tag) => term.tags?.includes(tag));
 		// A disabled high-priority tag must not fall through to another enabled tag.
 		if (!part || !enabled[part] || !term.offset) {
 			return [];

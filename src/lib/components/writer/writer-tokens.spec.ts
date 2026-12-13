@@ -6,7 +6,7 @@ function source(path: string): string {
 }
 
 const layoutCss = source('../../../routes/layout.css');
-const workspaceSource = source('./WriterWorkspace.svelte');
+const workspaceSource = `${source('./WriterWorkspace.svelte')}\n${source('./writer-editor-extensions.ts')}`;
 const editorThemeSource = source('./writer-editor-theme.ts');
 const searchPanelSource = source('./writer-search-panel.ts');
 

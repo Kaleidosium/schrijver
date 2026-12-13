@@ -1,6 +1,7 @@
 // The v1 notes sidecar and recovery journal: the only persisted manuscript format.
 // A note with a `selection` is an annotation; the selection must be a valid saved anchor.
 import { Result, Schema } from 'effect';
+import type { TextSelector } from '../writer-anchor';
 import {
 	accept,
 	failure,
@@ -116,7 +117,7 @@ export interface SidecarSnapshot {
 		readonly createdAt: string;
 		readonly updatedAt: string;
 		readonly resolved: boolean;
-		readonly selection?: import('../writer-anchor').TextSelector;
+		readonly selection?: TextSelector;
 	}[];
 }
 export function encodeSidecar(manuscript: Manuscript, markdownFile: string): SidecarSnapshot {
@@ -202,8 +203,7 @@ export function encodeRecovery(
 		...snapshot,
 		sidecar: encodeSidecar(manuscript, snapshot.fileName)
 	};
-	const checked = decodeRecovery(JSON.stringify(wire));
-	return Result.isFailure(checked)
-		? Result.fail(checked.failure)
-		: Result.succeed(JSON.stringify(wire));
+	const encoded = JSON.stringify(wire);
+	const checked = decodeRecovery(encoded);
+	return Result.isFailure(checked) ? Result.fail(checked.failure) : Result.succeed(encoded);
 }

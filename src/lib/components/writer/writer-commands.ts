@@ -43,7 +43,7 @@ export interface MarkdownEditorContext {
 }
 
 export const APP_SHORTCUTS = {
-	newDocument: 'Mod+Alt+N',
+	newManuscript: 'Mod+Alt+N',
 	open: 'Mod+O',
 	save: 'Mod+S',
 	saveAs: 'Mod+Shift+S',
@@ -84,7 +84,7 @@ export interface CommandHelpRow {
 export function commandHelp(pickerAvailable: boolean): readonly CommandHelpRow[] {
 	const file = fileActionNames(pickerAvailable);
 	return [
-		{ label: 'New manuscript', shortcut: APP_SHORTCUTS.newDocument, scope: 'App' },
+		{ label: 'New manuscript', shortcut: APP_SHORTCUTS.newManuscript, scope: 'App' },
 		{ label: file.open, shortcut: APP_SHORTCUTS.open, scope: 'App' },
 		{ label: file.save, shortcut: APP_SHORTCUTS.save, scope: 'App' },
 		...(file.saveAs

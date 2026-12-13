@@ -14,7 +14,7 @@ This project is officially hosted at <https://kaleidosium.tngl.io/schrijver/>.
 - **Focus modes.** Sentence and paragraph isolation dim the rest of the text while you write.
 - **Hemingway mode.** Disables backspace and deletion to stop second-guessing during drafts.
 - **Syntax and style checks.** Highlights parts of speech like adjectives, verbs, and nouns, along with wordy phrases, passive voice, and clichés.
-- **Writer notes.** Anchored margin annotations and manuscript-level notes saved in `.schrijver.json` sidecar files alongside Markdown files.
+- **Notes.** Anchored margin annotations and manuscript notes saved in `.schrijver.json` sidecar files alongside Markdown files.
 - **Local persistence.** Crash recovery and multi-tab synchronization backed by local storage.
 - **File system access.** Open and save folders directly in supported browsers, or download files as a fallback.
 

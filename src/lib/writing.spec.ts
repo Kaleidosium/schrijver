@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
 	activeParagraphRange,
 	activeSentenceRange,
-	calculateDocumentStats,
+	calculateManuscriptStats,
 	calculateSelectionStats,
 	countCharacters,
 	countCharactersWithoutSpaces,
@@ -182,11 +182,11 @@ describe('estimateReadingTime', () => {
 	});
 });
 
-describe('calculateDocumentStats', () => {
-	it('calculates full document statistics accurately', () => {
+describe('calculateManuscriptStats', () => {
+	it('calculates full manuscript statistics accurately', () => {
 		const draft =
-			'# Project Title\n\nFirst paragraph with some words.\n\n- [ ] Task 1\n- [x] Task 2';
-		const stats = calculateDocumentStats(draft, sentenceSegmentation);
+			'# Manuscript Title\n\nFirst paragraph with some words.\n\n- [ ] Task 1\n- [x] Task 2';
+		const stats = calculateManuscriptStats(draft, sentenceSegmentation);
 
 		expect(stats.words).toBe(11);
 		expect(stats.characters).toBe(draft.length);
@@ -196,6 +196,13 @@ describe('calculateDocumentStats', () => {
 		expect(stats.tasks.completed).toBe(1);
 		expect(stats.tasks.pending).toBe(1);
 		expect(stats.readingTime).toBeDefined();
+	});
+
+	it('handles activeSentenceRange accurately after an earlier fenced code block', () => {
+		const draft = '```ts\nconst x = 1;\n```\n\nFirst sentence. Second sentence.';
+		const secondStart = draft.indexOf('Second');
+		const range = activeSentenceRange(draft, secondStart + 2, sentenceSegmentation);
+		expect(draft.slice(range.from, range.to)).toBe('Second sentence.');
 	});
 });
 

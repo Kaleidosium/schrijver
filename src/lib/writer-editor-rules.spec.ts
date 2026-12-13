@@ -17,8 +17,8 @@ const baseHemingwayFacts: HemingwayTransactionFacts = {
 	enabled: true,
 	disabling: false,
 	event: 'other',
-	documentEnd: 5,
-	newDocumentEnd: 5,
+	manuscriptEnd: 5,
+	newManuscriptEnd: 5,
 	changes: [],
 	selectionSet: false,
 	selection: endSelection
@@ -47,7 +47,7 @@ describe('Hemingway transaction plans', () => {
 		expect(
 			planHemingwayTransaction({
 				...baseHemingwayFacts,
-				newDocumentEnd: 7,
+				newManuscriptEnd: 7,
 				changes: [{ from: 5, to: 5, insertedLength: 2 }]
 			})
 		).toEqual({ kind: 'accept-at-end', anchor: 7 });
@@ -55,7 +55,7 @@ describe('Hemingway transaction plans', () => {
 			planHemingwayTransaction({
 				...baseHemingwayFacts,
 				event: 'composition',
-				newDocumentEnd: 6,
+				newManuscriptEnd: 6,
 				changes: [{ from: 3, to: 5, insertedLength: 3 }]
 			})
 		).toEqual({ kind: 'accept-at-end', anchor: 6 });

@@ -1,5 +1,5 @@
 // Internal construction shared by current operations and the v1 wire codec.
-import { Result, Schema } from 'effect';
+import { DateTime, Option, Result, Schema } from 'effect';
 
 export const Offset = Schema.Number.check(
 	Schema.isFinite(),
@@ -8,12 +8,13 @@ export const Offset = Schema.Number.check(
 );
 // An exact `Date#toISOString()` value, the only form the app writes.
 export const Timestamp = Schema.String.check(
-	Schema.makeFilter(
-		(value: string) =>
-			/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
-			Number.isFinite(Date.parse(value)) &&
-			new Date(value).toISOString() === value
-	)
+	Schema.makeFilter((value: string) => {
+		if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value)) {
+			return false;
+		}
+		const parsed = DateTime.make(value);
+		return Option.isSome(parsed) && DateTime.formatIso(parsed.value) === value;
+	})
 );
 const Anchor = Schema.Struct({
 	from: Offset,

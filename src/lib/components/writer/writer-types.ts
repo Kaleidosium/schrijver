@@ -1,17 +1,5 @@
 import type { WriterNote } from '#lib/writer-manuscript.js';
-
-export type FocusScope = 'all' | 'paragraph' | 'sentence';
-export type PartOfSpeech = 'Adjective' | 'Noun' | 'Adverb' | 'Verb' | 'Conjunction';
-export type ReviewCheck =
-	| 'weasel'
-	| 'illusion'
-	| 'so'
-	| 'thereIs'
-	| 'passive'
-	| 'adverb'
-	| 'tooWordy'
-	| 'cliches'
-	| 'eprime';
+export type { FocusScope, PartOfSpeech, ReviewCheck } from '#lib/writer-editor-rules.js';
 
 export interface NoteView {
 	readonly note: WriterNote;

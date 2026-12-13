@@ -1622,6 +1622,16 @@ test('reader mode strips unsafe HTML from an opened manuscript and keeps footnot
 	const popover = page.getByRole('tooltip');
 	await expect.element(popover).toHaveTextContent('Footnote body');
 	expect(popover.element().querySelector('[data-footnote-backref]')).toBeNull();
+	expect(reference.getAttribute('aria-describedby')).toBe(popover.element().id);
+
+	await userEvent.keyboard('{Escape}');
+	await expect.element(popover).not.toBeInTheDocument();
+	expect(reference.getAttribute('aria-describedby')).toBeNull();
+	expect(document.querySelector('[data-reader-mode]')).not.toBeNull();
+
+	reference.focus();
+	await expect.element(popover).toHaveTextContent('Footnote body');
+	expect(reference.getAttribute('aria-describedby')).toBe(popover.element().id);
 });
 
 for (const width of [1280, 360]) {

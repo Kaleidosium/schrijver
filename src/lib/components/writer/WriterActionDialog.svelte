@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Attachment } from 'svelte/attachments';
 	import WriterButton from './WriterButton.svelte';
 	import type { PendingWriterDialog } from '#lib/writer-browser.js';
 	import { focusRing } from './writer-styles';
@@ -22,12 +23,11 @@
 					? 'Save manuscript as'
 					: 'Save manuscript'
 			: 'Save manuscript');
-	const dateFormatter = new Intl.DateTimeFormat('en-US', {
+	const dateFormatter = new Intl.DateTimeFormat(undefined, {
 		month: 'short',
 		day: 'numeric',
 		hour: 'numeric',
-		minute: '2-digit',
-		hour12: true
+		minute: '2-digit'
 	});
 	function formatDate(timestamp: number): string {
 		return `Modified ${dateFormatter.format(timestamp)}`;
@@ -44,6 +44,14 @@
 	}
 	const formId = $props.id();
 	let fileInput = $state<HTMLInputElement | null>(null);
+	const attachFileInput: Attachment<HTMLInputElement> = (node) => {
+		fileInput = node;
+		return () => {
+			if (fileInput === node) {
+				fileInput = null;
+			}
+		};
+	};
 </script>
 
 {#snippet descriptionText()}
@@ -59,7 +67,7 @@
 		{#key pending.id}
 			<form id={formId} onsubmit={(event) => { event.preventDefault(); const name = new FormData(event.currentTarget).get('fileName'); answer(typeof name === 'string' && name.trim() ? name.trim() : null); }}>
 				<input
-					bind:this={fileInput}
+					{@attach attachFileInput}
 					required
 					name="fileName"
 					aria-label="File name"

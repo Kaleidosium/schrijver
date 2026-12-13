@@ -9,14 +9,14 @@ export interface TextSelector {
 
 export function resolveTextSelector(
 	selector: TextSelector,
-	document: string,
+	text: string,
 	searchRadius = 250
 ): { readonly from: number; readonly to: number } | undefined {
 	if (
 		selector.from >= 0 &&
 		selector.to > selector.from &&
-		selector.to <= document.length &&
-		document.slice(selector.from, selector.to) === selector.quote
+		selector.to <= text.length &&
+		text.slice(selector.from, selector.to) === selector.quote
 	) {
 		return { from: selector.from, to: selector.to };
 	}
@@ -27,13 +27,13 @@ export function resolveTextSelector(
 
 	const quoteLen = selector.quote.length;
 	const searchStart = Math.max(0, selector.from - searchRadius);
-	const searchEnd = Math.min(document.length, selector.to + searchRadius);
+	const searchEnd = Math.min(text.length, selector.to + searchRadius);
 
 	if (searchStart >= searchEnd) {
 		return undefined;
 	}
 
-	const windowText = document.slice(searchStart, searchEnd);
+	const windowText = text.slice(searchStart, searchEnd);
 	let bestPos: number | undefined;
 	let bestScore = -1;
 	let index = windowText.indexOf(selector.quote);
@@ -43,7 +43,7 @@ export function resolveTextSelector(
 		let score = 100 - (Math.abs(absolutePos - selector.from) / searchRadius) * 50;
 
 		if (selector.prefix) {
-			const actualPrefix = document.slice(
+			const actualPrefix = text.slice(
 				Math.max(0, absolutePos - selector.prefix.length),
 				absolutePos
 			);
@@ -55,7 +55,7 @@ export function resolveTextSelector(
 		}
 
 		if (selector.suffix) {
-			const actualSuffix = document.slice(
+			const actualSuffix = text.slice(
 				absolutePos + quoteLen,
 				absolutePos + quoteLen + selector.suffix.length
 			);

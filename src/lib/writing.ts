@@ -3,13 +3,24 @@ import { Marked } from 'marked';
 import markedFootnote from 'marked-footnote';
 
 export interface TextRange {
-	from: number;
-	to: number;
+	readonly from: number;
+	readonly to: number;
 }
 
 export interface SentenceSegmentation {
 	readonly locale: string;
 	readonly granularity: 'sentence';
+}
+
+const sentenceSegmenters = new Map<string, Intl.Segmenter>();
+
+function sentenceSegmenterFor(segmentation: SentenceSegmentation): Intl.Segmenter {
+	let segmenter = sentenceSegmenters.get(segmentation.locale);
+	if (!segmenter) {
+		segmenter = new Intl.Segmenter(segmentation.locale, segmentation);
+		sentenceSegmenters.set(segmentation.locale, segmenter);
+	}
+	return segmenter;
 }
 
 // Resolve the existing runtime locale once at the adapter's analysis seam.
@@ -24,7 +35,7 @@ export interface TaskStats {
 	readonly pending: number;
 }
 
-export interface DocumentStats {
+export interface ManuscriptStats {
 	readonly words: number;
 	readonly characters: number;
 	readonly charactersWithoutSpaces: number;
@@ -42,10 +53,12 @@ export interface SelectionStats {
 	readonly sentences: number;
 }
 
-export function countWords(markdown: string): number {
-	const prose = maskMarkdownForProse(markdown);
-
+function countWordsFromProse(prose: string): number {
 	return prose.match(/[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*/g)?.length ?? 0;
+}
+
+export function countWords(markdown: string): number {
+	return countWordsFromProse(maskMarkdownForProse(markdown));
 }
 
 export function maskMarkdownForProse(markdown: string): string {
@@ -201,31 +214,33 @@ export function activeSentenceRange(
 	}
 
 	const paragraph = activeParagraphRange(markdown, cursor);
-	const prose = maskMarkdownForProse(markdown);
+	const hasEarlierFence =
+		paragraph.from > 0 && /(?:^|\n) {0,3}(?:`{3,}|~{3,})/.test(markdown.slice(0, paragraph.from));
+	const paragraphProse = hasEarlierFence
+		? maskMarkdownForProse(markdown).slice(paragraph.from, paragraph.to)
+		: maskMarkdownForProse(markdown.slice(paragraph.from, paragraph.to));
 	const position = Math.min(Math.max(cursor, paragraph.from), paragraph.to);
 	let lastSentence = paragraph;
 
-	for (const segment of new Intl.Segmenter(segmentation.locale, segmentation).segment(
-		prose.slice(paragraph.from, paragraph.to)
-	)) {
+	for (const segment of sentenceSegmenterFor(segmentation).segment(paragraphProse)) {
 		const segmentFrom = paragraph.from + segment.index;
 		const segmentTo = segmentFrom + segment.segment.length;
-		let from = segmentFrom;
-		let to = segmentTo;
+		let localFrom = segment.index;
+		let localTo = segment.index + segment.segment.length;
 
-		while (from < to && /\s/.test(prose.charAt(from))) {
-			from += 1;
+		while (localFrom < localTo && /\s/.test(paragraphProse.charAt(localFrom))) {
+			localFrom += 1;
 		}
 
-		while (to > from && /\s/.test(prose.charAt(to - 1))) {
-			to -= 1;
+		while (localTo > localFrom && /\s/.test(paragraphProse.charAt(localTo - 1))) {
+			localTo -= 1;
 		}
 
-		if (from === to) {
+		if (localFrom === localTo) {
 			continue;
 		}
 
-		lastSentence = { from, to };
+		lastSentence = { from: paragraph.from + localFrom, to: paragraph.from + localTo };
 
 		if (position < segmentTo || segmentTo === paragraph.to) {
 			return lastSentence;
@@ -258,11 +273,10 @@ export const countCharacters = (markdown: string): number => markdown.length;
 export const countCharactersWithoutSpaces = (markdown: string): number =>
 	markdown.replace(/\s/g, '').length;
 
-export function countSentences(markdown: string, segmentation: SentenceSegmentation): number {
-	const prose = maskMarkdownForProse(markdown);
+function countSentencesFromProse(prose: string, segmentation: SentenceSegmentation): number {
 	const paragraphs = prose.split(/\n\s*\n/);
 	let count = 0;
-	const segmenter = new Intl.Segmenter(segmentation.locale, segmentation);
+	const segmenter = sentenceSegmenterFor(segmentation);
 
 	for (const paragraph of paragraphs) {
 		const trimmed = paragraph.trim();
@@ -281,14 +295,22 @@ export function countSentences(markdown: string, segmentation: SentenceSegmentat
 	return count;
 }
 
-export function countParagraphs(markdown: string): number {
-	const prose = maskMarkdownForProse(markdown).trim();
+export function countSentences(markdown: string, segmentation: SentenceSegmentation): number {
+	return countSentencesFromProse(maskMarkdownForProse(markdown), segmentation);
+}
 
-	if (prose.length === 0) {
+function countParagraphsFromProse(prose: string): number {
+	const trimmed = prose.trim();
+
+	if (trimmed.length === 0) {
 		return 0;
 	}
 
-	return prose.split(/\n\s*\n/).filter((block) => block.trim().length > 0).length;
+	return trimmed.split(/\n\s*\n/).filter((block) => block.trim().length > 0).length;
+}
+
+export function countParagraphs(markdown: string): number {
+	return countParagraphsFromProse(maskMarkdownForProse(markdown));
 }
 
 export function countTasks(markdown: string): TaskStats {
@@ -312,11 +334,10 @@ export function countTasks(markdown: string): TaskStats {
 	};
 }
 
-export function estimateReadingTime(markdown: string): {
+function estimateReadingTimeFromProse(prose: string): {
 	readonly minutes: number;
 	readonly text: string;
 } {
-	const prose = maskMarkdownForProse(markdown);
 	const estimation = estimate(prose);
 
 	return {
@@ -325,16 +346,24 @@ export function estimateReadingTime(markdown: string): {
 	};
 }
 
-export function calculateDocumentStats(
+export function estimateReadingTime(markdown: string): {
+	readonly minutes: number;
+	readonly text: string;
+} {
+	return estimateReadingTimeFromProse(maskMarkdownForProse(markdown));
+}
+
+export function calculateManuscriptStats(
 	markdown: string,
 	segmentation: SentenceSegmentation
-): DocumentStats {
-	const words = countWords(markdown);
+): ManuscriptStats {
+	const prose = maskMarkdownForProse(markdown);
+	const words = countWordsFromProse(prose);
 	const characters = countCharacters(markdown);
 	const charactersWithoutSpaces = countCharactersWithoutSpaces(markdown);
-	const sentences = countSentences(markdown, segmentation);
-	const paragraphs = countParagraphs(markdown);
-	const reading = estimateReadingTime(markdown);
+	const sentences = countSentencesFromProse(prose, segmentation);
+	const paragraphs = countParagraphsFromProse(prose);
+	const reading = estimateReadingTimeFromProse(prose);
 	const tasks = countTasks(markdown);
 
 	return {
@@ -353,10 +382,11 @@ export function calculateSelectionStats(
 	selectedText: string,
 	segmentation: SentenceSegmentation
 ): SelectionStats {
-	const words = countWords(selectedText);
+	const prose = maskMarkdownForProse(selectedText);
+	const words = countWordsFromProse(prose);
 	const characters = countCharacters(selectedText);
 	const charactersWithoutSpaces = countCharactersWithoutSpaces(selectedText);
-	const sentences = countSentences(selectedText, segmentation);
+	const sentences = countSentencesFromProse(prose, segmentation);
 
 	return {
 		words,

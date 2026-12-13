@@ -468,7 +468,7 @@ describe('formatting commands', () => {
 	});
 
 	it('defines new manuscript shortcut in help and shortcuts map', () => {
-		expect(APP_SHORTCUTS.newDocument).toBe('Mod+Alt+N');
+		expect(APP_SHORTCUTS.newManuscript).toBe('Mod+Alt+N');
 		expect(commandHelp(true).some((cmd) => cmd.label === 'New manuscript')).toBe(true);
 	});
 

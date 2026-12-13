@@ -47,11 +47,11 @@ const stateBrand = Symbol('PersistenceState');
 export interface PersistenceState {
 	readonly [stateBrand]: true;
 	readonly work: PersistenceWork;
-	readonly action: DocumentAction;
+	readonly action: ManuscriptAction;
 }
 
 export type ReplacementKind = 'new' | 'open' | 'restore';
-export type DocumentAction =
+export type ManuscriptAction =
 	| { readonly kind: 'idle' }
 	| { readonly kind: 'prepare-save'; readonly id: string }
 	| { readonly kind: 'decide-replacement'; readonly id: string; readonly intent: ReplacementKind }
@@ -130,7 +130,7 @@ function version(work: WorkVersion): WorkVersion {
 	});
 }
 
-function state(work: PersistenceWork, action: DocumentAction): PersistenceState {
+function state(work: PersistenceWork, action: ManuscriptAction): PersistenceState {
 	return Object.freeze({ [stateBrand]: true as const, work, action: Object.freeze(action) });
 }
 
@@ -235,7 +235,7 @@ export function requestAction(
 	if (current.action.kind !== 'idle') {
 		return Object.freeze({ kind: 'busy', state: current });
 	}
-	const action: DocumentAction =
+	const action: ManuscriptAction =
 		intent === 'save' || intent === 'save-as'
 			? { kind: 'prepare-save', id }
 			: { kind: isDirty(current.work) ? 'decide-replacement' : 'replace-ready', id, intent };

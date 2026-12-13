@@ -115,6 +115,7 @@
 .prose :is(h1, h2, h3, h4, h5, h6) {
 	text-wrap: balance;
 	letter-spacing: -0.02em;
+	scroll-margin-top: var(--editor-scroll-space);
 }
 
 .prose a {
@@ -161,6 +162,10 @@
 	color: var(--color-muted);
 }
 
+.prose :is([data-footnote-ref], li[id^='footnote-']) {
+	scroll-margin-top: var(--editor-scroll-space);
+}
+
 .footnote-target-highlight,
 .prose :is([data-footnote-ref], li[id^='footnote-']):target {
 	background-color: color-mix(in srgb, var(--color-accent) 16%, transparent);
@@ -178,6 +183,18 @@
 @layer base {
 	svg.lucide {
 		stroke-width: var(--stroke-icon);
+	}
+
+	button,
+	a,
+	[role='button'] {
+		touch-action: manipulation;
+	}
+}
+
+@media (pointer: fine) {
+	html {
+		overscroll-behavior: none;
 	}
 }
 
