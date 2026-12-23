@@ -150,9 +150,7 @@ describe('snapshot saves', () => {
 	});
 	it('does not treat an interrupted write as picker cancellation', () => {
 		const saving = save(dirty());
-		expect(finishPreparation(saving, 'save', { kind: 'cancelled', stage: 'picker' }).kind).toBe(
-			'stale'
-		);
+		expect(finishPreparation(saving, 'save').kind).toBe('stale');
 		const outcome: SaveOutcome = {
 			kind: 'write-failed',
 			file: 'notes',
@@ -192,12 +190,9 @@ describe('replacement gate', () => {
 		expect(done.action.kind).toBe('decide-replacement');
 		expect(Result.isFailure(replaceWork(done, 'replace', initial().work))).toBe(true);
 	});
-	it.each<Extract<SaveOutcome, { kind: 'cancelled' | 'failed' }>>([
-		{ kind: 'cancelled', stage: 'picker' },
-		{ kind: 'failed', stage: 'permission', issue }
-	])('keeps the decision outstanding on save preparation $kind', (outcome) => {
+	it('keeps the decision outstanding when save preparation stops', () => {
 		const preparing = Result.getOrThrow(chooseReplacement(replacement(), 'save'));
-		const done = finishPreparation(preparing, 'replace', outcome).state;
+		const done = finishPreparation(preparing, 'replace').state;
 		expect(done.work).toBe(preparing.work);
 		expect(done.action.kind).toBe('decide-replacement');
 	});
@@ -227,11 +222,9 @@ describe('replacement gate', () => {
 		const pending = replacement();
 		expect(Result.getOrThrow(chooseReplacement(pending, 'cancel')).work).toBe(pending.work);
 		expect(Result.isFailure(replaceWork(pending, 'replace', initial().work))).toBe(true);
-		for (const stage of ['read', 'parse'] as const) {
-			const done = finishPreparation(pending, 'replace', { kind: 'failed', stage, issue }).state;
-			expect(done.work).toBe(pending.work);
-			expect(done.action.kind).toBe('idle');
-		}
+		const done = finishPreparation(pending, 'replace').state;
+		expect(done.work).toBe(pending.work);
+		expect(done.action.kind).toBe('idle');
 	});
 });
 
@@ -245,7 +238,7 @@ describe('reconnect evidence and session decisions', () => {
 				revision: 99,
 				context: { anchor: 0, head: 0, scrollTop: 0, outlineOpen: false, notesOpen: true }
 			})
-		);
+		).raw;
 		const record = Result.getOrThrow(decodeRecovery(raw));
 		if (!record) {
 			throw new Error('Expected recovery');

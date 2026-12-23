@@ -104,7 +104,8 @@
 			<p class="m-0 leading-relaxed">Headings appear here as you write.</p>
 		{:else}
 			<nav class="-mx-2 grid gap-0.5" aria-label="Manuscript headings">
-				{#each outline as item (item.id)}
+				<!-- Unkeyed: a heading has no identity across edits, and its row holds no state. -->
+				{#each outline as item}
 					<button
 						aria-label={`${item.label}: jump to heading`}
 						class={['w-full truncate rounded-control border-0 bg-transparent px-2 py-1.5 text-left text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
@@ -224,7 +225,7 @@
 	descriptionHidden
 >
 	{#each guideScopes as scope, s (scope)}
-		{@const rows = help.filter((command) => command.scope === scope)}
+		{const rows = $derived(help.filter((command) => command.scope === scope))}
 		<WriterSectionLabel as="h3" class={s > 0 ? 'mt-s' : ''}>{scope}</WriterSectionLabel>
 		<dl class="mt-2xs mb-0">
 			{#each rows as command, r (command.label)}

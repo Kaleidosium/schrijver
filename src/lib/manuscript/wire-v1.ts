@@ -3,12 +3,14 @@
 import { Result, Schema } from 'effect';
 import type { TextSelector } from '../writer-anchor';
 import {
-	accept,
+	acceptNote,
 	failure,
+	manuscriptOf,
 	Offset,
 	Timestamp,
 	type Manuscript,
-	type ManuscriptError
+	type ManuscriptError,
+	type WriterNote
 } from './values';
 
 const WireNote = Schema.Struct({
@@ -52,13 +54,15 @@ export interface RecoveryContext {
 	readonly outlineOpen: boolean;
 	readonly notesOpen: boolean;
 }
-export interface Recovery {
-	readonly manuscript: Manuscript;
+export interface RecoverySnapshot {
 	readonly fileName: string;
 	readonly baselineHash?: string;
 	readonly context: RecoveryContext;
 	readonly updatedAt: string;
 	readonly revision: number;
+}
+export interface Recovery extends RecoverySnapshot {
+	readonly manuscript: Manuscript;
 }
 
 export interface OpenedManuscript {
@@ -79,17 +83,25 @@ export function decodeSidecar(
 	if (new Set(raw.notes.map((note) => note.id)).size !== raw.notes.length) {
 		return failure('duplicate-id', 'Duplicate note IDs in notes file.', value);
 	}
-	const notes = raw.notes.map((note) => ({
-		...note,
-		kind: 'selection' in note ? 'annotation' : 'manuscript'
-	}));
-	// Fields and identities are checked above, so only an annotation's selection can fail here.
-	const accepted = accept(raw.projectId, text, notes);
-	if (Result.isFailure(accepted)) {
-		return failure('invalid-input', 'Invalid note text selection.', value);
+	const notes: WriterNote[] = [];
+	for (const note of raw.notes) {
+		const accepted = acceptNote({
+			...note,
+			kind: 'selection' in note ? 'annotation' : 'manuscript'
+		});
+		// Fields and identities are checked above, so only an annotation's selection can fail here.
+		if (Result.isFailure(accepted)) {
+			return failure('invalid-input', 'Invalid note text selection.', value);
+		}
+		notes.push(accepted.success);
 	}
 	// Location is accepted alongside content, independent of the manuscript identity.
-	return Result.succeed(Object.freeze({ manuscript: accepted.success, fileName: openedFileName }));
+	return Result.succeed(
+		Object.freeze({
+			manuscript: manuscriptOf(raw.projectId, text, notes),
+			fileName: openedFileName
+		})
+	);
 }
 
 export function decodeSidecarJson(
@@ -153,57 +165,57 @@ export function decodeRecovery(
 	if (Result.isFailure(manuscript)) {
 		return Result.fail({ ...manuscript.failure, input: bytes });
 	}
-	// Navigation is captured before later edits and deletions, so a stale hint is normalized
-	// rather than rejected: rejecting it would also stop the next recovery write.
-	const cursor = (position: number) =>
-		Number.isFinite(position) && Number.isInteger(position)
-			? Math.max(0, Math.min(position, raw.markdown.length))
-			: 0;
-	const { context } = raw;
-	const scrollTop =
-		Number.isFinite(context.scrollTop) && context.scrollTop >= 0 ? context.scrollTop : 0;
-	const activeNoteId = manuscript.success.manuscript.notes.some(
-		(note) => note.id === context.activeNoteId
-	)
-		? context.activeNoteId
-		: undefined;
-	return Result.succeed(
-		Object.freeze({
-			manuscript: manuscript.success.manuscript,
-			fileName: manuscript.success.fileName,
-			...(raw.baselineHash !== undefined ? { baselineHash: raw.baselineHash } : {}),
-			context: Object.freeze({
-				anchor: cursor(context.anchor),
-				head: cursor(context.head),
-				scrollTop,
-				...(activeNoteId !== undefined ? { activeNoteId } : {}),
-				outlineOpen: context.outlineOpen,
-				notesOpen: context.notesOpen
-			}),
-			updatedAt: raw.updatedAt,
-			revision: raw.revision
-		})
-	);
+	return Result.succeed(recoveryRecord(manuscript.success.manuscript, raw));
 }
 
-export interface RecoverySnapshot {
-	readonly fileName: string;
-	readonly baselineHash?: string;
-	readonly context: RecoveryContext;
-	readonly updatedAt: string;
-	readonly revision: number;
+// Navigation is captured before later edits and deletions, so a stale hint is normalized
+// rather than rejected: rejecting it would also stop the next recovery write.
+function recoveryRecord(manuscript: Manuscript, snapshot: RecoverySnapshot): Recovery {
+	const { context, baselineHash } = snapshot;
+	const cursor = (position: number): number =>
+		Number.isInteger(position) ? Math.max(0, Math.min(position, manuscript.text.length)) : 0;
+	const { activeNoteId } = context;
+	const activeNoteExists =
+		activeNoteId !== undefined && manuscript.notes.some((note) => note.id === activeNoteId);
+	return Object.freeze({
+		manuscript,
+		fileName: snapshot.fileName,
+		...(baselineHash !== undefined ? { baselineHash } : {}),
+		context: Object.freeze({
+			anchor: cursor(context.anchor),
+			head: cursor(context.head),
+			scrollTop:
+				Number.isFinite(context.scrollTop) && context.scrollTop >= 0 ? context.scrollTop : 0,
+			...(activeNoteExists ? { activeNoteId } : {}),
+			outlineOpen: context.outlineOpen,
+			notesOpen: context.notesOpen
+		}),
+		updatedAt: snapshot.updatedAt,
+		revision: snapshot.revision
+	});
+}
+
+export interface EncodedRecovery {
+	readonly raw: string;
+	/** What decoding `raw` yields, so a writer never decodes its own output. */
+	readonly record: Recovery;
 }
 export function encodeRecovery(
 	manuscript: Manuscript,
 	snapshot: RecoverySnapshot
-): Result.Result<string, ManuscriptError> {
-	const wire = {
-		version: 1,
-		markdown: manuscript.text,
-		...snapshot,
-		sidecar: encodeSidecar(manuscript, snapshot.fileName)
-	};
-	const encoded = JSON.stringify(wire);
-	const checked = decodeRecovery(encoded);
-	return Result.isFailure(checked) ? Result.fail(checked.failure) : Result.succeed(encoded);
+): Result.Result<EncodedRecovery, ManuscriptError> {
+	if (!Schema.is(Offset)(snapshot.revision)) {
+		return failure('invalid-input', 'Invalid recovery data or revision.', snapshot.revision);
+	}
+	const record = recoveryRecord(manuscript, snapshot);
+	const { manuscript: _, ...journal } = record;
+	return Result.succeed({
+		raw: JSON.stringify({
+			version: 1,
+			markdown: manuscript.text,
+			...journal,
+			sidecar: encodeSidecar(manuscript, snapshot.fileName)
+		}),
+		record
+	});
 }

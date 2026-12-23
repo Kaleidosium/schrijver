@@ -52,21 +52,21 @@
 {/snippet}
 
 {#if item.kind === 'checkbox'}
-	{@const { kind: _, ...checkbox } = item}
+	{const { kind: _, ...checkbox } = $derived(item)}
 	<DropdownMenu.CheckboxItem {...checkbox} class={classes}>
 		{#snippet children({ checked })}
 			{@render row(checked)}
 		{/snippet}
 	</DropdownMenu.CheckboxItem>
 {:else if item.kind === 'radio'}
-	{@const { kind: _, ...radio } = item}
+	{const { kind: _, ...radio } = $derived(item)}
 	<DropdownMenu.RadioItem {...radio} class={classes}>
 		{#snippet children({ checked })}
 			{@render row(checked)}
 		{/snippet}
 	</DropdownMenu.RadioItem>
 {:else}
-	{@const { kind: _, ...plain } = item}
+	{const { kind: _, ...plain } = $derived(item)}
 	<DropdownMenu.Item {...plain} class={classes}>
 		{@render row(false)}
 	</DropdownMenu.Item>

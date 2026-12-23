@@ -1,14 +1,23 @@
 import { DateTime, Result, Schema } from 'effect';
 
 export interface OutlineItem {
-	readonly id: string;
 	readonly level: number;
 	readonly from: number;
 	readonly label: string;
 }
 
+const MANUSCRIPT_EXTENSION = /\.(?:md|markdown|txt)$/i;
+
+export function isManuscriptFileName(name: string): boolean {
+	return MANUSCRIPT_EXTENSION.test(name);
+}
+
+export function manuscriptTitle(fileName: string): string {
+	return fileName.replace(MANUSCRIPT_EXTENSION, '');
+}
+
 export function sidecarName(markdownFile: string): string {
-	return `${markdownFile.replace(/\.(?:md|markdown|txt)$/i, '')}.schrijver.json`;
+	return `${manuscriptTitle(markdownFile)}.schrijver.json`;
 }
 
 const MarkdownFileName = Schema.String.check(
@@ -20,8 +29,7 @@ export function parseMarkdownFileName(
 	name: string
 ): Result.Result<MarkdownFileName, { readonly message: string }> {
 	const trimmed = name.trim();
-	const normalized =
-		trimmed && !/\.(?:md|markdown|txt)$/i.test(trimmed) ? `${trimmed}.md` : trimmed;
+	const normalized = trimmed && !isManuscriptFileName(trimmed) ? `${trimmed}.md` : trimmed;
 	return Schema.decodeUnknownResult(MarkdownFileName)(normalized).pipe(
 		Result.mapError(() => ({ message: 'Enter a valid file name.' }))
 	);
@@ -31,7 +39,7 @@ export function fallbackFileNames(
 	name: MarkdownFileName,
 	date: Date | DateTime.Utc
 ): { readonly markdown: string; readonly sidecar: string } {
-	const extension = name.match(/\.(?:md|markdown|txt)$/i)?.[0] ?? '.md';
+	const extension = MANUSCRIPT_EXTENSION.exec(name)?.[0] ?? '.md';
 	const iso = DateTime.isDateTime(date) ? DateTime.formatIso(date) : date.toISOString();
 	const timestamp = iso.replace('T', '-').replace(/[:.]/g, '-');
 	const markdown = `${name.slice(0, -extension.length)}-${timestamp}${extension}`;
@@ -55,13 +63,16 @@ export interface OutlineSyntaxSnapshot {
 		readonly name: string;
 		readonly from: number;
 		readonly to: number;
-		next(): boolean;
+		next(enter?: boolean): boolean;
 	};
 }
 
 export function outlineItems(text: string, snapshot: OutlineSyntaxSnapshot): OutlineItem[] {
 	const items: OutlineItem[] = [];
 	const cursor = snapshot.cursor();
+
+	// Only these hold headings; paragraphs and their inline nodes are most of the tree.
+	const holdsHeadings = /^(?:Document|Blockquote|BulletList|OrderedList|ListItem)$/;
 
 	do {
 		const match = /^(?:ATX|Setext)Heading([1-6])$/.exec(cursor.name);
@@ -80,12 +91,11 @@ export function outlineItems(text: string, snapshot: OutlineSyntaxSnapshot): Out
 			.trim();
 
 		items.push({
-			id: `${cursor.from}:${level}`,
 			level,
 			from: cursor.from,
 			label: label || 'Untitled heading'
 		});
-	} while (cursor.next());
+	} while (cursor.next(holdsHeadings.test(cursor.name)));
 
 	return items;
 }

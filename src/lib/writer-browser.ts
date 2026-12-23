@@ -1,5 +1,5 @@
 // Browser capabilities are constructed at the client composition point, never at import time.
-import { Result } from 'effect';
+import { DateTime, Option, Result, Schema } from 'effect';
 import type { PersistenceIssue } from './writer-persistence';
 
 export interface WriterStream {
@@ -64,12 +64,32 @@ export interface PendingWriterDialog {
 	readonly id: number;
 	readonly request: WriterDialog;
 }
+const DialogAnswers = {
+	replacement: Schema.Literals(['save', 'discard']),
+	name: Schema.String,
+	manuscript: Schema.String,
+	reconnect: Schema.Literals(['keep-recovered', 'use-disk'])
+};
+type WriterDialogKind = WriterDialog['kind'];
+export type WriterDialogAnswer<K extends WriterDialogKind> = (typeof DialogAnswers)[K]['Type'];
 export interface WriterDialogs {
-	ask(
-		request: WriterDialog,
-		beforeAnswer?: (answer: string | null) => void
-	): Promise<string | null>;
+	/** Resolves `null` when the dialog is dismissed or its owner closes. */
+	ask<K extends WriterDialogKind>(
+		request: Extract<WriterDialog, { readonly kind: K }>,
+		beforeAnswer?: (answer: WriterDialogAnswer<K> | null) => void
+	): Promise<WriterDialogAnswer<K> | null>;
 	dispose(): void;
+}
+
+function parseDialogAnswer<K extends WriterDialogKind>(
+	request: Extract<WriterDialog, { readonly kind: K }>,
+	answer: string
+): Option.Option<WriterDialogAnswer<K>> {
+	const dialog: WriterDialog = request;
+	return dialog.kind === 'manuscript' &&
+		!dialog.candidates.some((candidate) => candidate.name === answer)
+		? Option.none()
+		: Schema.decodeUnknownOption(DialogAnswers[request.kind as K])(answer);
 }
 
 /** Known platform failures remain expected values; programming errors remain defects. */
@@ -129,9 +149,10 @@ export function createWriterDialogs(): WriterDialogBridge {
 	const pending = new Map<
 		number,
 		{
-			request: WriterDialog;
-			resolve: (answer: string | null) => void;
-			beforeAnswer?: ((answer: string | null) => void) | undefined;
+			readonly request: WriterDialog;
+			/** False when the answer is not one this dialog offers. */
+			readonly settle: (answer: string | null) => boolean;
+			readonly dismiss: () => void;
 		}
 	>();
 	const subscribers = new Set<(dialogs: readonly PendingWriterDialog[]) => void>();
@@ -147,50 +168,35 @@ export function createWriterDialogs(): WriterDialogBridge {
 		}
 	}
 	return {
-		ask(
-			request: WriterDialog,
-			beforeAnswer?: (answer: string | null) => void
-		): Promise<string | null> {
+		ask<K extends WriterDialogKind>(
+			request: Extract<WriterDialog, { readonly kind: K }>,
+			beforeAnswer?: (answer: WriterDialogAnswer<K> | null) => void
+		): Promise<WriterDialogAnswer<K> | null> {
 			if (closed) {
 				return Promise.resolve(null);
 			}
 			return new Promise((resolve) => {
 				pending.set(++nextId, {
-					request: Object.freeze(
-						request.kind === 'manuscript'
-							? {
-									...request,
-									candidates: Object.freeze(
-										request.candidates.map((candidate) => Object.freeze({ ...candidate }))
-									)
-								}
-							: { ...request }
-					),
-					resolve,
-					beforeAnswer
+					request,
+					settle(answer) {
+						const parsed = answer === null ? Option.some(null) : parseDialogAnswer(request, answer);
+						if (Option.isNone(parsed)) {
+							return false;
+						}
+						beforeAnswer?.(parsed.value);
+						resolve(parsed.value);
+						return true;
+					},
+					dismiss: () => resolve(null)
 				});
 				publish();
 			});
 		},
 		answer(id: number, answer: string | null): boolean {
-			const entry = pending.get(id);
-			if (!entry) {
+			if (!pending.get(id)?.settle(answer)) {
 				return false;
 			}
-			const request = entry.request;
-			if (
-				answer !== null &&
-				((request.kind === 'replacement' && !['save', 'discard', 'cancel'].includes(answer)) ||
-					(request.kind === 'reconnect' &&
-						!['keep-recovered', 'use-disk', 'cancel'].includes(answer)) ||
-					(request.kind === 'manuscript' &&
-						!request.candidates.some((candidate) => candidate.name === answer)))
-			) {
-				return false;
-			}
-			entry.beforeAnswer?.(answer);
 			pending.delete(id);
-			entry.resolve(answer);
 			publish();
 			return true;
 		},
@@ -211,7 +217,7 @@ export function createWriterDialogs(): WriterDialogBridge {
 			}
 			closed = true;
 			for (const entry of pending.values()) {
-				entry.resolve(null);
+				entry.dismiss();
 			}
 			pending.clear();
 			publish();
@@ -244,7 +250,7 @@ export function createWriterBrowser(
 	const delayedIssues: PersistenceIssue[] = [];
 	return {
 		id: () => host.crypto.randomUUID(),
-		now: () => new Date().toISOString(),
+		now: () => DateTime.formatIso(DateTime.nowUnsafe()),
 		files: {
 			pickerAvailable: typeof host.showDirectoryPicker === 'function',
 			pickDirectory(mode) {

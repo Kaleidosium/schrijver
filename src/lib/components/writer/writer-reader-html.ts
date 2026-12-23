@@ -11,22 +11,6 @@ interface SanitizingElement extends Element {
 	setHTML(html: string, options: { readonly sanitizer: SanitizerConfig }): void;
 }
 
-type Purify = (typeof import('dompurify'))['default'];
-
-let purify: Promise<Purify> | undefined;
-
-function loadPurify(): Promise<Purify> {
-	purify ??= import('dompurify').then(
-		(module) => module.default,
-		(error: unknown) => {
-			// A failed chunk load is retried on the next render instead of being cached.
-			purify = undefined;
-			throw error;
-		}
-	);
-	return purify;
-}
-
 export function sanitizedHtml(html: string): Attachment<HTMLElement> {
 	return (element) => {
 		const { setHTML } = element as Partial<SanitizingElement>;
@@ -36,8 +20,8 @@ export function sanitizedHtml(html: string): Attachment<HTMLElement> {
 		}
 		let current = true;
 		element.replaceChildren();
-		loadPurify().then(
-			(DOMPurify) => {
+		import('dompurify').then(
+			({ default: DOMPurify }) => {
 				if (current) {
 					element.replaceChildren(DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true }) ?? '');
 				}

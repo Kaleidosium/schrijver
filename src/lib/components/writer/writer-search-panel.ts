@@ -142,16 +142,9 @@ export class ZedSearchPanel implements Panel {
 	private readonly listeners = new AbortController();
 	private readonly hotkeys: HotkeyRegistrationHandle[];
 
-	private caseActive: boolean;
-	private wordActive: boolean;
-	private reActive: boolean;
-
 	constructor(view: EditorView, formatForDisplay: FormatForDisplay) {
 		this.view = view;
 		const query = (this.query = getSearchQuery(view.state));
-		this.caseActive = query.caseSensitive;
-		this.wordActive = query.wholeWord;
-		this.reActive = query.regexp;
 
 		this.dom = document.createElement('div');
 		this.dom.className = 'cm-panel cm-search cm-zed-search';
@@ -185,31 +178,19 @@ export class ZedSearchPanel implements Panel {
 
 		this.caseBtn.addEventListener(
 			'click',
-			() => {
-				this.caseActive = !this.caseActive;
-				this.updateToggleStates();
-				this.commit();
-			},
+			() => this.commit({ caseSensitive: !this.query.caseSensitive }),
 			listenerOptions
 		);
 
 		this.wordBtn.addEventListener(
 			'click',
-			() => {
-				this.wordActive = !this.wordActive;
-				this.updateToggleStates();
-				this.commit();
-			},
+			() => this.commit({ wholeWord: !this.query.wholeWord }),
 			listenerOptions
 		);
 
 		this.reBtn.addEventListener(
 			'click',
-			() => {
-				this.reActive = !this.reActive;
-				this.updateToggleStates();
-				this.commit();
-			},
+			() => this.commit({ regexp: !this.query.regexp }),
 			listenerOptions
 		);
 
@@ -260,9 +241,9 @@ export class ZedSearchPanel implements Panel {
 	}
 
 	private updateToggleStates(): void {
-		this.caseBtn.setAttribute('aria-pressed', String(this.caseActive));
-		this.wordBtn.setAttribute('aria-pressed', String(this.wordActive));
-		this.reBtn.setAttribute('aria-pressed', String(this.reActive));
+		this.caseBtn.setAttribute('aria-pressed', String(this.query.caseSensitive));
+		this.wordBtn.setAttribute('aria-pressed', String(this.query.wholeWord));
+		this.reBtn.setAttribute('aria-pressed', String(this.query.regexp));
 	}
 
 	private updateMatchCount(): void {
@@ -280,17 +261,21 @@ export class ZedSearchPanel implements Panel {
 		this.countBadge.removeAttribute('title');
 	}
 
-	private commit(): void {
+	private commit(
+		options: { caseSensitive?: boolean; wholeWord?: boolean; regexp?: boolean } = {}
+	): void {
 		const query = new SearchQuery({
 			search: this.searchField.value,
-			caseSensitive: this.caseActive,
-			wholeWord: this.wordActive,
-			regexp: this.reActive,
+			caseSensitive: this.query.caseSensitive,
+			wholeWord: this.query.wholeWord,
+			regexp: this.query.regexp,
+			...options,
 			replace: this.replaceField?.value ?? ''
 		});
 
 		if (!query.eq(this.query)) {
 			this.query = query;
+			this.updateToggleStates();
 			this.view.dispatch({ effects: setSearchQuery.of(query) });
 		}
 		this.updateMatchCount();
@@ -305,7 +290,7 @@ export class ZedSearchPanel implements Panel {
 			}
 		}
 
-		if (update.docChanged || update.selectionSet || update.viewportChanged) {
+		if (update.docChanged || update.selectionSet) {
 			this.updateMatchCount();
 		}
 	}
@@ -318,9 +303,6 @@ export class ZedSearchPanel implements Panel {
 		if (this.replaceField && this.replaceField.value !== query.replace) {
 			this.replaceField.value = query.replace;
 		}
-		this.caseActive = query.caseSensitive;
-		this.wordActive = query.wholeWord;
-		this.reActive = query.regexp;
 		this.updateToggleStates();
 		this.updateMatchCount();
 	}

@@ -46,15 +46,14 @@ const Note = Schema.Union([
 	}),
 	Schema.Struct({ ...fields, kind: Schema.Literal('annotation'), selection: Anchor })
 ]).pipe(Schema.brand('WriterNote'));
-const Value = Schema.Struct({ id: Schema.String, text: Schema.String, notes: Schema.Array(Note) })
-	.check(
-		Schema.makeFilter(
-			(value) => new Set(value.notes.map((note) => note.id)).size === value.notes.length
-		)
-	)
-	.pipe(Schema.brand('Manuscript'));
 
-export type Manuscript = typeof Value.Type;
+declare const manuscriptBrand: unique symbol;
+export interface Manuscript {
+	readonly [manuscriptBrand]: true;
+	readonly id: string;
+	readonly text: string;
+	readonly notes: readonly WriterNote[];
+}
 export type WriterNote = typeof Note.Type;
 export type SavedTextAnchor = typeof Anchor.Type;
 export interface ManuscriptError {
@@ -75,28 +74,22 @@ export const failure = (
 ): Result.Result<never, ManuscriptError> =>
 	Result.fail({ _tag: 'ManuscriptError', reason, message, input });
 
-export function accept(
-	id: string,
-	text: string,
-	notes: readonly unknown[]
-): Result.Result<Manuscript, ManuscriptError> {
-	const decoded = Schema.decodeUnknownResult(Value)({ id, text, notes });
+/** Parses one note. Each note crosses this once; later edits reuse the accepted value. */
+export function acceptNote(input: unknown): Result.Result<WriterNote, ManuscriptError> {
+	const decoded = Schema.decodeUnknownResult(Note)(input);
 	if (Result.isFailure(decoded)) {
-		return failure('invalid-input', 'Invalid manuscript or note text selection.', {
-			id,
-			text,
-			notes
-		});
+		return failure('invalid-input', 'Invalid note or note text selection.', input);
 	}
-	const value = decoded.success;
-	for (const note of value.notes) {
-		if (note.selection) {
-			Object.freeze(note.selection);
-		}
-		Object.freeze(note);
+	const note = decoded.success;
+	if (note.selection) {
+		Object.freeze(note.selection);
 	}
-	Object.freeze(value.notes);
-	return Result.succeed(Object.freeze(value));
+	return Result.succeed(Object.freeze(note));
+}
+
+/** The only way to a `Manuscript`. The notes are accepted already; callers keep their IDs unique. */
+export function manuscriptOf(id: string, text: string, notes: readonly WriterNote[]): Manuscript {
+	return Object.freeze({ id, text, notes: Object.freeze(notes) }) as Manuscript;
 }
 
 export function timestamp(value: string): Result.Result<string, ManuscriptError> {

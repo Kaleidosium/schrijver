@@ -2,6 +2,7 @@
 	import type { Attachment } from 'svelte/attachments';
 	import WriterButton from './WriterButton.svelte';
 	import type { PendingWriterDialog } from '#lib/writer-browser.js';
+	import { manuscriptTitle } from '#lib/writer-document.js';
 	import { focusRing } from './writer-styles';
 	import WriterDialog from './WriterDialog.svelte';
 
@@ -31,9 +32,6 @@
 	});
 	function formatDate(timestamp: number): string {
 		return `Modified ${dateFormatter.format(timestamp)}`;
-	}
-	function titleOf(name: string): string {
-		return name.replace(/\.(?:md|markdown|txt)$/i, '');
 	}
 	function answer(choice: string | null): void {
 		if (pending) {onAnswer(pending.id, choice);}
@@ -75,7 +73,7 @@
 					spellcheck="false"
 					class="w-full rounded-control border border-rule bg-page px-3.5 py-2 text-step-0 leading-[1.43] text-ink transition-colors placeholder:text-muted/60 focus:outline-(length:--ring-width) focus:outline-offset-(--ring-offset) focus:outline-ring"
 					placeholder={request.defaultValue}
-					value={titleOf(request.defaultValue)}
+					value={manuscriptTitle(request.defaultValue)}
 				/>
 			</form>
 		{/key}
@@ -94,7 +92,7 @@
 				>
 					<div class="flex min-w-0 flex-wrap items-center justify-between gap-x-xs">
 						<span class="line-clamp-2 min-w-[min(10ch,100%)] flex-1 basis-0 text-step-0 font-medium text-ink leading-snug wrap-anywhere">
-							{titleOf(candidate.name)}
+							{manuscriptTitle(candidate.name)}
 						</span>
 						{#if candidate.hasNotes}
 							<span class="ml-auto max-w-full flex-none text-step--1 font-medium text-accent">Notes found</span>
@@ -130,7 +128,7 @@
 		{:else if request?.kind === 'manuscript'}
 			<WriterButton size="action" type="button" onclick={() => answer(null)}>Cancel</WriterButton>
 		{:else if request}
-			<WriterButton size="action" type="button" onclick={() => answer('cancel')}>Cancel</WriterButton>
+			<WriterButton size="action" type="button" onclick={() => answer(null)}>Cancel</WriterButton>
 			{#if request.kind === 'replacement'}
 				<WriterButton destructive size="action" type="button" onclick={() => answer('discard')}>Discard</WriterButton>
 				<WriterButton variant="primary" size="action" type="button" onclick={() => answer('save')}>

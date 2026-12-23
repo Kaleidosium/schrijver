@@ -13,10 +13,10 @@ import {
 	estimateReadingTime,
 	maskMarkdownForProse,
 	renderMarkdown,
-	resolveSentenceSegmentation
+	createSentenceSegmenter
 } from './writing';
 
-const sentenceSegmentation = resolveSentenceSegmentation();
+const segmenter = createSentenceSegmenter();
 
 describe('maskMarkdownForProse', () => {
 	it('keeps length while masking heading and emphasis markers', () => {
@@ -78,6 +78,11 @@ describe('maskMarkdownForProse', () => {
 });
 
 describe('countWords', () => {
+	it('joins letters across one apostrophe or hyphen, not two', () => {
+		expect(countWords("it's well-known")).toBe(2);
+		expect(countWords("one--two 'three' four- five")).toBe(5);
+	});
+
 	it('counts plain prose words', () => {
 		expect(countWords('One small draft, revised twice.')).toBe(5);
 	});
@@ -110,29 +115,25 @@ describe('countCharactersWithoutSpaces', () => {
 });
 
 describe('countSentences', () => {
-	it('makes the current runtime-selected sentence configuration explicit', () => {
-		const ambient = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-		const text = 'First sentence. Second sentence!';
-		expect(sentenceSegmentation).toEqual({
-			locale: ambient.resolvedOptions().locale,
-			granularity: 'sentence'
-		});
-		expect(countSentences(text, sentenceSegmentation)).toBe([...ambient.segment(text)].length);
+	it('segments sentences in the runtime locale', () => {
+		expect(segmenter.resolvedOptions()).toEqual(
+			new Intl.Segmenter(undefined, { granularity: 'sentence' }).resolvedOptions()
+		);
 	});
 
 	it('counts sentences in prose', () => {
 		const draft = 'First sentence. Second sentence! Is this the third?';
-		expect(countSentences(draft, sentenceSegmentation)).toBe(3);
+		expect(countSentences(draft, segmenter)).toBe(3);
 	});
 
 	it('ignores markdown noise and code fences', () => {
 		const draft = '# Heading One\n\nFirst sentence.\n```\ncode here.\n```\nSecond sentence.';
-		expect(countSentences(draft, sentenceSegmentation)).toBe(3);
+		expect(countSentences(draft, segmenter)).toBe(3);
 	});
 
 	it('returns 0 for empty or whitespace text', () => {
-		expect(countSentences('', sentenceSegmentation)).toBe(0);
-		expect(countSentences('   \n\n  ', sentenceSegmentation)).toBe(0);
+		expect(countSentences('', segmenter)).toBe(0);
+		expect(countSentences('   \n\n  ', segmenter)).toBe(0);
 	});
 });
 
@@ -186,7 +187,7 @@ describe('calculateManuscriptStats', () => {
 	it('calculates full manuscript statistics accurately', () => {
 		const draft =
 			'# Manuscript Title\n\nFirst paragraph with some words.\n\n- [ ] Task 1\n- [x] Task 2';
-		const stats = calculateManuscriptStats(draft, sentenceSegmentation);
+		const stats = calculateManuscriptStats(draft, segmenter);
 
 		expect(stats.words).toBe(11);
 		expect(stats.characters).toBe(draft.length);
@@ -201,7 +202,7 @@ describe('calculateManuscriptStats', () => {
 	it('handles activeSentenceRange accurately after an earlier fenced code block', () => {
 		const draft = '```ts\nconst x = 1;\n```\n\nFirst sentence. Second sentence.';
 		const secondStart = draft.indexOf('Second');
-		const range = activeSentenceRange(draft, secondStart + 2, sentenceSegmentation);
+		const range = activeSentenceRange(draft, secondStart + 2, segmenter);
 		expect(draft.slice(range.from, range.to)).toBe('Second sentence.');
 	});
 });
@@ -209,12 +210,23 @@ describe('calculateManuscriptStats', () => {
 describe('calculateSelectionStats', () => {
 	it('calculates statistics for highlighted selection', () => {
 		const selected = 'Selected words for testing.';
-		const stats = calculateSelectionStats(selected, sentenceSegmentation);
+		const stats = calculateSelectionStats(selected, segmenter);
 
 		expect(stats.words).toBe(4);
 		expect(stats.characters).toBe(selected.length);
 		expect(stats.charactersWithoutSpaces).toBe(selected.replace(/\s/g, '').length);
 		expect(stats.sentences).toBe(1);
+	});
+});
+
+describe('activeSentenceRange inside a code fence', () => {
+	it('masks a paragraph that starts inside an open fence', () => {
+		const draft = '```\none\n\nCode one. Code two.\n```';
+		const cursor = draft.indexOf('Code two');
+		// Masked prose has no sentences, so the whole paragraph stays active.
+		expect(activeSentenceRange(draft, cursor, segmenter)).toEqual(
+			activeParagraphRange(draft, cursor)
+		);
 	});
 });
 
@@ -246,19 +258,19 @@ describe('activeSentenceRange', () => {
 	it('finds the sentence containing the cursor', () => {
 		const draft = 'First sentence. Second sentence!';
 
-		expect(activeSentenceRange(draft, 20, sentenceSegmentation)).toEqual({ from: 16, to: 32 });
+		expect(activeSentenceRange(draft, 20, segmenter)).toEqual({ from: 16, to: 32 });
 	});
 
 	it('keeps markdown markers outside the active prose', () => {
 		const draft = '# A linked [sentence](https://example.com). Another one.';
 
-		expect(activeSentenceRange(draft, 8, sentenceSegmentation)).toEqual({ from: 2, to: 43 });
+		expect(activeSentenceRange(draft, 8, segmenter)).toEqual({ from: 2, to: 43 });
 	});
 
 	it('uses the blank line between paragraphs', () => {
 		const draft = 'First sentence.\n\nSecond sentence.';
 
-		expect(activeSentenceRange(draft, 16, sentenceSegmentation)).toEqual({ from: 16, to: 16 });
+		expect(activeSentenceRange(draft, 16, segmenter)).toEqual({ from: 16, to: 16 });
 	});
 });
 

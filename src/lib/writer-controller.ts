@@ -1,4 +1,14 @@
-import { Cause, DateTime, Effect, Exit, Layer, ManagedRuntime, Option, Result } from 'effect';
+import {
+	Cause,
+	DateTime,
+	Effect,
+	Exit,
+	Fiber,
+	Layer,
+	ManagedRuntime,
+	Option,
+	Result
+} from 'effect';
 import {
 	createManuscript,
 	decodeSidecarJson,
@@ -51,7 +61,14 @@ import {
 	type WriterRecoveryAccess
 } from './writer-browser';
 import { writeManuscriptPair } from './writer-file-effects';
-import { fallbackFileNames, hashText, parseMarkdownFileName, sidecarName } from './writer-document';
+import {
+	fallbackFileNames,
+	hashText,
+	isManuscriptFileName,
+	manuscriptTitle,
+	parseMarkdownFileName,
+	sidecarName
+} from './writer-document';
 
 export type WriterActionOutcome =
 	| SaveOutcome
@@ -73,10 +90,11 @@ export interface WriterView {
 	readonly dirty: boolean;
 	readonly recovery: RecoveryState;
 	readonly outcome: WriterActionOutcome | null;
-	readonly sessionChange: {
-		readonly serial: number;
-		readonly kind: 'fresh-history-clear-note-selection' | 'retain-history-and-selection';
-	} | null;
+	readonly sessionChange: SessionChange | null;
+}
+interface SessionChange {
+	readonly serial: number;
+	readonly kind: 'fresh-history-clear-note-selection' | 'retain-history-and-selection';
 }
 export interface WriterCapabilities {
 	readonly files: WriterFiles;
@@ -131,14 +149,16 @@ const EMPTY_CONTEXT: RecoveryContext = Object.freeze({
 	outlineOpen: false,
 	notesOpen: false
 });
-const cancelled = (
-	stage: 'picker' | 'name' | 'replacement'
-): Extract<SaveOutcome, { kind: 'cancelled' }> => Object.freeze({ kind: 'cancelled', stage });
+/** Why an action ended before it wrote anything: the error channel of every action below. */
+type StoppedAction = Extract<SaveOutcome, { kind: 'cancelled' | 'failed' }>;
+type FailedStage = Extract<SaveOutcome, { kind: 'failed' }>['stage'];
+const cancelled = (stage: 'picker' | 'name' | 'replacement'): StoppedAction =>
+	Object.freeze({ kind: 'cancelled', stage });
 function failed(
-	stage: 'prepare' | 'permission' | 'read' | 'parse',
+	stage: FailedStage,
 	issue: PersistenceIssue,
 	cleanupIssue?: PersistenceIssue
-): SaveOutcome {
+): StoppedAction {
 	return Object.freeze({
 		kind: 'failed',
 		stage,
@@ -149,9 +169,18 @@ function failed(
 function invalid(message: string): PersistenceIssue {
 	return Object.freeze({ kind: 'expected', reason: 'invalid-input', message });
 }
-function isManuscriptFileName(name: string): boolean {
-	return /\.(?:md|markdown|txt)$/i.test(name);
+/** Runs one browser call; its rejection stops the action at `stage`. */
+function attempt<A>(stage: FailedStage, call: () => Promise<A>): Effect.Effect<A, StoppedAction> {
+	return Effect.tryPromise({ try: call, catch: (error) => failed(stage, browserIssue(error)) });
 }
+function required<A>(
+	stage: FailedStage,
+	result: Result.Result<A, PersistenceIssue>
+): Effect.Effect<A, StoppedAction> {
+	return Effect.fromResult(Result.mapError(result, (issue) => failed(stage, issue)));
+}
+/** A stopped action is an ordinary outcome once nothing is left to skip. */
+const settled = Effect.catch((stop: StoppedAction) => Effect.succeed(stop));
 
 function recoveryCall<A>(
 	call: () => Result.Result<A, PersistenceIssue>
@@ -160,12 +189,11 @@ function recoveryCall<A>(
 	return Result.isFailure(attempted) ? Result.fail(attempted.failure) : attempted.success;
 }
 
-type Pick = Promise<Result.Result<WriterDirectory, PickerFailure>>;
+type PendingPick = Promise<Result.Result<WriterDirectory, PickerFailure>>;
 interface Candidate {
 	readonly work: PersistenceWork;
 	readonly fileName: string;
 	readonly directory: WriterDirectory | null;
-	readonly navigation?: RecoveryContext;
 }
 
 export function createWriterController(
@@ -194,8 +222,7 @@ export function createWriterController(
 	let pendingInput: string | null = null;
 	let activeAbort: AbortController | null = null;
 	let activeTask: Promise<WriterActionOutcome> | null = null;
-	let debounceAbort: AbortController | null = null;
-	const debounceTasks = new Set<Promise<unknown>>();
+	let debounce: Fiber.Fiber<void> | null = null;
 	const editorTasks = new Map<AbortController, Promise<unknown>>();
 	const listeners = new Set<(view: WriterView) => void>();
 	let disposal: ReturnType<WriterController['dispose']> | undefined;
@@ -233,8 +260,8 @@ export function createWriterController(
 		return read;
 	}
 	function cancelDebounce(): void {
-		debounceAbort?.abort();
-		debounceAbort = null;
+		debounce?.interruptUnsafe();
+		debounce = null;
 	}
 	function flush(
 		authorization: 'automatic' | 'keep-this-tab' | 'discard-unreadable' = 'automatic'
@@ -295,24 +322,28 @@ export function createWriterController(
 		if (!alive || !isDirty(current.work)) {
 			return;
 		}
-		const abort = new AbortController();
-		debounceAbort = abort;
-		const task = runtime.runPromiseExit(
+		debounce = runtime.runFork(
 			Effect.sleep(600).pipe(
 				Effect.andThen(
 					Effect.sync(() => {
-						if (alive && !abort.signal.aborted) {
-							flush();
-						}
+						debounce = null;
+						flush();
 					})
 				)
-			),
-			{ signal: abort.signal }
+			)
 		);
-		debounceTasks.add(task);
-		void task.then(() => {
-			debounceTasks.delete(task);
-		});
+	}
+	function installSession(
+		change: { readonly state: PersistenceState; readonly session: SessionChange['kind'] },
+		next: Pick<Candidate, 'fileName' | 'directory'>,
+		context: RecoveryContext = navigation
+	): void {
+		current = change.state;
+		directory = next.directory;
+		fileName = next.fileName;
+		navigation = Object.freeze({ ...context });
+		sessionChange = Object.freeze({ serial: ++sessionSerial, kind: change.session });
+		scheduleRecovery();
 	}
 	function cleanupRecovery(kind: 'saved-current' | 'discard-work'): void {
 		const read = recoveryCall(() => capabilities.recovery.read());
@@ -332,7 +363,7 @@ export function createWriterController(
 			Result.isSuccess(removed) ? { kind: 'completed' } : { kind: 'failed', issue: removed.failure }
 		);
 	}
-	function beginPick(mode: 'read' | 'readwrite'): Pick {
+	function beginPick(mode: 'read' | 'readwrite'): PendingPick {
 		// Also observe synchronous throws/rejections from a supplied shell capability immediately.
 		try {
 			return capabilities.files
@@ -350,11 +381,7 @@ export function createWriterController(
 			return Object.freeze({ kind: 'closed' });
 		}
 		if (current.action.kind !== 'idle') {
-			current = finishPreparation(
-				current,
-				id,
-				result.kind === 'cancelled' || result.kind === 'failed' ? result : cancelled('replacement')
-			).state;
+			current = finishPreparation(current, id).state;
 		}
 		outcome = Object.freeze(result);
 		publish();
@@ -362,12 +389,12 @@ export function createWriterController(
 	}
 	function run(
 		id: string,
-		effect: Effect.Effect<WriterActionOutcome>
+		effect: Effect.Effect<WriterActionOutcome, StoppedAction>
 	): Promise<WriterActionOutcome> {
 		const abort = new AbortController();
 		activeAbort = abort;
 		const task = runtime
-			.runPromiseExit(effect, { signal: abort.signal })
+			.runPromiseExit(settled(effect), { signal: abort.signal })
 			.then((exit): WriterActionOutcome => {
 				if (!alive) {
 					return Object.freeze({ kind: 'closed' });
@@ -387,8 +414,7 @@ export function createWriterController(
 					}
 					return finish(id, failure);
 				}
-				const result = exit.value;
-				return finish(id, result);
+				return finish(id, exit.value);
 			});
 		activeTask = task;
 		void task.then(() => {
@@ -399,112 +425,121 @@ export function createWriterController(
 		});
 		return task;
 	}
-	function start(intent: 'save' | 'save-as' | ReplacementKind): string | WriterActionOutcome {
+	function start(
+		intent: 'save' | 'save-as' | ReplacementKind
+	): Result.Result<string, { readonly kind: 'busy' | 'closed' }> {
 		if (!alive) {
-			return Object.freeze({ kind: 'closed' });
+			return Result.fail(Object.freeze({ kind: 'closed' }));
 		}
-		const requested = requestAction(current, capabilities.id(), intent);
+		const id = capabilities.id();
+		const requested = requestAction(current, id, intent);
 		if (requested.kind === 'busy') {
-			return Object.freeze({ kind: 'busy' });
+			return Result.fail(Object.freeze({ kind: 'busy' }));
 		}
 		current = requested.state;
 		lastSave = null;
 		outcome = null;
 		publish();
-		return current.action.kind === 'idle' ? { kind: 'busy' } : current.action.id;
+		return Result.succeed(id);
 	}
+	/** `action` is called in the user's handler, so it may open the picker before returning. */
+	function begin(
+		intent: 'save' | 'save-as' | ReplacementKind,
+		action: (id: string) => Effect.Effect<WriterActionOutcome, StoppedAction>
+	): Promise<WriterActionOutcome> {
+		const id = start(intent);
+		return Result.isFailure(id) ? Promise.resolve(id.failure) : run(id.success, action(id.success));
+	}
+	const pickedDirectory = Effect.fnUntraced(function* (
+		pick: PendingPick
+	): Effect.fn.Return<WriterDirectory, StoppedAction> {
+		const picked = yield* Effect.promise(() => pick);
+		return yield* Effect.fromResult(
+			Result.mapError(picked, (failure) =>
+				failure.kind === 'cancelled' ? cancelled('picker') : failed('prepare', failure.issue)
+			)
+		);
+	});
 	const saveEffect = Effect.fnUntraced(function* (
 		id: string,
 		saveAs: boolean,
-		picked?: Pick
-	): Effect.fn.Return<SaveOutcome> {
+		picked?: PendingPick
+	): Effect.fn.Return<SaveOutcome, StoppedAction> {
 		lastSave = null;
 		let target = saveAs ? null : directory;
-		let targetName = fileName;
 		let location = saveAs ? null : current.work.location;
 		if (!target && capabilities.files.pickerAvailable) {
 			if (!picked) {
-				return failed('prepare', invalid('Choose a folder from the original user handler.'));
+				return yield* Effect.fail(
+					failed('prepare', invalid('Choose a folder from the original user handler.'))
+				);
 			}
-			const selected = yield* Effect.promise(() => picked);
-			if (Result.isFailure(selected)) {
-				return selected.failure.kind === 'cancelled'
-					? cancelled('picker')
-					: failed('prepare', selected.failure.issue);
-			}
-			target = selected.success;
+			target = yield* pickedDirectory(picked);
 		}
 		if (!location || !target) {
 			const name = yield* Effect.promise(() =>
 				capabilities.dialogs.ask({
 					kind: 'name',
-					defaultValue: fileName.replace(/\.(?:md|markdown|txt)$/i, ''),
+					defaultValue: manuscriptTitle(fileName),
 					download: !target,
 					intent: saveAs ? 'save-as' : 'save'
 				})
 			);
 			if (name === null) {
-				return cancelled('name');
+				return yield* Effect.fail(cancelled('name'));
 			}
-			const normalized = parseMarkdownFileName(name);
-			if (Result.isFailure(normalized)) {
-				return failed('prepare', invalid(normalized.failure.message));
-			}
-			targetName = normalized.success;
+			const parsed = yield* required(
+				'prepare',
+				Result.mapError(parseMarkdownFileName(name), ({ message }) => invalid(message))
+			);
+			let markdownName: string = parsed;
 			if (!target) {
 				const parsedNow = DateTime.make(capabilities.now());
 				const nowMillis = Option.isSome(parsedNow) ? DateTime.toEpochMillis(parsedNow.value) : 0;
 				downloadTime = Math.max(nowMillis, downloadTime + 1);
-				targetName = fallbackFileNames(
-					normalized.success,
-					DateTime.makeUnsafe(downloadTime)
-				).markdown;
+				markdownName = fallbackFileNames(parsed, DateTime.makeUnsafe(downloadTime)).markdown;
 			}
 			location = Object.freeze({
 				id: capabilities.id(),
-				markdownName: targetName,
-				notesName: sidecarName(targetName)
+				markdownName,
+				notesName: sidecarName(markdownName)
 			});
 		}
 		if (target) {
 			const selectedTarget = target;
-			const permission = yield* Effect.promise(() =>
-				browserPromise(async () => {
-					const options = { mode: 'readwrite' as const };
-					const known = selectedTarget.queryPermission
-						? await selectedTarget.queryPermission(options)
-						: null;
-					if (known === 'granted') {
-						return true;
-					}
-					return selectedTarget.requestPermission
-						? (await selectedTarget.requestPermission(options)) === 'granted'
-						: known === null;
-				})
-			);
-			if (Result.isFailure(permission)) {
-				return failed('permission', permission.failure);
-			}
-			if (!permission.success) {
-				return failed('permission', {
-					kind: 'expected',
-					reason: 'permission-denied',
-					message: 'Folder edit permission denied.'
-				});
+			const permitted = yield* attempt('permission', async () => {
+				const options = { mode: 'readwrite' as const };
+				const known = selectedTarget.queryPermission
+					? await selectedTarget.queryPermission(options)
+					: null;
+				if (known === 'granted') {
+					return true;
+				}
+				return selectedTarget.requestPermission
+					? (await selectedTarget.requestPermission(options)) === 'granted'
+					: known === null;
+			});
+			if (!permitted) {
+				return yield* Effect.fail(
+					failed('permission', {
+						kind: 'expected',
+						reason: 'permission-denied',
+						message: 'Folder edit permission denied.'
+					})
+				);
 			}
 		}
 		const bytes = Object.freeze({
 			markdown: current.work.manuscript.text,
 			notes: `${JSON.stringify(encodeSidecar(current.work.manuscript, location.markdownName), null, 2)}\n`
 		});
-		const captured = captureSave(current, location, {
-			markdown: hashText(bytes.markdown),
-			notes: hashText(bytes.notes)
-		});
-		if (Result.isFailure(captured)) {
-			return failed('prepare', captured.failure);
-		}
-		current = captured.success;
+		current = yield* required(
+			'prepare',
+			captureSave(current, location, {
+				markdown: hashText(bytes.markdown),
+				notes: hashText(bytes.notes)
+			})
+		);
 		publish();
 		let result: SaveOutcome;
 		if (target) {
@@ -545,10 +580,11 @@ export function createWriterController(
 		publish();
 		return result;
 	});
-	const gate = Effect.fnUntraced(function* (id: string): Effect.fn.Return<boolean> {
+	/** Succeeds once the current work may be replaced. */
+	const gate = Effect.fnUntraced(function* (id: string): Effect.fn.Return<void, StoppedAction> {
 		while (alive && current.action.kind === 'decide-replacement') {
 			const intent = current.action.intent;
-			let picked: Pick | undefined;
+			let picked: PendingPick | undefined;
 			const answer = yield* Effect.promise(() =>
 				capabilities.dialogs.ask({ kind: 'replacement', intent }, (choice) => {
 					if (alive && choice === 'save' && needsPicker()) {
@@ -557,38 +593,28 @@ export function createWriterController(
 				})
 			);
 			if (!alive) {
-				return false;
+				break;
 			}
-			const choice = answer === 'save' || answer === 'discard' ? answer : 'cancel';
-			const chosen = chooseReplacement(current, choice);
-			if (Result.isFailure(chosen)) {
-				return false;
-			}
-			current = chosen.success;
+			current = yield* required('prepare', chooseReplacement(current, answer ?? 'cancel'));
 			publish();
-			if (choice === 'cancel') {
-				return false;
-			}
-			if (choice === 'save') {
-				const saved = yield* saveEffect(id, false, picked);
+			if (answer === 'save') {
+				const saved = yield* settled(saveEffect(id, false, picked));
 				if (current.action.kind === 'save-before-replacement') {
-					current = finishPreparation(
-						current,
-						id,
-						saved.kind === 'failed' || saved.kind === 'cancelled' ? saved : cancelled('replacement')
-					).state;
+					current = finishPreparation(current, id).state;
 				}
 				outcome = saved;
 				publish();
 			}
 		}
-		return alive && current.action.kind === 'replace-ready';
+		if (!alive || current.action.kind !== 'replace-ready') {
+			return yield* Effect.fail(cancelled('replacement'));
+		}
 	});
 	const install = Effect.fnUntraced(function* (
 		id: string,
 		candidate: Candidate,
 		intent: ReplacementKind
-	): Effect.fn.Return<WriterActionOutcome> {
+	): Effect.fn.Return<WriterActionOutcome, StoppedAction> {
 		if (
 			intent === 'open' &&
 			current.work.recoveredFrom &&
@@ -603,194 +629,167 @@ export function createWriterController(
 			if (!alive) {
 				return { kind: 'closed' };
 			}
-			if (choice === 'cancel' || choice === null) {
-				return cancelled('replacement');
+			if (choice === null) {
+				return yield* Effect.fail(cancelled('replacement'));
 			}
 			if (choice === 'keep-recovered') {
-				const connected = reconnectWork(
-					current,
-					candidate.work,
-					match === 'matching-original' ? 'matching-original' : 'keep-recovered'
+				const connected = yield* required(
+					'prepare',
+					reconnectWork(
+						current,
+						candidate.work,
+						match === 'matching-original' ? 'matching-original' : 'keep-recovered'
+					)
 				);
-				if (Result.isFailure(connected)) {
-					return failed('prepare', connected.failure);
-				}
-				current = connected.success.state;
-				directory = candidate.directory;
-				fileName = candidate.fileName;
-				sessionChange = Object.freeze({
-					serial: ++sessionSerial,
-					kind: connected.success.session
-				});
-				scheduleRecovery();
+				installSession(connected, candidate);
 				return { kind: 'reconnected' };
 			}
 		}
-		if (!(yield* gate(id))) {
-			return cancelled('replacement');
-		}
+		yield* gate(id);
 		// Edits made during a reconnect dialog can revoke replace-ready permission; gate sees the latest state.
 		if (intent !== 'restore') {
 			cleanupRecovery('discard-work');
 		}
-		const replaced = replaceWork(current, id, candidate.work);
-		if (Result.isFailure(replaced)) {
-			return failed('prepare', replaced.failure);
-		}
-		current = replaced.success.state;
-		directory = candidate.directory;
-		fileName = candidate.fileName;
-		navigation = Object.freeze({
-			...(candidate.navigation ?? {
-				outlineOpen: navigation.outlineOpen,
-				notesOpen: navigation.notesOpen,
-				anchor: 0,
-				head: 0,
-				scrollTop: 0
-			})
+		const replaced = yield* required('prepare', replaceWork(current, id, candidate.work));
+		installSession(replaced, candidate, {
+			outlineOpen: navigation.outlineOpen,
+			notesOpen: navigation.notesOpen,
+			anchor: 0,
+			head: 0,
+			scrollTop: 0
 		});
-		sessionChange = Object.freeze({ serial: ++sessionSerial, kind: replaced.success.session });
-		scheduleRecovery();
 		return { kind: 'replaced' };
 	});
 	const readCandidate = Effect.fnUntraced(function* (
 		markdown: WriterInputFile,
 		notes: WriterInputFile | undefined,
 		target: WriterDirectory | null
-	): Effect.fn.Return<Result.Result<Candidate, SaveOutcome>> {
+	): Effect.fn.Return<Candidate, StoppedAction> {
 		if (!isManuscriptFileName(markdown.name)) {
-			return Result.fail(
+			return yield* Effect.fail(
 				failed('prepare', invalid('Select a .md, .markdown or .txt manuscript to open.'))
 			);
 		}
-		const companion = notes?.name === sidecarName(markdown.name) ? notes : undefined;
-		const read = yield* Effect.promise(() =>
-			browserPromise(async () => ({
-				markdown: await markdown.text(),
-				notes: companion ? await companion.text() : null
-			}))
-		);
-		if (Result.isFailure(read)) {
-			return Result.fail(failed('read', read.failure));
-		}
-		const bytes = read.success;
-		const decoded =
+		const notesName = sidecarName(markdown.name);
+		const companion = notes?.name === notesName ? notes : undefined;
+		const bytes = yield* attempt('read', async () => ({
+			markdown: await markdown.text(),
+			notes: companion ? await companion.text() : null
+		}));
+		const manuscript =
 			bytes.notes === null
-				? Result.succeed({
-						manuscript: createManuscript(capabilities.id(), bytes.markdown),
-						fileName: markdown.name
-					})
-				: decodeSidecarJson(bytes.notes, bytes.markdown, markdown.name);
-		if (Result.isFailure(decoded)) {
-			return Result.fail(failed('parse', invalid(decoded.failure.message)));
-		}
-		const work = prepareWork(decoded.success.manuscript, capabilities.id(), 0, {
-			kind: 'opened',
-			location: target
-				? {
-						id: capabilities.id(),
-						markdownName: markdown.name,
-						notesName: sidecarName(markdown.name)
-					}
-				: null,
-			evidence:
-				bytes.notes === null
-					? { kind: 'text', markdown: hashText(bytes.markdown) }
-					: { kind: 'pair', markdown: hashText(bytes.markdown), notes: hashText(bytes.notes) }
-		});
-		if (Result.isFailure(work)) {
-			return Result.fail(failed('prepare', work.failure));
-		}
-		return Result.succeed({
-			work: work.success,
-			fileName: decoded.success.fileName,
-			directory: target
-		});
+				? createManuscript(capabilities.id(), bytes.markdown)
+				: (yield* required(
+						'parse',
+						Result.mapError(
+							decodeSidecarJson(bytes.notes, bytes.markdown, markdown.name),
+							({ message }) => invalid(message)
+						)
+					)).manuscript;
+		const work = yield* required(
+			'prepare',
+			prepareWork(manuscript, capabilities.id(), 0, {
+				kind: 'opened',
+				location: target ? { id: capabilities.id(), markdownName: markdown.name, notesName } : null,
+				evidence:
+					bytes.notes === null
+						? { kind: 'text', markdown: hashText(bytes.markdown) }
+						: { kind: 'pair', markdown: hashText(bytes.markdown), notes: hashText(bytes.notes) }
+			})
+		);
+		return { work, fileName: markdown.name, directory: target };
+	});
+	const importEffect = Effect.fnUntraced(function* (
+		id: string,
+		markdown: WriterInputFile,
+		notes: WriterInputFile | undefined
+	): Effect.fn.Return<WriterActionOutcome, StoppedAction> {
+		return yield* install(id, yield* readCandidate(markdown, notes, null), 'open');
 	});
 	const openEffect = Effect.fnUntraced(function* (
 		id: string,
-		pick: Pick
-	): Effect.fn.Return<WriterActionOutcome> {
-		const picked = yield* Effect.promise(() => pick);
-		if (Result.isFailure(picked)) {
-			return picked.failure.kind === 'cancelled'
-				? cancelled('picker')
-				: failed('prepare', picked.failure.issue);
-		}
-		const target = picked.success;
-		const listed = yield* Effect.promise(() =>
-			browserPromise(async () => {
-				const files: WriterFile[] = [];
-				const existingNames = new Set<string>();
-				for await (const file of target.values()) {
-					if (file.kind === 'file') {
-						existingNames.add(file.name);
-						if (isManuscriptFileName(file.name)) {
-							files.push(file);
-						}
+		pick: PendingPick
+	): Effect.fn.Return<WriterActionOutcome, StoppedAction> {
+		const target = yield* pickedDirectory(pick);
+		const listed = yield* attempt('read', async () => {
+			const files: WriterFile[] = [];
+			const existingNames = new Set<string>();
+			for await (const file of target.values()) {
+				if (file.kind === 'file') {
+					existingNames.add(file.name);
+					if (isManuscriptFileName(file.name)) {
+						files.push(file);
 					}
 				}
-				const candidates = [];
-				for (const file of files) {
-					const snapshot = await file.getFile();
-					candidates.push({
-						name: file.name,
-						modifiedAt: snapshot.lastModified,
-						hasNotes: existingNames.has(sidecarName(file.name))
-					});
-				}
-				return candidates.sort(
-					(a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name)
-				);
-			})
-		);
-		if (Result.isFailure(listed)) {
-			return failed('read', listed.failure);
+			}
+			const candidates = await Promise.all(
+				files.map(async (file) => ({
+					name: file.name,
+					modifiedAt: (await file.getFile()).lastModified,
+					hasNotes: existingNames.has(sidecarName(file.name))
+				}))
+			);
+			return candidates.sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name));
+		});
+		const [first] = listed;
+		if (!first) {
+			return yield* Effect.fail(failed('read', invalid('No manuscripts found in this folder.')));
 		}
-		if (listed.success.length === 0) {
-			return failed('read', invalid('No manuscripts found in this folder.'));
-		}
-		const single = listed.success.length === 1 ? listed.success[0] : undefined;
-		const name = single
-			? single.name
-			: yield* Effect.promise(() =>
-					capabilities.dialogs.ask({
-						kind: 'manuscript',
-						candidates: Object.freeze(listed.success.map((item) => Object.freeze(item)))
-					})
-				);
+		const name =
+			listed.length === 1
+				? first.name
+				: yield* Effect.promise(() =>
+						capabilities.dialogs.ask({ kind: 'manuscript', candidates: listed })
+					);
 		if (!name) {
-			return cancelled('name');
+			return yield* Effect.fail(cancelled('name'));
 		}
-		if (!listed.success.some((candidate) => candidate.name === name)) {
-			return failed('prepare', invalid('Unknown manuscript selection.'));
+		if (!listed.some((candidate) => candidate.name === name)) {
+			return yield* Effect.fail(failed('prepare', invalid('Unknown manuscript selection.')));
 		}
-		const loaded = yield* Effect.promise(() =>
-			browserPromise(async () => {
-				const file = await (await target.getFileHandle(name)).getFile();
-				let notes: WriterInputFile | undefined;
-				try {
-					const noteFile = await (await target.getFileHandle(sidecarName(name))).getFile();
-					notes = { name: sidecarName(name), text: () => noteFile.text() };
-				} catch (error) {
-					if (!(error instanceof Error && error.name === 'NotFoundError')) {
-						throw error;
-					}
+		const loaded = yield* attempt('read', async () => {
+			const file = await (await target.getFileHandle(name)).getFile();
+			let notes: WriterInputFile | undefined;
+			try {
+				const noteFile = await (await target.getFileHandle(sidecarName(name))).getFile();
+				notes = { name: sidecarName(name), text: () => noteFile.text() };
+			} catch (error) {
+				if (!(error instanceof Error && error.name === 'NotFoundError')) {
+					throw error;
 				}
-				return { file, notes };
-			})
-		);
-		if (Result.isFailure(loaded)) {
-			return failed('read', loaded.failure);
-		}
+			}
+			return { file, notes };
+		});
 		const candidate = yield* readCandidate(
-			{ name, text: () => loaded.success.file.text() },
-			loaded.success.notes,
+			{ name, text: () => loaded.file.text() },
+			loaded.notes,
 			target
 		);
-		return Result.isFailure(candidate)
-			? candidate.failure
-			: yield* install(id, candidate.success, 'open');
+		return yield* install(id, candidate, 'open');
+	});
+	const newEffect = Effect.fnUntraced(function* (
+		id: string
+	): Effect.fn.Return<WriterActionOutcome, StoppedAction> {
+		const work = yield* required(
+			'prepare',
+			prepareWork(createManuscript(capabilities.id()), capabilities.id(), 0, { kind: 'new' })
+		);
+		return yield* install(id, { work, fileName: 'Untitled', directory: null }, 'new');
+	});
+	const restoreEffect = Effect.fnUntraced(function* (
+		id: string,
+		selected: RecoveryState
+	): Effect.fn.Return<WriterActionOutcome, StoppedAction> {
+		yield* gate(id);
+		// Nothing may await between this read/revalidation and installation.
+		const raw = yield* required('read', readRecovery());
+		const work = yield* required('parse', restoreOtherCopy(selected, raw, capabilities.id(), 0));
+		const replaced = yield* required('prepare', replaceWork(current, id, work));
+		// Preserve record object identity used by recovery ownership/freshness policy.
+		recovery = selected;
+		const { record } = work.recoveredFrom;
+		installSession(replaced, { fileName: record.fileName, directory: null }, record.context);
+		return { kind: 'replaced' };
 	});
 
 	readRecovery();
@@ -882,27 +881,24 @@ export function createWriterController(
 			});
 			return task;
 		},
-		save() {
-			const id = start('save');
-			if (typeof id !== 'string') {
-				return Promise.resolve(id);
-			}
-			const picked = needsPicker() ? beginPick('readwrite') : undefined;
-			return run(id, saveEffect(id, false, picked));
-		},
-		saveAs() {
-			const id = start('save-as');
-			if (typeof id !== 'string') {
-				return Promise.resolve(id);
-			}
-			const picked = capabilities.files.pickerAvailable ? beginPick('readwrite') : undefined;
-			return run(id, saveEffect(id, true, picked));
-		},
+		save: () =>
+			begin('save', (id) =>
+				saveEffect(id, false, needsPicker() ? beginPick('readwrite') : undefined)
+			),
+		saveAs: () =>
+			begin('save-as', (id) =>
+				saveEffect(
+					id,
+					true,
+					capabilities.files.pickerAvailable ? beginPick('readwrite') : undefined
+				)
+			),
 		open() {
-			const id = start('open');
-			if (typeof id !== 'string') {
-				return { kind: id.kind === 'closed' ? 'closed' : 'busy' };
+			const started = start('open');
+			if (Result.isFailure(started)) {
+				return started.failure;
 			}
+			const id = started.success;
 			if (!capabilities.files.pickerAvailable) {
 				pendingInput = id;
 				return Object.freeze({ kind: 'input-required', id });
@@ -918,99 +914,13 @@ export function createWriterController(
 				return Promise.resolve({ kind: 'stale-input' });
 			}
 			pendingInput = null;
-			if (!markdown) {
-				return Promise.resolve(finish(id, cancelled('picker')));
-			}
-			return run(
-				id,
-				Effect.gen(function* () {
-					const candidate = yield* readCandidate(markdown, notes, null);
-					return Result.isFailure(candidate)
-						? candidate.failure
-						: yield* install(id, candidate.success, 'open');
-				})
-			);
+			return markdown
+				? run(id, importEffect(id, markdown, notes))
+				: Promise.resolve(finish(id, cancelled('picker')));
 		},
-		importFiles(markdown, notes) {
-			const id = start('open');
-			if (typeof id !== 'string') {
-				return Promise.resolve(id);
-			}
-			return run(
-				id,
-				Effect.gen(function* () {
-					const candidate = yield* readCandidate(markdown, notes, null);
-					return Result.isFailure(candidate)
-						? candidate.failure
-						: yield* install(id, candidate.success, 'open');
-				})
-			);
-		},
-		newManuscript() {
-			const id = start('new');
-			if (typeof id !== 'string') {
-				return Promise.resolve(id);
-			}
-			return run(
-				id,
-				Effect.gen(function* () {
-					const work = prepareWork(createManuscript(capabilities.id()), capabilities.id(), 0, {
-						kind: 'new'
-					});
-					return Result.isFailure(work)
-						? failed('prepare', work.failure)
-						: yield* install(
-								id,
-								{ work: work.success, fileName: 'Untitled', directory: null },
-								'new'
-							);
-				})
-			);
-		},
-		restoreRecovery() {
-			const id = start('restore');
-			if (typeof id !== 'string') {
-				return Promise.resolve(id);
-			}
-			const selected = recovery;
-			return run(
-				id,
-				Effect.gen(function* () {
-					if (!(yield* gate(id))) {
-						return cancelled('replacement');
-					}
-					// Nothing may await between this read/revalidation and installation.
-					const raw = readRecovery();
-					if (Result.isFailure(raw)) {
-						return failed('read', raw.failure);
-					}
-					const candidate = restoreOtherCopy(selected, raw.success, capabilities.id(), 0);
-					if (Result.isFailure(candidate)) {
-						return failed('parse', candidate.failure);
-					}
-					const observed = selected.observed;
-					if (observed?.kind !== 'readable') {
-						return failed('parse', invalid('No readable recovery selected.'));
-					}
-					const replaced = replaceWork(current, id, candidate.success);
-					if (Result.isFailure(replaced)) {
-						return failed('prepare', replaced.failure);
-					}
-					// Preserve record object identity used by recovery ownership/freshness policy.
-					recovery = selected;
-					current = replaced.success.state;
-					directory = null;
-					fileName = observed.record.fileName;
-					navigation = observed.record.context;
-					sessionChange = Object.freeze({
-						serial: ++sessionSerial,
-						kind: replaced.success.session
-					});
-					scheduleRecovery();
-					return { kind: 'replaced' };
-				})
-			);
-		},
+		importFiles: (markdown, notes) => begin('open', (id) => importEffect(id, markdown, notes)),
+		newManuscript: () => begin('new', newEffect),
+		restoreRecovery: () => begin('restore', (id) => restoreEffect(id, recovery)),
 		keepThisTab: () => flush('keep-this-tab'),
 		discardUnreadable: () => flush('discard-unreadable'),
 		flushRecovery: () => flush(),
@@ -1041,7 +951,7 @@ export function createWriterController(
 				abort.abort();
 			}
 			disposal = (async () => {
-				await Promise.all([activeTask, ...debounceTasks, ...editorTasks.values()]);
+				await Promise.all([activeTask, ...editorTasks.values()]);
 				await runtime.dispose();
 				return Object.freeze({ save: lastSave, issues: Object.freeze(issues) });
 			})();

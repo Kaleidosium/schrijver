@@ -3,6 +3,7 @@ import { getFormatForDisplay, type HotkeyChord } from '@tanstack/svelte-hotkeys'
 import { page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
+import { APP_SHORTCUTS } from './writer-commands';
 import { Result } from 'effect';
 import { decodeRecovery } from '#lib/writer-manuscript.js';
 import { hashText } from '#lib/writer-document.js';
@@ -115,6 +116,36 @@ test('Mod+Alt+Y opens and closes the Notes rail from the editor', async () => {
 
 	await expect.element(rail).not.toBeInTheDocument();
 	await expect.element(notes).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('writing shortcuts change nothing in reader mode', async () => {
+	await render(WriterWorkspace);
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	const toggles = ['Hemingway', 'Focus', 'Style'].map((name) =>
+		page.getByRole('button', { name, exact: true })
+	);
+	await userEvent.type(editor, 'Draft text');
+	await userEvent.keyboard(readerModeKeys);
+	await expect.element(page.getByRole('article')).toBeVisible();
+	const before = toggles.map((toggle) => toggle.element().getAttribute('data-mode'));
+
+	for (const shortcut of [
+		APP_SHORTCUTS.hemingway,
+		APP_SHORTCUTS.focus,
+		APP_SHORTCUTS.review,
+		APP_SHORTCUTS.addNote
+	]) {
+		const keys = shortcut.split('+').map((key) => (key === 'Mod' ? modifier : key));
+		const last = keys.pop() ?? '';
+		await userEvent.keyboard(
+			`${keys.map((key) => `{${key}>}`).join('')}${last.toLowerCase()}${keys.map((key) => `{/${key}}`).join('')}`
+		);
+	}
+
+	expect(toggles.map((toggle) => toggle.element().getAttribute('data-mode'))).toEqual(before);
+	await expect
+		.element(page.getByRole('complementary', { name: 'Notes', exact: true }))
+		.not.toBeInTheDocument();
 });
 
 test('Mod+Alt+Y changes nothing in reader mode', async () => {

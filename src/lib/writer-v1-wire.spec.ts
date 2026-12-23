@@ -114,7 +114,7 @@ test.each([true, false])(
 					updatedAt: 'recovery yesterday',
 					revision: 7
 				})
-			)
+			).raw
 		);
 		expect(recoveryWire).toStrictEqual({
 			version: 1,

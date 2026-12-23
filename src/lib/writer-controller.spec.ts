@@ -268,7 +268,7 @@ function recoveryBytes(id = 'other', text = 'other work', counter = 1): string {
 			revision: counter,
 			baselineHash: 'text hash'
 		})
-	);
+	).raw;
 }
 
 describe('workspace controller document actions (controlled capabilities)', () => {
@@ -416,7 +416,7 @@ describe('workspace controller document actions (controlled capabilities)', () =
 		expect(f.controller.getView().work.manuscript.text).toBe('draft');
 		expect(f.download).toHaveBeenCalledTimes(2);
 		expect(f.remove).not.toHaveBeenCalled();
-		await f.answer('replacement', 'cancel');
+		await f.answer('replacement', null);
 		expect(await replacing).toEqual({ kind: 'cancelled', stage: 'replacement' });
 		expect(f.raw).toContain('draft');
 	});
@@ -944,7 +944,7 @@ describe('fallback input and interrupted preparation ownership', () => {
 		await vi.waitUntil(() => f.pending.some((dialog) => dialog.request.kind === 'replacement'));
 		expect(f.controller.getView().dirty).toBe(true);
 		expect(f.controller.getView().work.manuscript.text).toBe('later');
-		await f.answer('replacement', 'cancel');
+		await f.answer('replacement', null);
 		expect(await replacing).toEqual({ kind: 'cancelled', stage: 'replacement' });
 	});
 });

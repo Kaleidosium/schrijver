@@ -47,6 +47,8 @@
 			node.toggleAttribute('data-overflowing', node.scrollHeight > node.clientHeight + 1);
 			node.style.setProperty('--dialog-footer-size', `${foot.offsetHeight}px`);
 		};
+		// The observer first reports a frame later, and Tab can come before that.
+		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(node);
 		for (const child of node.children) {

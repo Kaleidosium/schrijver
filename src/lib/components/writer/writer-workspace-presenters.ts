@@ -78,10 +78,9 @@ export function formatWorkspaceStatus(
 		} Your current work is retained; retry saving when ready.`;
 	}
 
-	// recovery.issue is set only together with access "unavailable", so that branch covers it.
 	const recoveryProblem =
 		writer?.recovery.access === 'unavailable'
-			? `Recovery unavailable. ${sentence(writer.recovery.issue?.message ?? 'Storage could not be accessed.')} Editing and ${pickerAvailable ? 'file saving' : 'downloads'} remain available.`
+			? `Recovery unavailable. ${sentence(writer.recovery.issue.message)} Editing and ${pickerAvailable ? 'file saving' : 'downloads'} remain available.`
 			: writer?.recovery.observed?.kind === 'unreadable'
 				? `Unreadable recovery is retained. ${writer.recovery.observed.message}`
 				: writer?.recovery.permission === 'choice-required' &&
@@ -130,7 +129,7 @@ export function computeDockedNoteTops(
 	entries: readonly DockedNoteAnchor[],
 	defaultStride = DEFAULT_NOTE_CARD_STRIDE
 ): Record<string, number> {
-	const ordered = [...entries].sort((left, right) => left.pos - right.pos);
+	const ordered = entries.toSorted((left, right) => left.pos - right.pos);
 	const next: Record<string, number> = {};
 	let previousBottom = 0;
 

@@ -143,13 +143,25 @@ describe('v1 wire codec', () => {
 	it('encodes accepted recovery snapshots as v1 and restores the same manuscript', () => {
 		const encoded = Result.getOrThrow(
 			encodeRecovery(accepted(), { ...snapshot, context: { ...context, activeNoteId: 'note' } })
-		);
+		).raw;
 		const restored = Result.getOrThrow(decodeRecovery(encoded));
 		expect(restored?.manuscript).toEqual(accepted());
 		expect(restored?.context.activeNoteId).toBe('note');
 		expect(encoded).toContain('"version":1');
 		expect(encoded).not.toContain('"kind"');
 		expect(Result.isFailure(encodeRecovery(accepted(), { ...snapshot, revision: -1 }))).toBe(true);
+	});
+
+	it('returns the record that decoding its bytes yields, with navigation normalized', () => {
+		const { raw, record } = Result.getOrThrow(
+			encodeRecovery(accepted(), {
+				...snapshot,
+				baselineHash: 'hash',
+				context: { ...context, anchor: 999, head: NaN, scrollTop: -1, activeNoteId: 'gone' }
+			})
+		);
+		expect(Result.getOrThrow(decodeRecovery(raw))).toEqual(record);
+		expect(record.context).toEqual({ ...context, anchor: text.length });
 	});
 
 	it('normalizes overflowed numeric navigation but rejects overflowed anchors/revisions', () => {
@@ -219,6 +231,16 @@ describe('immutable manuscript operations', () => {
 			editText(manuscript, 'new ' + text, [{ id: 'historical', from: 33, to: 48 }])
 		);
 		expect(moved.notes[1]?.selection).toMatchObject({ from: 33, to: 48, quote: 'repeated phrase' });
+		expect(moved.notes[0]).toBe(manuscript.notes[0]);
+		const appended = Result.getOrThrow(
+			editText(moved, `new ${text} More text, well past the annotation’s context.`, [
+				{ id: 'historical', from: 33, to: 48 }
+			])
+		);
+		const extended = Result.getOrThrow(
+			editText(appended, `${appended.text}!`, [{ id: 'historical', from: 33, to: 48 }])
+		);
+		expect(extended.notes[1]).toBe(appended.notes[1]);
 		expect(moved.notes[1]?.updatedAt).toBe('2026-01-04T00:00:00.000Z');
 		expect(moved.notes[2]?.selection).toEqual(manuscript.notes[2]?.selection);
 		const collapsed = Result.getOrThrow(

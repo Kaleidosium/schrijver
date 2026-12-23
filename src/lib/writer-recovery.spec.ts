@@ -42,7 +42,7 @@ const raw = (identity = 'other', counter = 41, text = 'other copy') =>
 			updatedAt: now,
 			revision: counter
 		})
-	);
+	).raw;
 const empty = () => observeRecovery(startRecovery(), null);
 const writePlan = (recovery = empty(), current = work()) => {
 	const decision = Result.getOrThrow(

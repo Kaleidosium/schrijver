@@ -11,6 +11,7 @@ import {
 	recoveredWork,
 	type PersistenceIssue,
 	type PersistenceWork,
+	type RecoveredWork,
 	type WorkVersion
 } from './writer-persistence';
 
@@ -26,14 +27,19 @@ interface Checkpoint {
 }
 
 const recoveryBrand = Symbol('RecoveryState');
-export interface RecoveryState {
+type RecoveryAccess =
+	| { readonly access: 'unchecked'; readonly observed: null; readonly issue: null }
+	| { readonly access: 'available'; readonly observed: RecoveryObservation; readonly issue: null }
+	| {
+			readonly access: 'unavailable';
+			readonly observed: RecoveryObservation | null;
+			readonly issue: PersistenceIssue;
+	  };
+export type RecoveryState = RecoveryAccess & {
 	readonly [recoveryBrand]: true;
-	readonly access: 'unchecked' | 'available' | 'unavailable';
-	readonly observed: RecoveryObservation | null;
 	readonly permission: 'automatic' | 'choice-required';
 	readonly checkpoint: Checkpoint | null;
-	readonly issue: PersistenceIssue | null;
-}
+};
 
 export function startRecovery(): RecoveryState {
 	return Object.freeze({
@@ -49,7 +55,12 @@ export function startRecovery(): RecoveryState {
 export function observeRecovery(current: RecoveryState, raw: string | null): RecoveryState {
 	// Compare the complete observed bytes, including equal/lower counters and identity changes.
 	if (current.observed !== null && current.observed.raw === raw) {
-		return Object.freeze({ ...current, access: 'available', issue: null });
+		return Object.freeze({
+			...current,
+			access: 'available',
+			observed: current.observed,
+			issue: null
+		});
 	}
 	const decoded = decodeRecovery(raw);
 	const observed: RecoveryObservation =
@@ -93,7 +104,7 @@ export function recoveryFreshness(
 		return 'unavailable';
 	}
 	const observed = current.observed;
-	if (!observed || observed.kind === 'unreadable') {
+	if (observed.kind === 'unreadable') {
 		return 'blocked';
 	}
 	if (observed.kind === 'absent') {
@@ -125,10 +136,9 @@ export function restoreOtherCopy(
 	actualRaw: string | null,
 	sessionId: string,
 	editRevision: number
-): Result.Result<PersistenceWork, PersistenceIssue> {
+): Result.Result<RecoveredWork, PersistenceIssue> {
 	if (
 		current.access !== 'available' ||
-		!current.observed ||
 		current.observed.raw !== actualRaw ||
 		current.observed.kind !== 'readable'
 	) {
@@ -147,6 +157,7 @@ export interface RecoveryWrite {
 	readonly [writeBrand]: true;
 	readonly expectedRaw: string | null;
 	readonly raw: string;
+	readonly record: Recovery;
 	readonly version: WorkVersion;
 	readonly counter: number;
 }
@@ -172,7 +183,7 @@ export function planRecoveryWrite(
 	}
 	const reconciled = observeRecovery(current, actualRaw);
 	const observed = reconciled.observed;
-	const changed = current.observed?.raw !== actualRaw;
+	const changed = current.observed.raw !== actualRaw;
 	const permitted =
 		!changed &&
 		observed &&
@@ -184,15 +195,19 @@ export function planRecoveryWrite(
 	if (!permitted) {
 		return Result.succeed(Object.freeze({ kind: 'paused', state: reconciled }));
 	}
-	const raw = encodeRecovery(work.manuscript, {
+	const encoded = encodeRecovery(work.manuscript, {
 		fileName: input.fileName,
 		context: input.context,
 		updatedAt: input.now,
 		revision: input.checkpointCounter,
 		...(work.original.kind !== 'unknown' ? { baselineHash: work.original.markdown } : {})
 	});
-	if (Result.isFailure(raw)) {
-		return Result.fail({ kind: 'expected', reason: 'invalid-input', message: raw.failure.message });
+	if (Result.isFailure(encoded)) {
+		return Result.fail({
+			kind: 'expected',
+			reason: 'invalid-input',
+			message: encoded.failure.message
+		});
 	}
 	return Result.succeed(
 		Object.freeze({
@@ -201,7 +216,8 @@ export function planRecoveryWrite(
 			plan: Object.freeze({
 				[writeBrand]: true as const,
 				expectedRaw: actualRaw,
-				raw: raw.success,
+				raw: encoded.success.raw,
+				record: encoded.success.record,
 				version: Object.freeze({
 					sessionId: work.sessionId,
 					manuscript: work.manuscript,
@@ -222,16 +238,16 @@ export function completeRecoveryWrite(
 	plan: RecoveryWrite,
 	result: RecoveryMutationResult
 ): RecoveryState {
-	if (current.access !== 'available' || current.observed?.raw !== plan.expectedRaw) {
+	if (current.access !== 'available' || current.observed.raw !== plan.expectedRaw) {
 		return current;
 	}
 	if (result.kind === 'failed') {
 		// Even a transient error requires a new read before another automatic write.
 		return recoveryUnavailable(current, result.issue);
 	}
-	const next = observeRecovery(current, plan.raw);
 	return Object.freeze({
-		...next,
+		...current,
+		observed: Object.freeze({ kind: 'readable', raw: plan.raw, record: plan.record }),
 		permission: 'automatic',
 		checkpoint: Object.freeze({
 			raw: plan.raw,
@@ -259,7 +275,7 @@ export function planRecoveryCleanup(
 	const observed = current.observed;
 	if (
 		current.access !== 'available' ||
-		!observed ||
+		observed === null ||
 		observed.raw === null ||
 		observed.raw !== actualRaw
 	) {
@@ -294,7 +310,7 @@ export function completeRecoveryCleanup(
 	plan: RecoveryCleanup,
 	result: RecoveryMutationResult
 ): RecoveryState {
-	if (current.access !== 'available' || current.observed?.raw !== plan.expectedRaw) {
+	if (current.access !== 'available' || current.observed.raw !== plan.expectedRaw) {
 		return current;
 	}
 	if (result.kind === 'failed') {

@@ -3,6 +3,7 @@ import {
 	EditorState,
 	RangeSetBuilder,
 	StateEffect,
+	type StateEffectType,
 	StateField,
 	type Extension,
 	type Transaction,
@@ -18,46 +19,29 @@ import {
 import {
 	planHemingwayTransaction,
 	projectFocusRanges,
+	resolvedAnnotationPassages,
 	type FocusScope,
 	type PartOfSpeech,
 	type SyntaxRange
 } from '#lib/writer-editor-rules.js';
-import { resolveTextSelector, type WriterNote } from '#lib/writer-manuscript.js';
-import {
-	activeParagraphRange,
-	activeSentenceRange,
-	type SentenceSegmentation,
-	type TextRange
-} from '#lib/writing.js';
-import type { ToolStatus } from './writer-types';
+import type { WriterNote } from '#lib/writer-manuscript.js';
+import { activeParagraphRange, activeSentenceRange, type TextRange } from '#lib/writing.js';
+import type { ToolAnalysis } from './writer-analysis.svelte';
+
+/** A setting the workspace owns, mirrored in the editor state through its one effect. */
+function settingField<Value>(setting: StateEffectType<Value>, initial: Value): StateField<Value> {
+	return StateField.define({
+		create: () => initial,
+		update: (value, transaction) =>
+			transaction.effects.find((effect) => effect.is(setting))?.value ?? value
+	});
+}
 
 export const setFocusScope = StateEffect.define<FocusScope>();
-export const focusScopeField = StateField.define<FocusScope>({
-	create: () => 'all',
-	update(value, transaction) {
-		for (const effect of transaction.effects) {
-			if (effect.is(setFocusScope)) {
-				return effect.value;
-			}
-		}
-
-		return value;
-	}
-});
+export const focusScopeField = settingField(setFocusScope, 'all');
 
 export const setTypewriterMode = StateEffect.define<boolean>();
-export const typewriterModeField = StateField.define<boolean>({
-	create: () => false,
-	update(value, transaction) {
-		for (const effect of transaction.effects) {
-			if (effect.is(setTypewriterMode)) {
-				return effect.value;
-			}
-		}
-
-		return value;
-	}
-});
+export const typewriterModeField = settingField(setTypewriterMode, false);
 
 export const typewriterAttributes = EditorView.editorAttributes.compute(
 	[typewriterModeField],
@@ -65,32 +49,10 @@ export const typewriterAttributes = EditorView.editorAttributes.compute(
 );
 
 export const setHemingwayMode = StateEffect.define<boolean>();
-export const hemingwayModeField = StateField.define<boolean>({
-	create: () => false,
-	update(value, transaction) {
-		for (const effect of transaction.effects) {
-			if (effect.is(setHemingwayMode)) {
-				return effect.value;
-			}
-		}
-
-		return value;
-	}
-});
+export const hemingwayModeField = settingField(setHemingwayMode, false);
 
 export const setSyntaxMode = StateEffect.define<boolean>();
-export const syntaxModeField = StateField.define<boolean>({
-	create: () => false,
-	update(value, transaction) {
-		for (const effect of transaction.effects) {
-			if (effect.is(setSyntaxMode)) {
-				return effect.value;
-			}
-		}
-
-		return value;
-	}
-});
+export const syntaxModeField = settingField(setSyntaxMode, false);
 
 export const refreshNotes = StateEffect.define<void>();
 
@@ -186,7 +148,12 @@ export const headingMarkPlugin = ViewPlugin.fromClass(
 		}
 
 		update(update: ViewUpdate): void {
-			if (update.docChanged || update.viewportChanged) {
+			// Long manuscripts are parsed in the background, after the first draw.
+			if (
+				update.docChanged ||
+				update.viewportChanged ||
+				syntaxTree(update.startState) !== syntaxTree(update.state)
+			) {
 				this.decorations = buildHeadingDecorations(update.view);
 			}
 		}
@@ -198,24 +165,12 @@ export const headingMarkPlugin = ViewPlugin.fromClass(
 
 export interface WorkspaceEditorExtensionCallbacks {
 	readonly isLoadingManuscript: () => boolean;
-	readonly sentenceSegmentation: SentenceSegmentation;
-	readonly getSyntaxState: () => {
-		readonly status: ToolStatus;
-		readonly text: string;
-		readonly ranges: readonly SyntaxRange[];
-	};
+	readonly sentenceSegmenter: Intl.Segmenter;
+	readonly getSyntax: () => ToolAnalysis<SyntaxRange>;
 	readonly getNotes: () => readonly WriterNote[];
 	readonly getActiveNoteId: () => string | undefined;
 	readonly onActivateNote: (id: string) => void;
 	readonly onScheduleNotePositions: () => void;
-}
-
-export function noteRangeForState(note: WriterNote, state: EditorState): TextRange | undefined {
-	if (!note.selection) {
-		return undefined;
-	}
-
-	return resolveTextSelector(note.selection, state.doc.toString());
 }
 
 export function createWorkspaceEditorExtensions(
@@ -268,7 +223,7 @@ export function createWorkspaceEditorExtensions(
 		const active: TextRange =
 			scope === 'paragraph'
 				? paragraph
-				: activeSentenceRange(text, view.state.selection.main.head, callbacks.sentenceSegmentation);
+				: activeSentenceRange(text, view.state.selection.main.head, callbacks.sentenceSegmenter);
 		const builder = new RangeSetBuilder<Decoration>();
 
 		for (const range of projectFocusRanges(text.length, paragraph, active, scope)) {
@@ -302,11 +257,11 @@ export function createWorkspaceEditorExtensions(
 	);
 
 	function buildSyntaxDecorations(view: EditorView): DecorationSet {
-		const syntax = callbacks.getSyntaxState();
+		const syntax = callbacks.getSyntax();
 		if (
 			!view.state.field(syntaxModeField) ||
-			syntax.status.kind !== 'ready' ||
-			syntax.text !== view.state.doc.toString()
+			syntax.kind !== 'ready' ||
+			!syntax.doc.eq(view.state.doc)
 		) {
 			return Decoration.none;
 		}
@@ -345,24 +300,17 @@ export function createWorkspaceEditorExtensions(
 	function buildNoteDecorations(view: EditorView): DecorationSet {
 		const builder = new RangeSetBuilder<Decoration>();
 		const activeNoteId = callbacks.getActiveNoteId();
-		const ranges = callbacks
-			.getNotes()
-			.filter((note) => !note.resolved)
-			.map((note) => ({
-				note,
-				range: noteRangeForState(note, view.state)
-			}))
-			.filter((item): item is { note: WriterNote; range: TextRange } => Boolean(item.range))
-			.sort((left, right) => left.range.from - right.range.from);
+		const openNotes = callbacks.getNotes().filter((note) => !note.resolved);
+		const passages = resolvedAnnotationPassages(openNotes, view.state.doc.toString());
 
-		for (const { note, range } of ranges) {
+		for (const { id, from, to } of passages.sort((left, right) => left.from - right.from)) {
 			builder.add(
-				range.from,
-				range.to,
+				from,
+				to,
 				Decoration.mark({
-					attributes: { 'data-writer-note-id': note.id },
+					attributes: { 'data-writer-note-id': id },
 					class:
-						note.id === activeNoteId
+						id === activeNoteId
 							? 'cm-writer-note-anchor cm-writer-note-anchor-active'
 							: 'cm-writer-note-anchor'
 				})

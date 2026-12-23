@@ -219,6 +219,21 @@ describe('browser adapter contracts', () => {
 		expect(revoke).toHaveBeenCalledTimes(1);
 	});
 
+	it('refuses answers the dialog does not offer and keeps it open', async () => {
+		const dialogs = createWriterDialogs();
+		const candidates = [{ name: 'a.md', modifiedAt: 1 }];
+		const answers = [
+			dialogs.ask({ kind: 'replacement', intent: 'open' }),
+			dialogs.ask({ kind: 'manuscript', candidates })
+		];
+		expect(dialogs.answer(1, 'use-disk')).toBe(false);
+		expect(dialogs.answer(2, 'b.md')).toBe(false);
+		expect(dialogs.answer(1, 'discard')).toBe(true);
+		expect(dialogs.answer(2, 'a.md')).toBe(true);
+		expect(dialogs.answer(2, 'a.md')).toBe(false);
+		expect(await Promise.all(answers)).toEqual(['discard', 'a.md']);
+	});
+
 	it('settles all pending typed dialog requests on teardown, without overwritten resolvers', async () => {
 		const dialogs = createWriterDialogs();
 		const prompts = [

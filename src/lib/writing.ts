@@ -7,26 +7,9 @@ export interface TextRange {
 	readonly to: number;
 }
 
-export interface SentenceSegmentation {
-	readonly locale: string;
-	readonly granularity: 'sentence';
-}
-
-const sentenceSegmenters = new Map<string, Intl.Segmenter>();
-
-function sentenceSegmenterFor(segmentation: SentenceSegmentation): Intl.Segmenter {
-	let segmenter = sentenceSegmenters.get(segmentation.locale);
-	if (!segmenter) {
-		segmenter = new Intl.Segmenter(segmentation.locale, segmentation);
-		sentenceSegmenters.set(segmentation.locale, segmenter);
-	}
-	return segmenter;
-}
-
-// Resolve the existing runtime locale once at the adapter's analysis seam.
-export function resolveSentenceSegmentation(): SentenceSegmentation {
-	const { locale } = new Intl.Segmenter(undefined, { granularity: 'sentence' }).resolvedOptions();
-	return { locale, granularity: 'sentence' };
+/** The runtime's own locale, resolved once by the adapter that owns the segmenter. */
+export function createSentenceSegmenter(): Intl.Segmenter {
+	return new Intl.Segmenter(undefined, { granularity: 'sentence' });
 }
 
 export interface TaskStats {
@@ -53,230 +36,197 @@ export interface SelectionStats {
 	readonly sentences: number;
 }
 
+function isAsciiAlphanumeric(unit: number): boolean {
+	return (unit >= 48 && unit <= 57) || (unit >= 65 && unit <= 90) || (unit >= 97 && unit <= 122);
+}
+
+// Counts `[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*` on every keystroke, so it allocates no matches.
 function countWordsFromProse(prose: string): number {
-	return prose.match(/[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*/g)?.length ?? 0;
+	let count = 0;
+	// Whether a letter here would continue the word: after a letter, or one joiner past it.
+	let inWord = false;
+	let joined = false;
+	for (let index = 0; index < prose.length; index += 1) {
+		const unit = prose.charCodeAt(index);
+		if (isAsciiAlphanumeric(unit)) {
+			if (!inWord && !joined) {
+				count += 1;
+			}
+			inWord = true;
+			joined = false;
+		} else {
+			joined = inWord && (unit === 39 || unit === 45);
+			inWord = false;
+		}
+	}
+	return count;
 }
 
 export function countWords(markdown: string): number {
 	return countWordsFromProse(maskMarkdownForProse(markdown));
 }
 
-export function maskMarkdownForProse(markdown: string): string {
-	const chars = markdown.split('');
-	const lines = lineRanges(markdown);
-	let codeFence: { mark: string; length: number } | undefined;
-
-	const maskRange = (from: number, to: number) => {
-		for (let index = from; index < to; index += 1) {
-			if (chars[index] !== '\n') {
-				chars[index] = ' ';
-			}
-		}
-	};
-
-	for (const line of lines) {
-		const fence = /^(?: {0,3})(`{3,}|~{3,})/.exec(line.text);
-
-		if (fence) {
-			const marker = fence[1];
-
-			if (!marker) {
-				continue;
-			}
-
-			maskRange(line.from, line.to);
-
-			const mark = marker.charAt(0);
-
-			if (!codeFence) {
-				codeFence = { mark, length: marker.length };
-			} else if (codeFence.mark === mark && marker.length >= codeFence.length) {
-				codeFence = undefined;
-			}
-
-			continue;
-		}
-
-		if (codeFence) {
-			maskRange(line.from, line.to);
-			continue;
-		}
-
-		const horizontalRule = /^(?: {0,3})([-*_])(?:\s*\1){2,}\s*$/.exec(line.text);
-
-		if (horizontalRule) {
-			maskRange(line.from, line.to);
-			continue;
-		}
-
-		const heading = /^(?: {0,3})#{1,6}\s+/.exec(line.text);
-
-		if (heading) {
-			maskRange(line.from, line.from + heading[0].length);
-		}
-
-		const blockquote = /^(?: {0,3})>\s?/.exec(line.text);
-
-		if (blockquote) {
-			maskRange(line.from, line.from + blockquote[0].length);
-		}
-
-		const list = /^(\s*)(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/.exec(line.text);
-
-		if (list) {
-			const indent = list[1] ?? '';
-			maskRange(line.from + indent.length, line.from + list[0].length);
-		}
-
-		const footnoteDef = /^(?: {0,3})\[\^[^\]\n]+\]:\s*/.exec(line.text);
-
-		if (footnoteDef) {
-			maskRange(line.from, line.from + footnoteDef[0].length);
-		}
-	}
-
-	maskPattern(chars, markdown, /`+[^`\n]+`+/g);
-
-	for (const match of markdown.matchAll(/!?\[[^\]\n]*]\([^)\n]*\)/g)) {
-		const text = match[0];
-		const from = match.index;
-
-		if (text.startsWith('!')) {
-			maskRange(from, from + text.length);
-			continue;
-		}
-
-		const closeLabel = text.indexOf(']');
-
-		maskRange(from, from + 1);
-		maskRange(from + closeLabel, from + text.length);
-	}
-
-	maskPattern(chars, markdown, /\[\^[^\]\n]+\]/g);
-	maskPattern(chars, markdown, /https?:\/\/[^\s)]+/g);
-	maskPattern(chars, markdown, /[*_~]/g);
-
-	return chars.join('');
+interface CodeFence {
+	readonly mark: string;
+	readonly length: number;
 }
 
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+// Every block marker below starts with one of these, so plain prose lines skip all of them.
+const BLOCK_MARKER_LINE = /^\s*[-+*_`~#>[\d]/;
+
+function nextFence(open: CodeFence | undefined, marker: string): CodeFence | undefined {
+	const mark = marker.charAt(0);
+	if (!open) {
+		return { mark, length: marker.length };
+	}
+	return open.mark === mark && marker.length >= open.length ? undefined : open;
+}
+
+export function maskMarkdownForProse(markdown: string): string {
+	return maskFrom(markdown, undefined);
+}
+
+// Every pattern stays within one line, so any run of whole lines can be masked alone, given
+// the code fence that is open where it starts.
+function maskFrom(markdown: string, openFence: CodeFence | undefined): string {
+	const units = new Uint16Array(markdown.length);
+	for (let index = 0; index < units.length; index += 1) {
+		units[index] = markdown.charCodeAt(index);
+	}
+	const mask = (from: number, length: number): void => {
+		units.fill(32, from, from + length);
+	};
+	const maskPattern = (pattern: RegExp): void => {
+		for (const match of markdown.matchAll(pattern)) {
+			mask(match.index, match[0].length);
+		}
+	};
+	let codeFence = openFence;
+
+	for (let from = 0, to = 0; from <= markdown.length; from = to + 1) {
+		const newline = markdown.indexOf('\n', from);
+		to = newline === -1 ? markdown.length : newline;
+		const line = markdown.slice(from, to);
+		const isMarked = BLOCK_MARKER_LINE.test(line);
+
+		const fence = isMarked ? FENCE_LINE.exec(line)?.[1] : undefined;
+		if (fence) {
+			mask(from, line.length);
+			codeFence = nextFence(codeFence, fence);
+			continue;
+		}
+		if (codeFence || (isMarked && /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line))) {
+			mask(from, line.length);
+			continue;
+		}
+		if (!isMarked) {
+			continue;
+		}
+
+		mask(from, /^ {0,3}#{1,6}\s+/.exec(line)?.[0].length ?? 0);
+		mask(from, /^ {0,3}>\s?/.exec(line)?.[0].length ?? 0);
+		const list = /^(\s*)((?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/.exec(line);
+		mask(from + (list?.[1]?.length ?? 0), list?.[2]?.length ?? 0);
+		mask(from, /^ {0,3}\[\^[^\]\n]+\]:\s*/.exec(line)?.[0].length ?? 0);
+	}
+
+	maskPattern(/`+[^`\n]+`+/g);
+	for (const match of markdown.matchAll(/!?\[[^\]\n]*]\([^)\n]*\)/g)) {
+		const [text] = match;
+		if (text.startsWith('!')) {
+			mask(match.index, text.length);
+			continue;
+		}
+		const closeLabel = text.indexOf(']');
+		mask(match.index, 1);
+		mask(match.index + closeLabel, text.length - closeLabel);
+	}
+	maskPattern(/\[\^[^\]\n]+\]/g);
+	maskPattern(/https?:\/\/[^\s)]+/g);
+	maskPattern(/[*_~]/g);
+
+	// One code unit in, one out: offsets in the prose are offsets in the manuscript.
+	return new TextDecoder('utf-16le', { ignoreBOM: true }).decode(units);
+}
+
+function lineAt(text: string, position: number): TextRange {
+	const newline = text.indexOf('\n', position);
+	return {
+		from: position === 0 ? 0 : text.lastIndexOf('\n', position - 1) + 1,
+		to: newline === -1 ? text.length : newline
+	};
+}
+
+// Walks outward from the cursor, so its cost follows the paragraph, not the manuscript.
 export function activeParagraphRange(markdown: string, cursor: number): TextRange {
-	if (markdown.length === 0) {
-		return { from: 0, to: 0 };
+	const isBlank = (line: TextRange): boolean => !markdown.slice(line.from, line.to).trim();
+	let { from, to } = lineAt(markdown, Math.min(Math.max(cursor, 0), markdown.length));
+	if (isBlank({ from, to })) {
+		return { from, to };
 	}
-
-	const position = Math.min(Math.max(cursor, 0), markdown.length);
-	const lines = lineRanges(markdown);
-	const currentIndex = lines.findIndex((line) => position <= line.to);
-	const index = currentIndex === -1 ? lines.length - 1 : currentIndex;
-	const currentLine = lines[index];
-
-	if (!currentLine) {
-		return { from: 0, to: 0 };
-	}
-
-	if (/^\s*$/.test(currentLine.text)) {
-		return { from: currentLine.from, to: currentLine.to };
-	}
-
-	let first = index;
-	let last = index;
-
-	while (first > 0) {
-		const previousLine = lines[first - 1];
-
-		if (!previousLine || /^\s*$/.test(previousLine.text)) {
+	while (from > 0) {
+		const previous = lineAt(markdown, from - 1);
+		if (isBlank(previous)) {
 			break;
 		}
-
-		first -= 1;
+		from = previous.from;
 	}
-
-	while (last < lines.length - 1) {
-		const nextLine = lines[last + 1];
-
-		if (!nextLine || /^\s*$/.test(nextLine.text)) {
+	while (to < markdown.length) {
+		const next = lineAt(markdown, to + 1);
+		if (isBlank(next)) {
 			break;
 		}
-
-		last += 1;
+		to = next.to;
 	}
+	return { from, to };
+}
 
-	return { from: lines[first]?.from ?? 0, to: lines[last]?.to ?? markdown.length };
+function openFenceAt(markdown: string, position: number): CodeFence | undefined {
+	let open: CodeFence | undefined;
+	for (const match of markdown.slice(0, position).matchAll(/(?:^|\n) {0,3}(`{3,}|~{3,})/g)) {
+		if (match[1]) {
+			open = nextFence(open, match[1]);
+		}
+	}
+	return open;
 }
 
 export function activeSentenceRange(
 	markdown: string,
 	cursor: number,
-	segmentation: SentenceSegmentation
+	segmenter: Intl.Segmenter
 ): TextRange {
-	if (markdown.length === 0) {
-		return { from: 0, to: 0 };
-	}
-
 	const paragraph = activeParagraphRange(markdown, cursor);
-	const hasEarlierFence =
-		paragraph.from > 0 && /(?:^|\n) {0,3}(?:`{3,}|~{3,})/.test(markdown.slice(0, paragraph.from));
-	const paragraphProse = hasEarlierFence
-		? maskMarkdownForProse(markdown).slice(paragraph.from, paragraph.to)
-		: maskMarkdownForProse(markdown.slice(paragraph.from, paragraph.to));
+	const prose = maskFrom(
+		markdown.slice(paragraph.from, paragraph.to),
+		openFenceAt(markdown, paragraph.from)
+	);
 	const position = Math.min(Math.max(cursor, paragraph.from), paragraph.to);
-	let lastSentence = paragraph;
+	let sentence = paragraph;
 
-	for (const segment of sentenceSegmenterFor(segmentation).segment(paragraphProse)) {
-		const segmentFrom = paragraph.from + segment.index;
-		const segmentTo = segmentFrom + segment.segment.length;
-		let localFrom = segment.index;
-		let localTo = segment.index + segment.segment.length;
-
-		while (localFrom < localTo && /\s/.test(paragraphProse.charAt(localFrom))) {
-			localFrom += 1;
-		}
-
-		while (localTo > localFrom && /\s/.test(paragraphProse.charAt(localTo - 1))) {
-			localTo -= 1;
-		}
-
-		if (localFrom === localTo) {
+	for (const { index, segment } of segmenter.segment(prose)) {
+		const trimmed = segment.trim();
+		if (!trimmed) {
 			continue;
 		}
-
-		lastSentence = { from: paragraph.from + localFrom, to: paragraph.from + localTo };
-
-		if (position < segmentTo || segmentTo === paragraph.to) {
-			return lastSentence;
+		const from = paragraph.from + index + segment.indexOf(trimmed);
+		sentence = { from, to: from + trimmed.length };
+		if (position < paragraph.from + index + segment.length) {
+			break;
 		}
 	}
 
-	return lastSentence;
-}
-
-function maskPattern(chars: string[], text: string, pattern: RegExp): void {
-	for (const match of text.matchAll(pattern)) {
-		for (let i = match.index; i < match.index + match[0].length; i += 1) {
-			if (chars[i] !== '\n') {
-				chars[i] = ' ';
-			}
-		}
-	}
-}
-
-function lineRanges(text: string): Array<TextRange & { text: string }> {
-	let from = 0;
-	return text.split('\n').map((line) => {
-		const range = { from, to: from + line.length, text: line };
-		from = range.to + 1;
-		return range;
-	});
+	return sentence;
 }
 
 export const countCharacters = (markdown: string): number => markdown.length;
 export const countCharactersWithoutSpaces = (markdown: string): number =>
 	markdown.replace(/\s/g, '').length;
 
-function countSentencesFromProse(prose: string, segmentation: SentenceSegmentation): number {
+function countSentencesFromProse(prose: string, segmenter: Intl.Segmenter): number {
 	const paragraphs = prose.split(/\n\s*\n/);
 	let count = 0;
-	const segmenter = sentenceSegmenterFor(segmentation);
 
 	for (const paragraph of paragraphs) {
 		const trimmed = paragraph.trim();
@@ -295,8 +245,8 @@ function countSentencesFromProse(prose: string, segmentation: SentenceSegmentati
 	return count;
 }
 
-export function countSentences(markdown: string, segmentation: SentenceSegmentation): number {
-	return countSentencesFromProse(maskMarkdownForProse(markdown), segmentation);
+export function countSentences(markdown: string, segmenter: Intl.Segmenter): number {
+	return countSentencesFromProse(maskMarkdownForProse(markdown), segmenter);
 }
 
 function countParagraphsFromProse(prose: string): number {
@@ -355,13 +305,13 @@ export function estimateReadingTime(markdown: string): {
 
 export function calculateManuscriptStats(
 	markdown: string,
-	segmentation: SentenceSegmentation
+	segmenter: Intl.Segmenter
 ): ManuscriptStats {
 	const prose = maskMarkdownForProse(markdown);
 	const words = countWordsFromProse(prose);
 	const characters = countCharacters(markdown);
 	const charactersWithoutSpaces = countCharactersWithoutSpaces(markdown);
-	const sentences = countSentencesFromProse(prose, segmentation);
+	const sentences = countSentencesFromProse(prose, segmenter);
 	const paragraphs = countParagraphsFromProse(prose);
 	const reading = estimateReadingTimeFromProse(prose);
 	const tasks = countTasks(markdown);
@@ -380,13 +330,13 @@ export function calculateManuscriptStats(
 
 export function calculateSelectionStats(
 	selectedText: string,
-	segmentation: SentenceSegmentation
+	segmenter: Intl.Segmenter
 ): SelectionStats {
 	const prose = maskMarkdownForProse(selectedText);
 	const words = countWordsFromProse(prose);
 	const characters = countCharacters(selectedText);
 	const charactersWithoutSpaces = countCharactersWithoutSpaces(selectedText);
-	const sentences = countSentencesFromProse(prose, segmentation);
+	const sentences = countSentencesFromProse(prose, segmenter);
 
 	return {
 		words,

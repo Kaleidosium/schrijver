@@ -43,6 +43,10 @@ export interface PersistenceWork extends WorkVersion {
 	readonly recoveredFrom: { readonly record: Recovery; readonly revision: number } | null;
 }
 
+export interface RecoveredWork extends PersistenceWork {
+	readonly recoveredFrom: NonNullable<PersistenceWork['recoveredFrom']>;
+}
+
 const stateBrand = Symbol('PersistenceState');
 export interface PersistenceState {
 	readonly [stateBrand]: true;
@@ -178,7 +182,7 @@ export function recoveredWork(
 	sessionId: string,
 	editRevision: number,
 	knownOriginal?: KnownOriginal
-): Result.Result<PersistenceWork, PersistenceIssue> {
+): Result.Result<RecoveredWork, PersistenceIssue> {
 	if (knownOriginal && knownOriginal.manuscriptId !== recovery.manuscript.id) {
 		return invalid('Original file evidence must belong to the recovered manuscript.');
 	}
@@ -330,8 +334,7 @@ export function completeSave(
 
 export function finishPreparation(
 	current: PersistenceState,
-	actionId: string,
-	_outcome: Extract<SaveOutcome, { kind: 'cancelled' | 'failed' }>
+	actionId: string
 ): { readonly kind: 'applied' | 'stale'; readonly state: PersistenceState } {
 	const action = current.action;
 	// Once writing begins, interruption must retain the write stage through completeSave.

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { clipboardPlanIsCurrent, type ClipboardContext } from './writer-clipboard';
+import {
+	clipboardPlanIsCurrent,
+	formatClipboardStatus,
+	type ClipboardContext,
+	type ClipboardStatus
+} from './writer-clipboard';
 
 describe('captured clipboard mutation', () => {
 	const captured: ClipboardContext = {
@@ -35,5 +40,28 @@ describe('captured clipboard mutation', () => {
 			expect(clipboardPlanIsCurrent(captured, changed)).toBe(false);
 		}
 		expect(clipboardPlanIsCurrent({ ...captured, editable: false }, captured)).toBe(false);
+	});
+});
+
+describe('formatClipboardStatus', () => {
+	it.each<[ClipboardStatus, string, string, boolean]>([
+		[{ kind: 'idle' }, '', '', false],
+		[{ kind: 'working', operation: 'paste' }, 'Reading clipboard…', 'Reading…', false],
+		[{ kind: 'done', operation: 'cut' }, 'Cut.', '', false],
+		// A reason that reads like another status stays a failure.
+		[
+			{ kind: 'failed', operation: 'copy', reason: 'context changed' },
+			'Copy failed: context changed',
+			'Failed',
+			true
+		],
+		[
+			{ kind: 'cancelled', operation: 'cut', copied: true },
+			'Copied; deletion cancelled because the editing context changed.',
+			'Cancelled',
+			true
+		]
+	])('formats %j', (status, message, label, needsAttention) => {
+		expect(formatClipboardStatus(status)).toEqual({ message, label, needsAttention });
 	});
 });

@@ -16,8 +16,8 @@ describe('writer document helpers', () => {
 		const text = '# One\n\nParagraph.\n\n## Two *words*\n\n> Quoted paragraph';
 
 		expect(outlineItems(text, markdownLanguage.parser.parse(text))).toEqual([
-			{ id: '0:1', level: 1, from: 0, label: 'One' },
-			{ id: '19:2', level: 2, from: 19, label: 'Two words' }
+			{ level: 1, from: 0, label: 'One' },
+			{ level: 2, from: 19, label: 'Two words' }
 		]);
 	});
 
@@ -25,9 +25,9 @@ describe('writer document helpers', () => {
 		const text = 'Setext *one*\n===\n\n### **Three** ###\n\n## ';
 		const snapshot = markdownLanguage.parser.parse(text);
 		const expected = [
-			{ id: '0:1', level: 1, from: 0, label: 'Setext one' },
-			{ id: '18:3', level: 3, from: 18, label: 'Three' },
-			{ id: '37:2', level: 2, from: 37, label: 'Untitled heading' }
+			{ level: 1, from: 0, label: 'Setext one' },
+			{ level: 3, from: 18, label: 'Three' },
+			{ level: 2, from: 37, label: 'Untitled heading' }
 		];
 		expect(outlineItems(text, snapshot)).toEqual(expected);
 		expect(outlineItems(text, snapshot)).toEqual(expected);

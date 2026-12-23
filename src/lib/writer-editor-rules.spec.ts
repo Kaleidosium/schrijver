@@ -10,7 +10,7 @@ import {
 	type HemingwayTransactionFacts
 } from './writer-editor-rules';
 import { addNote, createManuscript, editText, setNoteResolved } from './writer-manuscript';
-import { activeParagraphRange, activeSentenceRange, resolveSentenceSegmentation } from './writing';
+import { activeParagraphRange, activeSentenceRange, createSentenceSegmenter } from './writing';
 
 const endSelection = [{ anchor: 5, head: 5 }];
 const baseHemingwayFacts: HemingwayTransactionFacts = {
@@ -239,7 +239,7 @@ describe('focus projections', () => {
 	it('projects ordered dim and context ranges while preserving blank-line focus', () => {
 		const text = 'Before.\n\nFirst. Second.\n\nAfter.';
 		const paragraph = activeParagraphRange(text, 18);
-		const sentence = activeSentenceRange(text, 18, resolveSentenceSegmentation());
+		const sentence = activeSentenceRange(text, 18, createSentenceSegmenter());
 		expect(projectFocusRanges(text.length, paragraph, sentence, 'sentence')).toEqual([
 			{ from: 0, to: 9, kind: 'dim' },
 			{ from: 9, to: 16, kind: 'context' },

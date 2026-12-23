@@ -8,13 +8,14 @@
 	import WriterMenuItem from './WriterMenuItem.svelte';
 	import WriterSeparator from './WriterSeparator.svelte';
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
+	import type { ClipboardStatusView } from './writer-clipboard';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
 	const formatForDisplay = getFormatForDisplay();
 
 	interface Props {
 		readonly actionBarOpen: boolean;
 		readonly actionStatus: string;
-		readonly clipboardStatus: string;
+		readonly clipboard: ClipboardStatusView;
 		readonly syntaxStatus: ToolStatus;
 		readonly styleStatus: ToolStatus;
 		readonly onRetrySyntax: () => void;
@@ -24,7 +25,6 @@
 		readonly canRedo?: boolean;
 		readonly canSelectAll?: boolean;
 		readonly canUndo?: boolean;
-		readonly focusMode: boolean;
 		readonly focusScope: FocusScope;
 		readonly hasSelection?: boolean;
 		readonly hemingwayMode: boolean;
@@ -34,8 +34,7 @@
 		readonly onCopy: () => void;
 		readonly onCut: () => void;
 		readonly onDelete: () => void;
-		readonly onFocusModeChange: (enabled: boolean) => void;
-		readonly onFocusScopeChange: (scope: string) => void;
+		readonly onFocusScopeChange: (scope: FocusScope) => void;
 		readonly onGuideOpen: () => void;
 		readonly onHemingwayModeChange: (enabled: boolean) => void;
 		readonly onJumpToEnd: () => void;
@@ -71,6 +70,11 @@
 		readonly typewriterMode: boolean;
 	}
 
+	const FOCUS_OPTIONS = [
+		{ scope: 'all', label: 'Off' },
+		{ scope: 'sentence', label: 'Sentence' },
+		{ scope: 'paragraph', label: 'Paragraph' }
+	] as const satisfies readonly { scope: FocusScope; label: string }[];
 	const SYNTAX_OPTIONS = [
 		{ part: 'Adjective', label: 'Adjectives', className: 'text-syntax-adjective' },
 		{ part: 'Noun', label: 'Nouns', className: 'text-syntax-noun' },
@@ -93,7 +97,7 @@
 	const {
 		actionBarOpen,
 		actionStatus,
-		clipboardStatus,
+		clipboard,
 		syntaxStatus,
 		styleStatus,
 		onRetrySyntax,
@@ -103,7 +107,6 @@
 		canRedo = false,
 		canSelectAll = false,
 		canUndo = false,
-		focusMode,
 		focusScope,
 		hasSelection = false,
 		hemingwayMode,
@@ -113,7 +116,6 @@
 		onCopy,
 		onCut,
 		onDelete,
-		onFocusModeChange,
 		onFocusScopeChange,
 		onGuideOpen,
 		onHemingwayModeChange,
@@ -178,17 +180,8 @@
 		}
 	}
 
-	const clipboardLabel = $derived(
-		clipboardStatus.includes('context changed') ? 'Cancelled' :
-		clipboardStatus.includes('failed:') ? 'Failed' :
-		clipboardStatus === 'Clipboard is empty.' ? 'Empty' :
-		clipboardStatus.includes('restricted') ? 'Read only' :
-		clipboardStatus === 'Reading clipboard…' ? 'Reading…' :
-		clipboardStatus === 'Copying…' ? 'Copying…' : ''
-	);
 	const feedbackIssue = $derived(
-		syntaxStatus.kind === 'failed' || styleStatus.kind === 'failed' ||
-		/failed:|cancelled|context changed|empty|restricted/.test(clipboardStatus)
+		syntaxStatus.kind === 'failed' || styleStatus.kind === 'failed' || clipboard.needsAttention
 	);
 </script>
 
@@ -254,14 +247,14 @@
 								type="button"
 							>
 								<span>Edit</span>
-								<span id="writer-edit-status" aria-label="Clipboard status" aria-live="polite" class="sr-only">{clipboardStatus}</span>
+								<span id="writer-edit-status" aria-label="Clipboard status" aria-live="polite" class="sr-only">{clipboard.message}</span>
 							</WriterMenuTrigger>
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Portal>
 						<WriterMenuContent sticky="always">
-							{#if clipboardStatus}
-								<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{clipboardStatus}</p>
+							{#if clipboard.message}
+								<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{clipboard.message}</p>
 								<WriterSeparator kind="menu" />
 							{/if}
 							<WriterMenuItem disabled={!canUndo} onSelect={onUndo} kbd={formatForDisplay('Mod+Z')}>Undo</WriterMenuItem>
@@ -279,8 +272,8 @@
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-				{#if clipboardLabel}
-					<span class="shrink-0 text-step--1 leading-none text-muted" title={clipboardStatus} aria-hidden="true">{clipboardLabel}</span>
+				{#if clipboard.label}
+					<span class="shrink-0 text-step--1 leading-none text-muted" title={clipboard.message} aria-hidden="true">{clipboard.label}</span>
 				{/if}
 			</div>
 
@@ -375,9 +368,9 @@
 					{#snippet child({ props: triggerProps })}
 						<WriterMenuTrigger
 							{...triggerProps}
-							aria-pressed={focusMode || typewriterMode}
+							aria-pressed={focusScope !== 'all' || typewriterMode}
 							disabled={readerMode}
-							active={focusMode || typewriterMode}
+							active={focusScope !== 'all' || typewriterMode}
 						>
 							<span>Focus</span>
 						</WriterMenuTrigger>
@@ -386,18 +379,17 @@
 				<DropdownMenu.Portal>
 					<WriterMenuContent sticky="always">
 						<DropdownMenu.RadioGroup
-							value={focusMode ? focusScope : 'off'}
-							onValueChange={(val) => {
-								if (val === 'off') {
-									onFocusModeChange(false);
-								} else {
-									onFocusScopeChange(val);
+							value={focusScope}
+							onValueChange={(value) => {
+								const option = FOCUS_OPTIONS.find(({ scope }) => scope === value);
+								if (option) {
+									onFocusScopeChange(option.scope);
 								}
 							}}
 						>
-							<WriterMenuItem kind="radio" closeOnSelect={false} value="off">Off</WriterMenuItem>
-							<WriterMenuItem kind="radio" closeOnSelect={false} value="sentence">Sentence</WriterMenuItem>
-							<WriterMenuItem kind="radio" closeOnSelect={false} value="paragraph">Paragraph</WriterMenuItem>
+							{#each FOCUS_OPTIONS as { scope, label } (scope)}
+								<WriterMenuItem kind="radio" closeOnSelect={false} value={scope}>{label}</WriterMenuItem>
+							{/each}
 						</DropdownMenu.RadioGroup>
 						<WriterSeparator kind="menu" />
 						<WriterMenuItem

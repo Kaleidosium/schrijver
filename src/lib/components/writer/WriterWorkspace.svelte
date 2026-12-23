@@ -27,11 +27,16 @@
 		calculateManuscriptStats,
 		calculateSelectionStats,
 		countWords,
-		renderMarkdown,
-		resolveSentenceSegmentation,
-		type TextRange
+		createSentenceSegmenter,
+		renderMarkdown
 	} from '#lib/writing.js';
-	import { outlineItems, sidecarName, type OutlineItem } from '#lib/writer-document.js';
+	import {
+		isManuscriptFileName,
+		manuscriptTitle,
+		outlineItems,
+		sidecarName,
+		type OutlineItem
+	} from '#lib/writer-document.js';
 	import { createHotkey, createHotkeys, getFormatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { Result } from 'effect';
 	import { tick, untrack } from 'svelte';
@@ -47,20 +52,24 @@
 		type WriterController,
 		type WriterView
 	} from '#lib/writer-controller.js';
-	import { resolvedAnnotationPassages } from '#lib/writer-editor-rules.js';
+	import {
+		resolvedAnnotationPassages,
+		type ReviewRange,
+		type SyntaxRange
+	} from '#lib/writer-editor-rules.js';
 	import {
 		addNote as addManuscriptNote,
 		attachNote,
 		createManuscript,
 		deleteNote as deleteManuscriptNote,
 		editText,
+		resolveTextSelector,
 		setNoteResolved,
 		updateNoteBody,
 		type Manuscript,
 		type ManuscriptError,
 		type MappedAnchor,
-		type RecoveryContext,
-		type WriterNote
+		type RecoveryContext
 	} from '#lib/writer-manuscript.js';
 	import { prepareWork, type PersistenceIssue } from '#lib/writer-persistence.js';
 	import WriterActionDialog from './WriterActionDialog.svelte';
@@ -70,7 +79,14 @@
 	import WriterPanels from './WriterPanels.svelte';
 	import WriterStatus from './WriterStatus.svelte';
 	import WriterToolbar from './WriterToolbar.svelte';
-	import { clipboardPlanIsCurrent, type ClipboardContext } from './writer-clipboard';
+	import { createAnalysisTool } from './writer-analysis.svelte';
+	import {
+		clipboardPlanIsCurrent,
+		formatClipboardStatus,
+		type ClipboardContext,
+		type ClipboardOperation,
+		type ClipboardStatus
+	} from './writer-clipboard';
 	import {
 		APP_SHORTCUTS,
 		clearFormatting,
@@ -93,7 +109,6 @@
 	import {
 		createWorkspaceEditorExtensions,
 		hemingwayModeField,
-		noteRangeForState,
 		refreshNotes,
 		setFocusScope,
 		setHemingwayMode,
@@ -112,7 +127,7 @@
 	} from './writer-reader-nav';
 	import { createZedSearchPanel, openReplacePanel } from './writer-search-panel';
 	import { focusRing, raisedFloat } from './writer-styles';
-	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
+	import type { FocusScope, PartOfSpeech, ReviewCheck } from './writer-types';
 	import {
 		buildNoteViews,
 		computeDockedNoteTops,
@@ -121,7 +136,7 @@
 	} from './writer-workspace-presenters';
 
 	const formatForDisplay = getFormatForDisplay();
-	const sentenceSegmentation = resolveSentenceSegmentation();
+	const sentenceSegmenter = createSentenceSegmenter();
 	const RECOVERY_KEY = 'schrijver:recovery:v1';
 	const DEFAULT_FILE_NAME = 'Untitled';
 	const ZOOM_STEP = 10;
@@ -138,8 +153,7 @@
 	const editingSession = $derived(writer?.work.sessionId);
 	const draft = $derived(manuscript?.text ?? '');
 	const displayName = $derived(
-		(writer?.fileName ?? DEFAULT_FILE_NAME).replace(/\.(?:md|markdown|txt)$/i, '') ||
-			DEFAULT_FILE_NAME
+		manuscriptTitle(writer?.fileName ?? DEFAULT_FILE_NAME) || DEFAULT_FILE_NAME
 	);
 	const dirty = $derived(writer?.dirty ?? false);
 	let pendingDialogs = $state.raw<readonly PendingWriterDialog[]>([]);
@@ -172,21 +186,32 @@
 	let outlineOpen = $state(false);
 	let notesOpen = $state(false);
 	let guideOpen = $state(false);
-	let searchOpen = $state(false);
 	let readerMode = $state(false);
 	let activeNoteId = $state<string | undefined>();
 	let autofocusNoteId = $state<string | undefined>();
-	let hasTextSelection = $state(false);
-	let canUndo = $state(false);
-	let canRedo = $state(false);
-	let canJumpToTop = $state(false);
-	let canJumpToEnd = $state(false);
+	// The editor's latest state. Everything the chrome shows about it is derived.
+	let editorState = $state.raw<EditorState>();
+	const editorDoc = $derived(editorState?.doc);
+	const selection = $derived(editorState?.selection.main);
+	const hasTextSelection = $derived(selection !== undefined && !selection.empty);
+	const canUndo = $derived(editorState !== undefined && undoDepth(editorState) > 0);
+	const canRedo = $derived(editorState !== undefined && redoDepth(editorState) > 0);
+	const canJumpToTop = $derived(selection !== undefined && selection.anchor > 0);
+	const canJumpToEnd = $derived(
+		selection !== undefined && editorDoc !== undefined && selection.anchor < editorDoc.length
+	);
+	const searchOpen = $derived(editorState !== undefined && searchPanelOpen(editorState));
 	const canSelectAll = $derived(draft.length > 0);
-	let outline = $state.raw<OutlineItem[]>([]);
+	// Read only while the rail shows it, and again only when the text changes.
+	const outline = $derived.by((): OutlineItem[] => {
+		const state = outlineOpen && editorDoc ? untrack(() => editorState) : undefined;
+		return state ? readOutline(state) : [];
+	});
 	const notes = $derived(manuscript?.notes ?? []);
 	let noteTops = $state.raw<Record<string, number>>({});
 	let focusMode = $state(false);
-	let focusScope = $state<FocusScope>('sentence');
+	let focusScope = $state<Exclude<FocusScope, 'all'>>('sentence');
+	const activeFocusScope = $derived<FocusScope>(focusMode ? focusScope : 'all');
 	let typewriterMode = $state(false);
 	let hemingwayMode = $state(false);
 	let syntaxMode = $state(false);
@@ -209,18 +234,23 @@
 		cliches: true,
 		eprime: false
 	});
-	let selectedText = $state('');
-	let syntaxStatus = $state.raw<ToolStatus>({ kind: 'off' });
-	let styleStatus = $state.raw<ToolStatus>({ kind: 'off' });
-	let syntaxRanges: Awaited<ReturnType<typeof analyzeSyntax>> = [];
-	let syntaxText = '';
-	let syntaxRequest = 0;
-	let styleRequest = 0;
-	let syntaxTimer: ReturnType<typeof setTimeout> | undefined;
-	let styleTimer: ReturnType<typeof setTimeout> | undefined;
+	const analysisTarget = () =>
+		editor && controller ? { view: editor, owner: controller } : undefined;
+	const syntax = createAnalysisTool<SyntaxRange>({
+		enabled: () => syntaxMode,
+		target: analysisTarget,
+		analyze: (text) => analyzeSyntax(text, { ...syntaxParts }),
+		show: (view) => view.dispatch({ effects: setSyntaxMode.of(syntaxMode) })
+	});
+	const style = createAnalysisTool<ReviewRange>({
+		enabled: () => reviewMode,
+		target: analysisTarget,
+		analyze: (text) => analyzeStyle(text, { ...reviewChecks }),
+		show: (view, ranges) => view.dispatch(setDiagnostics(view.state, ranges))
+	});
 	let clipboardRequest = 0;
 	let clipboardFocusFrame: number | undefined;
-	let clipboardStatus = $state('');
+	let clipboardStatus = $state.raw<ClipboardStatus>({ kind: 'idle' });
 	let fallbackInput: HTMLInputElement | undefined;
 	let pendingOpenId: string | undefined;
 	let actionBarOpen = $state(true);
@@ -233,18 +263,16 @@
 	let scrollFrame: number | undefined;
 	let initialFrame: number | undefined;
 
-	interface ConfirmModalState {
+	interface DeleteConfirmation {
 		readonly title: string;
 		readonly description: string;
-		readonly confirmLabel?: string;
-		readonly destructive?: boolean;
+		readonly resolve: (confirmed: boolean) => void;
 	}
 	interface AlertModalState {
 		readonly title: string;
 		readonly description: string;
 	}
-	let confirmModal = $state.raw<ConfirmModalState | null>(null);
-	let confirmResolver: ((value: boolean) => void) | null = null;
+	let deleteConfirmation = $state.raw<DeleteConfirmation | null>(null);
 	let alertModal = $state.raw<AlertModalState | null>(null);
 
 	let footnotePopover = $state.raw<FootnotePopoverState | null>(null);
@@ -263,37 +291,36 @@
 
 	const workspaceEditorExtensions = createWorkspaceEditorExtensions({
 		isLoadingManuscript: () => loadingManuscript,
-		sentenceSegmentation,
-		getSyntaxState: () => ({ status: syntaxStatus, text: syntaxText, ranges: syntaxRanges }),
+		sentenceSegmenter,
+		getSyntax: () => syntax.current,
 		getNotes: () => notes,
 		getActiveNoteId: () => activeNoteId,
 		onActivateNote: activateNote,
 		onScheduleNotePositions: scheduleNotePositions
 	});
 
-	function showConfirm(options: ConfirmModalState): Promise<boolean> {
+	function confirmDelete(title: string, description: string): Promise<boolean> {
 		if (!controller) {
 			return Promise.resolve(false);
 		}
 		cancelNoteConfirmation();
 		return new Promise((resolve) => {
-			confirmResolver = resolve;
-			confirmModal = options;
+			deleteConfirmation = { title, description, resolve };
 		});
 	}
 
+	function answerConfirmation(confirmed: boolean): void {
+		const pending = deleteConfirmation;
+		deleteConfirmation = null;
+		pending?.resolve(confirmed);
+	}
+
 	function cancelNoteConfirmation(): void {
-		const resolver = confirmResolver;
-		confirmResolver = null;
-		confirmModal = null;
-		resolver?.(false);
+		answerConfirmation(false);
 	}
 
 	function handleConfirmResult(confirmed: boolean): void {
-		const resolver = confirmResolver;
-		confirmResolver = null;
-		confirmModal = null;
-		resolver?.(confirmed);
+		answerConfirmation(confirmed);
 		if (!confirmed) {
 			editor?.focus();
 		}
@@ -345,7 +372,7 @@
 
 	function clipboardContext(
 		view: EditorView,
-		operation: 'cut' | 'copy' | 'paste'
+		operation: ClipboardOperation
 	): ClipboardContext | undefined {
 		const work = controller?.getView().work;
 		if (!work) {
@@ -368,7 +395,7 @@
 		};
 	}
 
-	async function explicitClipboard(operation: 'cut' | 'copy' | 'paste'): Promise<void> {
+	async function explicitClipboard(operation: ClipboardOperation): Promise<void> {
 		const target = editor;
 		const owner = controller;
 		if (!target || !owner) {
@@ -380,7 +407,7 @@
 			return;
 		}
 		if (!captured.editable && operation !== 'copy') {
-			clipboardStatus = `${operation === 'cut' ? 'Cut' : 'Paste'} unavailable while editing is restricted.`;
+			clipboardStatus = { kind: 'restricted', operation };
 			return;
 		}
 		const request = ++clipboardRequest;
@@ -388,7 +415,7 @@
 			cancelAnimationFrame(clipboardFocusFrame);
 			clipboardFocusFrame = undefined;
 		}
-		clipboardStatus = operation === 'paste' ? 'Reading clipboard…' : 'Copying…';
+		clipboardStatus = { kind: 'working', operation };
 		const selected = target.state.sliceDoc(selection.from, selection.to);
 		let copied = false;
 		const result = await owner.runEditorTask(async () => {
@@ -417,19 +444,15 @@
 			return;
 		}
 		if (result.kind === 'stale' || !applicable) {
-			clipboardStatus = copied
-				? operation === 'cut'
-					? 'Copied; deletion cancelled because the editing context changed.'
-					: 'Copied captured text; the editing context changed.'
-				: 'Clipboard action cancelled because the editing context changed.';
+			clipboardStatus = { kind: 'cancelled', operation, copied };
 			return;
 		}
 		if (result.kind === 'failed') {
-			clipboardStatus = `${operation === 'paste' ? 'Paste' : operation === 'cut' ? 'Cut' : 'Copy'} failed: ${result.issue.message}`;
+			clipboardStatus = { kind: 'failed', operation, reason: result.issue.message };
 			return;
 		}
 		if (operation === 'paste' && !result.value) {
-			clipboardStatus = 'Clipboard is empty.';
+			clipboardStatus = { kind: 'empty' };
 			return;
 		}
 		if (operation !== 'copy') {
@@ -441,7 +464,7 @@
 				userEvent: operation === 'paste' ? 'input.paste' : 'delete.cut'
 			});
 		}
-		clipboardStatus = operation === 'cut' ? 'Cut.' : operation === 'paste' ? 'Pasted.' : 'Copied.';
+		clipboardStatus = { kind: 'done', operation };
 		const focusContext = clipboardContext(target, operation);
 		// Let the originating menu close before restoring focus, then recheck interest.
 		await tick();
@@ -523,37 +546,19 @@
 					spellcheck: 'true'
 				}),
 				EditorView.updateListener.of((update) => {
-					const nextSearchOpen = searchPanelOpen(update.state);
-					if (searchOpen !== nextSearchOpen) {
-						searchOpen = nextSearchOpen;
+					editorState = update.state;
+					if (searchPanelOpen(update.startState) !== searchPanelOpen(update.state)) {
 						scheduleNotePositions();
 					}
 
-					if (update.docChanged) {
-						if (!loadingManuscript) {
-							remapNotes(update.startState, update.state, (position, association) =>
-								update.changes.mapPos(position, association)
-							);
-						}
-						outline = readOutline(update.state);
+					if (update.docChanged && !loadingManuscript) {
+						remapNotes(update.startState, update.state, (position, association) =>
+							update.changes.mapPos(position, association)
+						);
 					}
 
-					if (update.selectionSet || update.docChanged) {
-						hasTextSelection = !update.state.selection.main.empty;
-						selectedText = hasTextSelection
-							? update.state.doc.sliceString(
-									update.state.selection.main.from,
-									update.state.selection.main.to
-								)
-							: '';
-						canUndo = undoDepth(update.state) > 0;
-						canRedo = redoDepth(update.state) > 0;
-						canJumpToTop = update.state.selection.main.anchor > 0;
-						canJumpToEnd = update.state.selection.main.anchor < update.state.doc.length;
-
-						if (!loadingManuscript) {
-							scheduleRecovery();
-						}
+					if ((update.selectionSet || update.docChanged) && !loadingManuscript) {
+						scheduleRecovery();
 					}
 
 					if (
@@ -605,7 +610,7 @@
 		});
 		return state.update({
 			effects: [
-				setFocusScope.of(focusMode ? focusScope : 'all'),
+				setFocusScope.of(activeFocusScope),
 				setTypewriterMode.of(typewriterMode),
 				setHemingwayMode.of(hemingwayMode),
 				setSyntaxMode.of(syntaxMode)
@@ -619,21 +624,6 @@
 			state.doc.toString(),
 			ensureSyntaxTree(state, state.doc.length, 5000) ?? syntaxTree(state)
 		);
-	}
-
-	function refreshEditorState(): void {
-		if (!editor) {
-			return;
-		}
-		outline = readOutline(editor.state);
-		searchOpen = searchPanelOpen(editor.state);
-		const selection = editor.state.selection.main;
-		hasTextSelection = !selection.empty;
-		selectedText = hasTextSelection ? editor.state.sliceDoc(selection.from, selection.to) : '';
-		canUndo = undoDepth(editor.state) > 0;
-		canRedo = redoDepth(editor.state) > 0;
-		canJumpToTop = selection.anchor > 0;
-		canJumpToEnd = selection.anchor < editor.state.doc.length;
 	}
 
 	const attachEditor: Attachment<HTMLDivElement> = (editorElement) =>
@@ -674,8 +664,8 @@
 				writer = view;
 				if (editor && analysisRevision !== view.work.revision) {
 					analysisRevision = view.work.revision;
-					scheduleAnalysis('syntax', 900);
-					scheduleAnalysis('style', 900);
+					syntax.edited();
+					style.edited();
 				}
 				if (!view.dirty) {
 					newerSnapshotEdits = false;
@@ -702,17 +692,15 @@
 				newerSnapshotEdits = false;
 				activeNoteId = undefined;
 				autofocusNoteId = undefined;
-				hasTextSelection = false;
-				selectedText = '';
 				noteTops = {};
 				outlineOpen = view.navigation.outlineOpen;
 				notesOpen = view.navigation.notesOpen;
 				editor.setState(createEditorState(view.work.manuscript.text, view.navigation));
 				editor.scrollDOM.scrollTop = view.navigation.scrollTop;
 				loadingManuscript = false;
-				refreshEditorState();
-				scheduleAnalysis('syntax');
-				scheduleAnalysis('style');
+				editorState = editor.state;
+				syntax.restart();
+				style.restart();
 				if (!readerMode) {
 					editor.focus();
 				}
@@ -731,7 +719,7 @@
 					parent: editorElement,
 					state: createEditorState(view.work.manuscript.text, view.navigation)
 				});
-				refreshEditorState();
+				editorState = editor.state;
 				initialFrame = requestAnimationFrame(() => {
 					initialFrame = undefined;
 					if (!mounted || !editor) {
@@ -752,8 +740,8 @@
 					scroller.style.removeProperty('container-type');
 				});
 				editor.focus();
-				scheduleAnalysis('syntax');
-				scheduleAnalysis('style');
+				syntax.restart();
+				style.restart();
 			};
 			if (owner.getView().recovery.observed?.kind === 'readable') {
 				void owner.restoreRecovery().then(installInitial);
@@ -794,6 +782,13 @@
 		};
 	};
 
+	// Reader mode disables these controls in the toolbar, so it disables their shortcuts too.
+	const whenWriting = (action: () => void) => (): void => {
+		if (!readerMode) {
+			action();
+		}
+	};
+
 	createHotkeys(
 		[
 			{
@@ -826,7 +821,7 @@
 			},
 			{
 				hotkey: APP_SHORTCUTS.focus,
-				callback: () => setFocusModeValue(!focusMode)
+				callback: whenWriting(() => setFocusModeValue(!focusMode))
 			},
 			{
 				hotkey: APP_SHORTCUTS.preview,
@@ -836,7 +831,7 @@
 			},
 			{
 				hotkey: APP_SHORTCUTS.addNote,
-				callback: () => addNote()
+				callback: whenWriting(() => addNote())
 			},
 			{
 				hotkey: APP_SHORTCUTS.outline,
@@ -844,20 +839,15 @@
 			},
 			{
 				hotkey: APP_SHORTCUTS.notes,
-				// Like the Notes toggle, which reader mode disables.
-				callback: () => {
-					if (!readerMode) {
-						setNotesOpen(!notesOpen);
-					}
-				}
+				callback: whenWriting(() => setNotesOpen(!notesOpen))
 			},
 			{
 				hotkey: APP_SHORTCUTS.review,
-				callback: () => void setReviewModeValue(!reviewMode)
+				callback: whenWriting(() => setReviewModeValue(!reviewMode))
 			},
 			{
 				hotkey: APP_SHORTCUTS.hemingway,
-				callback: () => setHemingwayModeValue(!hemingwayMode)
+				callback: whenWriting(() => setHemingwayModeValue(!hemingwayMode))
 			},
 			{
 				hotkey: APP_SHORTCUTS.guide,
@@ -901,30 +891,15 @@
 		} else if (searchOpen && editor) {
 			event.preventDefault();
 			closeSearchPanel(editor);
-			searchOpen = false;
 			editor.focus();
 		}
 	}
 
-	function setFocusScopeValue(nextFocusScope: string): void {
-		if (nextFocusScope === 'off') {
-			setFocusModeValue(false);
-			return;
+	function setFocusScopeValue(next: FocusScope): void {
+		if (next !== 'all') {
+			focusScope = next;
 		}
-
-		if (
-			nextFocusScope !== 'all' &&
-			nextFocusScope !== 'paragraph' &&
-			nextFocusScope !== 'sentence'
-		) {
-			return;
-		}
-
-		focusMode = true;
-		focusScope = nextFocusScope;
-		editor?.dispatch({ effects: setFocusScope.of(focusScope) });
-		scheduleRecovery();
-		editor?.focus();
+		setFocusModeValue(next !== 'all');
 	}
 
 	function setTypewriterModeValue(nextTypewriterMode: boolean): void {
@@ -936,12 +911,9 @@
 
 	function setFocusModeValue(nextFocusMode: boolean): void {
 		focusMode = nextFocusMode;
-		if (focusMode && focusScope === 'all') {
-			focusScope = 'sentence';
-		}
 		editor?.dispatch({
 			effects: [
-				setFocusScope.of(focusMode ? focusScope : 'all'),
+				setFocusScope.of(activeFocusScope),
 				setTypewriterMode.of(typewriterMode)
 			]
 		});
@@ -1060,7 +1032,7 @@
 
 	function setSyntaxModeValue(nextSyntaxMode: boolean): void {
 		syntaxMode = nextSyntaxMode;
-		scheduleAnalysis('syntax', 0, true);
+		syntax.restart();
 		scheduleRecovery();
 		editor?.focus();
 	}
@@ -1072,18 +1044,15 @@
 
 		if (searchPanelOpen(editor.state)) {
 			closeSearchPanel(editor);
-			searchOpen = false;
 			editor.focus();
 		} else {
 			openSearchPanel(editor);
-			searchOpen = true;
 		}
-		scheduleNotePositions();
 	}
 
 	function setReviewModeValue(nextReviewMode: boolean): void {
 		reviewMode = nextReviewMode;
-		scheduleAnalysis('style', 0, true);
+		style.restart();
 		scheduleRecovery();
 		editor?.focus();
 	}
@@ -1093,7 +1062,7 @@
 			return;
 		}
 		syntaxParts[part] = checked;
-		scheduleAnalysis('syntax', 0, true);
+		syntax.restart();
 		editor?.focus();
 	}
 
@@ -1102,7 +1071,7 @@
 			return;
 		}
 		reviewChecks[check] = checked;
-		scheduleAnalysis('style', 0, true);
+		style.restart();
 		editor?.focus();
 	}
 
@@ -1131,7 +1100,7 @@
 			return;
 		}
 		const files = Array.from(input.files ?? []);
-		const markdownFile = files.find((file) => /\.(?:md|markdown|txt)$/i.test(file.name)) ?? files[0];
+		const markdownFile = files.find((file) => isManuscriptFileName(file.name)) ?? files[0];
 		const notesFile = markdownFile
 			? files.find((file) => file.name === sidecarName(markdownFile.name))
 			: undefined;
@@ -1246,12 +1215,10 @@
 			? `Delete annotation on ${passage}?`
 			: 'Delete this manuscript note?';
 
-		const confirmed = await showConfirm({
-			title: isAnnotation ? 'Delete annotation' : 'Delete manuscript note',
-			description,
-			confirmLabel: 'Delete',
-			destructive: true
-		});
+		const confirmed = await confirmDelete(
+			isAnnotation ? 'Delete annotation' : 'Delete manuscript note',
+			description
+		);
 
 		if (!confirmed || controller !== owner || writer?.work.sessionId !== session || !manuscript) {
 			return;
@@ -1308,7 +1275,10 @@
 		focusNote(id);
 
 		const note = notes.find((candidate) => candidate.id === id);
-		const range = note ? noteRange(note) : undefined;
+		const range =
+			note?.selection && editor
+				? resolveTextSelector(note.selection, editor.state.doc.toString())
+				: undefined;
 
 		if (range && editor) {
 			editor.dispatch({
@@ -1369,14 +1339,6 @@
 				refreshNoteDisplay();
 			});
 		}
-	}
-
-	function noteRange(note: WriterNote): TextRange | undefined {
-		if (!editor || !note.selection) {
-			return undefined;
-		}
-
-		return noteRangeForState(note, editor.state);
 	}
 
 	function cancelEditorFrames(): void {
@@ -1441,8 +1403,9 @@
 				cardHeights.set(id, card.getBoundingClientRect().height);
 			}
 		}
+		const text = editor.state.doc.toString();
 		const entries: DockedNoteAnchor[] = notes.map((note) => {
-			const range = noteRange(note);
+			const range = note.selection && resolveTextSelector(note.selection, text);
 			const pos = range ? range.from : note.selection ? Math.min(note.selection.from, docLength) : -1;
 			const coordinates = pos >= 0 ? editor?.coordsAtPos(pos) : null;
 			const anchorTop = pos === -1 ? 0 : Math.max(0, (coordinates?.top ?? listTop) - listTop);
@@ -1478,107 +1441,11 @@
 			cancelAnimationFrame(clipboardFocusFrame);
 			clipboardFocusFrame = undefined;
 		}
-		clipboardStatus = '';
-		++syntaxRequest;
-		++styleRequest;
-		clearTimeout(syntaxTimer);
-		clearTimeout(styleTimer);
-		syntaxRanges = [];
-		syntaxStatus = { kind: 'off' };
-		styleStatus = { kind: 'off' };
+		clipboardStatus = { kind: 'idle' };
+		syntax.reset();
+		style.reset();
 	}
 
-	// Keystrokes only invalidate/schedule. The runtime starts work after the quiet period.
-	function scheduleAnalysis(tool: 'syntax' | 'style', delay = 0, retry = false): void {
-		const syntax = tool === 'syntax';
-		const enabled = syntax ? syntaxMode : reviewMode;
-		const previous = syntax ? syntaxStatus : styleStatus;
-		if (
-			(!enabled && previous.kind === 'off') ||
-			(enabled && previous.kind === 'failed' && !retry)
-		) {
-			return;
-		}
-		const request = syntax ? ++syntaxRequest : ++styleRequest;
-		clearTimeout(syntax ? syntaxTimer : styleTimer);
-		const status: ToolStatus = { kind: enabled ? 'loading' : 'off' };
-		if (syntax) {
-			syntaxStatus = status;
-			syntaxRanges = [];
-		} else {
-			styleStatus = status;
-		}
-		const target = editor;
-		const owner = controller;
-		if (!target || !owner) {
-			return;
-		}
-		const isCurrent = (): boolean =>
-			editor === target &&
-			controller === owner &&
-			request === (syntax ? syntaxRequest : styleRequest);
-		// Controller publication can happen inside CodeMirror's update listener.
-		queueMicrotask(() => {
-			if (!isCurrent()) {
-				return;
-			}
-			target.dispatch(
-				syntax ? { effects: setSyntaxMode.of(syntaxMode) } : setDiagnostics(target.state, [])
-			);
-		});
-		if (status.kind !== 'loading') {
-			return;
-		}
-		const runAnalysis = async (canRetry = true): Promise<void> => {
-			if (!isCurrent()) {
-				return;
-			}
-			const text = target.state.doc.toString();
-			const parts = { ...syntaxParts };
-			const checks = { ...reviewChecks };
-			const result = await owner.runEditorTask(async () =>
-				syntax
-					? { tool: 'syntax' as const, ranges: await analyzeSyntax(text, parts) }
-					: { tool: 'style' as const, ranges: await analyzeStyle(text, checks) }
-			);
-			if (!isCurrent() || result.kind === 'closed' || result.kind === 'stale') {
-				return;
-			}
-			if (result.kind === 'failed') {
-				if (canRetry) {
-					const retryTimer = setTimeout(() => void runAnalysis(false), 300);
-					if (syntax) {
-						syntaxTimer = retryTimer;
-					} else {
-						styleTimer = retryTimer;
-					}
-					return;
-				}
-				const failed: ToolStatus = { kind: 'failed', message: result.issue.message };
-				if (syntax) {
-					syntaxStatus = failed;
-				} else {
-					styleStatus = failed;
-				}
-				return;
-			}
-			if (result.value.tool === 'syntax') {
-				syntaxRanges = result.value.ranges;
-				syntaxText = text;
-				syntaxStatus = { kind: 'ready' };
-				target.dispatch({ effects: setSyntaxMode.of(syntaxMode) });
-			} else {
-				styleStatus = { kind: 'ready' };
-				target.dispatch(setDiagnostics(target.state, result.value.ranges));
-			}
-		};
-		const timer = setTimeout(() => void runAnalysis(), delay);
-		if (syntax) {
-			syntaxTimer = timer;
-		} else {
-			styleTimer = timer;
-		}
-	}
 </script>
 
 <svelte:head>
@@ -1597,7 +1464,7 @@
 
 <div
 	class="group grid h-dvh min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-page font-mono text-ink"
-	data-focused={focusMode && focusScope !== 'all'}
+	data-focused={focusMode}
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
 	<div class="min-w-0">
@@ -1630,18 +1497,17 @@
 		<WriterToolbar
 			{actionBarOpen}
 			actionStatus={statusView.actionStatus}
-			{clipboardStatus}
-			{syntaxStatus}
-			{styleStatus}
-			onRetrySyntax={() => scheduleAnalysis('syntax', 0, true)}
-			onRetryStyle={() => scheduleAnalysis('style', 0, true)}
+			clipboard={formatClipboardStatus(clipboardStatus)}
+			syntaxStatus={syntax.current}
+			styleStatus={style.current}
+			onRetrySyntax={syntax.restart}
+			onRetryStyle={style.restart}
 			{canJumpToEnd}
 			{canJumpToTop}
 			{canRedo}
 			{canSelectAll}
 			{canUndo}
-			{focusMode}
-			{focusScope}
+			focusScope={activeFocusScope}
 			hasSelection={hasTextSelection}
 			{hemingwayMode}
 			{notesOpen}
@@ -1650,7 +1516,6 @@
 			onCopy={handleCopy}
 			onCut={handleCut}
 			onDelete={handleDelete}
-			onFocusModeChange={setFocusModeValue}
 			onFocusScopeChange={setFocusScopeValue}
 			onGuideOpen={() => (guideOpen = true)}
 			onHemingwayModeChange={setHemingwayModeValue}
@@ -1797,13 +1662,13 @@
 	/>
 
 	<WriterDialog
-		open={confirmModal !== null}
+		open={deleteConfirmation !== null}
 		onOpenChange={(open) => {
 			if (!open) {
 				handleConfirmResult(false);
 			}
 		}}
-		title={confirmModal?.title ?? ''}
+		title={deleteConfirmation?.title ?? ''}
 		description={confirmDescription}
 	>
 		{#snippet footer()}
@@ -1813,15 +1678,15 @@
 			<WriterButton
 				variant="primary"
 				size="action"
-				destructive={confirmModal?.destructive ?? false}
+				destructive
 				type="button"
 				onclick={() => handleConfirmResult(true)}
 			>
-				{confirmModal?.confirmLabel ?? 'Confirm'}
+				Delete
 			</WriterButton>
 		{/snippet}
 	</WriterDialog>
-	{#snippet confirmDescription()}{confirmModal?.description}{/snippet}
+	{#snippet confirmDescription()}{deleteConfirmation?.description}{/snippet}
 
 	<WriterDialog
 		open={alertModal !== null}
@@ -1843,11 +1708,14 @@
 		<WriterStatus
 			disabled={readerMode}
 			{wordCount}
-			getManuscriptStats={() => calculateManuscriptStats(draft, sentenceSegmentation)}
+			getManuscriptStats={() => calculateManuscriptStats(draft, sentenceSegmenter)}
 			hasSelection={hasTextSelection}
 			getSelectionStats={() =>
-				hasTextSelection && selectedText
-					? calculateSelectionStats(selectedText, sentenceSegmentation)
+				editorState && selection && !selection.empty
+					? calculateSelectionStats(
+							editorState.sliceDoc(selection.from, selection.to),
+							sentenceSegmenter
+						)
 					: undefined}
 			onAddAnnotation={addAnnotation}
 			onToggleFormat={(format) => editor && toggleInlineFormat(editor, format)}

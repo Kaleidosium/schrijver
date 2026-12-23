@@ -84,9 +84,9 @@
 		<div
 			class={[
 				"-m-3xs flex items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden",
-				disabled && "pointer-events-none opacity-40 select-none"
+				disabled && "opacity-40"
 			]}
-			aria-disabled={disabled}
+			inert={disabled}
 		>
 			<!-- Group 1: Structure (Blocks: Headings, Lists, Blockquote) -->
 			<DropdownMenu.Root>

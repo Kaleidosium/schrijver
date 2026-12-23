@@ -1,8 +1,9 @@
 import { Result } from 'effect';
-import { resolveTextSelector } from './writer-anchor';
+import { resolveTextSelector, type TextSelector } from './writer-anchor';
 import {
-	accept,
+	acceptNote,
 	failure,
+	manuscriptOf,
 	timestamp,
 	type Manuscript,
 	type ManuscriptError,
@@ -18,6 +19,7 @@ export {
 	encodeRecovery,
 	type Recovery,
 	type RecoveryContext,
+	type EncodedRecovery,
 	type RecoverySnapshot,
 	type SidecarSnapshot,
 	type OpenedManuscript
@@ -25,17 +27,21 @@ export {
 export { resolveTextSelector } from './writer-anchor';
 
 export function createManuscript(id: string, text = ''): Manuscript {
-	// Typed primitive inputs and an empty collection have no fallible relationships.
-	const accepted = accept(id, text, []);
-	if (Result.isFailure(accepted)) {
-		throw new Error('Invalid typed manuscript creation.');
-	}
-	return accepted.success;
+	return manuscriptOf(id, text, []);
 }
 
 export interface Selection {
 	readonly from: number;
 	readonly to: number;
+}
+function capturedAnchor(text: string, { from, to }: Selection): TextSelector {
+	return {
+		from,
+		to,
+		quote: text.slice(from, to),
+		prefix: text.slice(Math.max(0, from - 32), from),
+		suffix: text.slice(to, to + 32)
+	};
 }
 function selectionAnchor(text: string, selection: Selection) {
 	const { from, to } = selection;
@@ -44,13 +50,7 @@ function selectionAnchor(text: string, selection: Selection) {
 		from >= 0 &&
 		to > from &&
 		to <= text.length
-		? Result.succeed({
-				from,
-				to,
-				quote: text.slice(from, to),
-				prefix: text.slice(Math.max(0, from - 32), from),
-				suffix: text.slice(to, to + 32)
-			})
+		? Result.succeed(capturedAnchor(text, selection))
 		: failure('invalid-selection', 'Select a nonempty passage in the current manuscript.');
 }
 
@@ -70,6 +70,10 @@ export function addNote(
 	if (Result.isFailure(time)) {
 		return Result.fail(time.failure);
 	}
+	const append = (note: unknown) =>
+		Result.map(acceptNote(note), (accepted) =>
+			manuscriptOf(manuscript.id, manuscript.text, [...manuscript.notes, accepted])
+		);
 	const fields = {
 		id: input.id,
 		body: input.body ?? '',
@@ -78,19 +82,11 @@ export function addNote(
 		resolved: false
 	};
 	if (input.selection) {
-		const anchor = selectionAnchor(manuscript.text, input.selection);
-		if (Result.isFailure(anchor)) {
-			return Result.fail(anchor.failure);
-		}
-		return accept(manuscript.id, manuscript.text, [
-			...manuscript.notes,
-			{ ...fields, kind: 'annotation', selection: anchor.success }
-		]);
+		return Result.flatMap(selectionAnchor(manuscript.text, input.selection), (selection) =>
+			append({ ...fields, kind: 'annotation', selection })
+		);
 	}
-	return accept(manuscript.id, manuscript.text, [
-		...manuscript.notes,
-		{ ...fields, kind: 'manuscript' }
-	]);
+	return append({ ...fields, kind: 'manuscript' });
 }
 
 function changeNote(
@@ -98,13 +94,13 @@ function changeNote(
 	id: string,
 	change: (note: WriterNote) => unknown
 ): Result.Result<Manuscript, ManuscriptError> {
-	if (!manuscript.notes.some((note) => note.id === id)) {
+	const index = manuscript.notes.findIndex((note) => note.id === id);
+	const note = manuscript.notes[index];
+	if (!note) {
 		return failure('missing-note', 'This note no longer exists.');
 	}
-	return accept(
-		manuscript.id,
-		manuscript.text,
-		manuscript.notes.map((note) => (note.id === id ? change(note) : note))
+	return Result.map(acceptNote(change(note)), (changed) =>
+		manuscriptOf(manuscript.id, manuscript.text, manuscript.notes.with(index, changed))
 	);
 }
 export function updateNoteBody(
@@ -131,14 +127,10 @@ export function deleteNote(
 	manuscript: Manuscript,
 	id: string
 ): Result.Result<Manuscript, ManuscriptError> {
-	if (!manuscript.notes.some((note) => note.id === id)) {
-		return failure('missing-note', 'This note no longer exists.');
-	}
-	return accept(
-		manuscript.id,
-		manuscript.text,
-		manuscript.notes.filter((note) => note.id !== id)
-	);
+	const notes = manuscript.notes.filter((note) => note.id !== id);
+	return notes.length === manuscript.notes.length
+		? failure('missing-note', 'This note no longer exists.')
+		: Result.succeed(manuscriptOf(manuscript.id, manuscript.text, notes));
 }
 export function attachNote(
 	manuscript: Manuscript,
@@ -191,24 +183,37 @@ export function editText(
 		}
 		mappingsById.set(mapped.id, mapped);
 	}
-	const notes = manuscript.notes.map((note) => {
+	const notes: WriterNote[] = [];
+	for (const note of manuscript.notes) {
 		const mapped = mappingsById.get(note.id);
 		if (!mapped || note.kind !== 'annotation') {
-			return note;
+			notes.push(note);
+			continue;
 		}
-		if (mapped.from === mapped.to) {
-			return { ...note, selection: { ...note.selection, from: mapped.from, to: mapped.from } };
+		const { from, to } = mapped;
+		// A deleted passage keeps its quote and context, so it can still be named.
+		const selection =
+			from === to ? { ...note.selection, from, to } : capturedAnchor(text, { from, to });
+		if (sameAnchor(note.selection, selection)) {
+			notes.push(note);
+			continue;
 		}
-		return {
-			...note,
-			selection: {
-				from: mapped.from,
-				to: mapped.to,
-				quote: text.slice(mapped.from, mapped.to),
-				prefix: text.slice(Math.max(0, mapped.from - 32), mapped.from),
-				suffix: text.slice(mapped.to, mapped.to + 32)
-			}
-		};
-	});
-	return accept(manuscript.id, text, notes);
+		const moved = acceptNote({ ...note, selection });
+		if (Result.isFailure(moved)) {
+			return Result.fail(moved.failure);
+		}
+		notes.push(moved.success);
+	}
+	return Result.succeed(manuscriptOf(manuscript.id, text, notes));
+}
+
+// An edit leaves the anchors before it untouched; those notes keep their identity.
+function sameAnchor(a: TextSelector, b: TextSelector): boolean {
+	return (
+		a.from === b.from &&
+		a.to === b.to &&
+		a.quote === b.quote &&
+		a.prefix === b.prefix &&
+		a.suffix === b.suffix
+	);
 }
