@@ -1,0 +1,7 @@
+{
+	// For svelte-check only. `vp check` rejects content mappers until Vite+ can enable them:
+	// https://github.com/voidzero-dev/vite-plus/issues/3476
+	"extends": "./tsconfig.json",
+	"exclude": ["node_modules", "build", "src/svelte-modules.d.ts"],
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+}

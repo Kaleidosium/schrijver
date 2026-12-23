@@ -5,8 +5,8 @@ patchedDependencies:
   passive-voice@0.1.0: patches/passive-voice@0.1.0.patch
   weasel-words@0.1.1: patches/weasel-words@0.1.1.patch
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
-  vite-plus: 1.10.0
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.4001
+  vite-plus: 1.11.1
   vitest: 5.1.2
   '@vitest/browser-playwright': 5.1.2
 overrides:
@@ -16,4 +16,4 @@ peerDependencyRules:
   allowedVersions:
     # Bits UI uses Runed's core utilities; the optional runed/kit integration is unused.
     # Recheck this exception when either version changes or runed/kit is introduced.
-    'runed@0.35.1>@sveltejs/kit': '3.5.2'
+    'runed@0.35.1>@sveltejs/kit': '3.6.0'
