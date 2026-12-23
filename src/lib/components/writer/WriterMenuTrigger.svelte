@@ -38,7 +38,7 @@
 		<WriterIcon icon={RotateCcw} kind="indicator" />
 	{:else}
 		<!-- The chevron turns when its menu is open. -->
-		<span class="inline-flex shrink-0 transition-transform group-data-[state=open]:rotate-180">
+		<span class="inline-flex shrink-0 group-data-[state=open]:rotate-180 motion-safe:transition-transform">
 			<WriterIcon icon={ChevronDown} kind="indicator" />
 		</span>
 	{/if}

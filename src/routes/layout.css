@@ -87,6 +87,8 @@
 	--radius-surface: 0.375rem;
 	--radius-mark: 0.08em;
 
+	/* For fades of colour, opacity and shadow, which stay on under reduced motion. A transition that
+	   moves, turns or resizes something needs `motion-safe:`. */
 	--default-transition-duration: 150ms;
 	--default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -268,20 +270,10 @@
 	}
 }
 
+/* Movement is opt-in. `motion-safe:` and the scripts that move things ask this same query. */
 @media (prefers-reduced-motion: no-preference) {
-	html {
+	:root {
 		scroll-behavior: smooth;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		animation-duration: 0.01ms !important;
-		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
-		scroll-behavior: auto !important;
 	}
 }
 

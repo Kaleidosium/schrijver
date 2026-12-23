@@ -270,7 +270,6 @@
 	let loadingManuscript = false;
 	let noteRefreshFrame: number | undefined;
 	let notePositionFrame: number | undefined;
-	let scrollFrame: number | undefined;
 	let initialFrame: number | undefined;
 
 	interface DeleteConfirmation {
@@ -952,59 +951,18 @@
 		options: { y?: 'nearest' | 'center' | 'start' | 'end'; yMargin?: number } = {
 			y: 'nearest',
 			yMargin: 48
-		},
-		attempts = 5
+		}
 	): void {
-		if (scrollFrame !== undefined) {
-			cancelAnimationFrame(scrollFrame);
-			scrollFrame = undefined;
-		}
 		const targetPos = Math.max(0, Math.min(pos, view.state.doc.length));
-		const isTypewriter = view.state.field(typewriterModeField);
-		const isEnd = targetPos === view.state.doc.length;
-		const effectiveOptions = isTypewriter
+		const effectiveOptions = view.state.field(typewriterModeField)
 			? { y: 'center' as const }
-			: isEnd
-				? { y: 'end' as const, yMargin: 48 }
+			: targetPos === view.state.doc.length
+				? // A margin this large reaches past the last line to the bottom of the page.
+					{ y: 'end' as const, yMargin: view.scrollDOM.clientHeight }
 				: options;
-
-		if (!isTypewriter && isEnd) {
-			view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight;
-		}
 
 		view.dispatch({
 			effects: EditorView.scrollIntoView(targetPos, effectiveOptions)
-		});
-
-		if (attempts <= 0) {
-			return;
-		}
-
-		scrollFrame = requestAnimationFrame(() => {
-			scrollFrame = undefined;
-			if (!editor || editor !== view) {
-				return;
-			}
-
-			const scroller = view.scrollDOM;
-			const scrollerRect = scroller.getBoundingClientRect();
-			const coords = view.coordsAtPos(targetPos);
-
-			if (!isTypewriter && isEnd) {
-				scroller.scrollTop = scroller.scrollHeight;
-			}
-
-			const isVisible =
-				coords !== null && coords.top >= scrollerRect.top && coords.bottom <= scrollerRect.bottom;
-
-			if (
-				!isVisible ||
-				(!isTypewriter &&
-					isEnd &&
-					scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 2)
-			) {
-				scrollPositionIntoView(view, targetPos, effectiveOptions, attempts - 1);
-			}
 		});
 	}
 
@@ -1399,10 +1357,6 @@
 		if (notePositionFrame !== undefined) {
 			cancelAnimationFrame(notePositionFrame);
 			notePositionFrame = undefined;
-		}
-		if (scrollFrame !== undefined) {
-			cancelAnimationFrame(scrollFrame);
-			scrollFrame = undefined;
 		}
 	}
 

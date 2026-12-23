@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
-import { page, userEvent } from 'vite-plus/test/browser/context';
+import { cdp, page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterTestApp from './WriterTestApp.svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
@@ -1233,6 +1233,41 @@ test('the note anchor rounds by 0.08em of its font size', async () => {
 		0.08 * Number.parseFloat(anchor.fontSize),
 		2
 	);
+});
+
+test('under reduced motion things fade but never move by themselves', async () => {
+	await cdp().send('Emulation.setEmulatedMedia', {
+		features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+	});
+	try {
+		await render(WriterWorkspace);
+		await toolbarButton('Find').click();
+		await expect.poll(() => document.querySelector('.cm-search')).not.toBeNull();
+		await toolbarButton('Notes').click();
+		await page.getByRole('button', { name: 'Add manuscript note' }).click();
+		// The note editor's drawn caret blinks only while focused.
+		await expect.poll(() => document.querySelector('.cm-focused .cm-cursorLayer')).not.toBeNull();
+
+		const transitioned = new Set(
+			Array.from(document.querySelectorAll('*'), (element) => getComputedStyle(element))
+				.filter((style) => !/^0s(, 0s)*$/.test(style.transitionDuration))
+				.flatMap((style) => style.transitionProperty.split(', '))
+		);
+		expect(transitioned).toContain('opacity');
+		const fades = /color$|^(opacity|fill|stroke|box-shadow|--tw-gradient-(from|via|to))$/;
+		expect(Array.from(transitioned).filter((property) => !fades.test(property))).toEqual([]);
+		// The edge fades follow the reader's own scrolling, on a scroll timeline.
+		expect(
+			document
+				.getAnimations()
+				.filter(
+					(animation) =>
+						animation instanceof CSSAnimation && animation.timeline instanceof DocumentTimeline
+				)
+		).toEqual([]);
+	} finally {
+		await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+	}
 });
 
 // The search controls and the focus dimming used to run faster than the rest.

@@ -176,9 +176,10 @@ export function createReaderNavController(options: {
 			const id = href.slice(1);
 			const targetElement = node.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
 			if (targetElement) {
-				// An explicit smooth scroll overrides the reduced-motion `scroll-behavior` reset.
 				targetElement.scrollIntoView({
-					behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+					behavior: matchMedia('(prefers-reduced-motion: no-preference)').matches
+						? 'smooth'
+						: 'instant',
 					block: 'nearest'
 				});
 				targetElement.classList.add('footnote-target-highlight');

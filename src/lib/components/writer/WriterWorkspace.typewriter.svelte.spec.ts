@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
-import { page, userEvent } from 'vite-plus/test/browser/context';
+import { cdp, page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
 import '../../../routes/layout.css';
@@ -56,6 +56,8 @@ async function settleBrowser(): Promise<void> {
 }
 
 async function expectCentered(view: EditorView): Promise<void> {
+	// Reading the caret right after a dispatch sees where the glide will land, before it starts.
+	await settleBrowser();
 	await expect.poll(() => Math.abs(caretOffset(view))).toBeLessThan(2);
 	await settleBrowser();
 	expect(Math.abs(caretOffset(view))).toBeLessThan(2);
@@ -170,4 +172,71 @@ test('typewriter correction preserves synchronous Hemingway append and deletion 
 	view.dispatch({ selection: { anchor: 0 } });
 	expect(view.state.selection.main.head).toBe(view.state.doc.length);
 	await expectCentered(view);
+});
+
+const LONG_MANUSCRIPT = Array.from(
+	{ length: 600 },
+	(_, index) =>
+		`Paragraph ${index}. ${'Prose that wraps a varying number of times. '.repeat(index % 13)}`
+).join('\n\n');
+
+/** Mounts a long manuscript with the caret at the start, then chooses "Jump to end". */
+async function jumpToEnd(): Promise<EditorView> {
+	await render(WriterWorkspace);
+	const view = editorView();
+	view.dispatch({ changes: { from: 0, insert: LONG_MANUSCRIPT }, selection: { anchor: 0 } });
+	await settleBrowser();
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	const item = page.getByRole('menuitem', { name: /^Jump to end/ }).element();
+	expect(view.scrollDOM.scrollTop).toBe(0);
+	(item as HTMLElement).click();
+	return view;
+}
+
+/** Every scroll position painted over the next half second, without repeats. */
+async function paintedPositions(view: EditorView): Promise<number[]> {
+	const positions = [view.scrollDOM.scrollTop];
+	for (const end = performance.now() + 500; performance.now() < end;) {
+		await new Promise(requestAnimationFrame);
+		if (view.scrollDOM.scrollTop !== positions.at(-1)) {
+			positions.push(view.scrollDOM.scrollTop);
+		}
+	}
+	return positions;
+}
+
+function scrollEnd(view: EditorView): number {
+	return view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight;
+}
+
+test('a jump glides over its last screenful and lands at the end', async () => {
+	const view = await jumpToEnd();
+	const [start, ...glide] = await paintedPositions(view);
+	expect(start).toBe(0);
+	expect(glide.length).toBeGreaterThan(5);
+	expect(glide).toEqual(glide.toSorted((a, b) => a - b));
+	expect(glide[0]).toBeGreaterThan(scrollEnd(view) - view.scrollDOM.clientHeight);
+	expect(Math.abs(scrollEnd(view) - view.scrollDOM.scrollTop)).toBeLessThan(2);
+});
+
+test('turning the wheel ends a glide where it is', async () => {
+	const view = await jumpToEnd();
+	await expect.poll(() => view.scrollDOM.scrollTop, { interval: 1 }).toBeGreaterThan(0);
+	view.scrollDOM.dispatchEvent(new WheelEvent('wheel'));
+	const stopped = view.scrollDOM.scrollTop;
+	expect(stopped).toBeLessThan(scrollEnd(view) - 2);
+	expect(await paintedPositions(view)).toEqual([stopped]);
+});
+
+test('under reduced motion a jump lands at the end in one step', async () => {
+	await cdp().send('Emulation.setEmulatedMedia', {
+		features: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+	});
+	try {
+		const view = await jumpToEnd();
+		expect(await paintedPositions(view)).toHaveLength(2);
+		expect(Math.abs(scrollEnd(view) - view.scrollDOM.scrollTop)).toBeLessThan(2);
+	} finally {
+		await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+	}
 });

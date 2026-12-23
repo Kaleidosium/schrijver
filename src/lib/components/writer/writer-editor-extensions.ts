@@ -163,6 +163,111 @@ export const headingMarkPlugin = ViewPlugin.fromClass(
 	}
 );
 
+/** A glide covers about two thirds of the distance left every this many milliseconds. */
+const GLIDE_MS = 40;
+
+/**
+ * Smooth scrolling for every scroll CodeMirror makes. CSS can't do it, because CodeMirror needs
+ * its `scrollTop` writes to land at once. So CodeMirror scrolls as usual, and before the browser
+ * paints, this rewinds and glides to the same place with one plain write per frame.
+ */
+export const smoothScroll = ViewPlugin.fromClass(
+	class {
+		readonly view: EditorView;
+		/** Where the glide starts, set only while CodeMirror's own scroll is under way. */
+		from: number | undefined;
+		/** The goal is kept relative to a line, since line heights above it are estimates. */
+		goal = { head: 0, offset: 0 };
+		frame = 0;
+		steppedAt = 0;
+
+		constructor(view: EditorView) {
+			this.view = view;
+			// The reader taking over the scroll ends the glide.
+			view.scrollDOM.addEventListener('wheel', this.stop, { passive: true });
+			view.scrollDOM.addEventListener('pointerdown', this.stop);
+		}
+
+		update(update: ViewUpdate): void {
+			// The edit moves the goal, and asks for a scroll of its own.
+			if (update.docChanged) {
+				this.stop();
+			}
+		}
+
+		destroy(): void {
+			this.stop();
+			this.view.scrollDOM.removeEventListener('wheel', this.stop);
+			this.view.scrollDOM.removeEventListener('pointerdown', this.stop);
+		}
+
+		readonly stop = (): void => {
+			this.from = undefined;
+			cancelAnimationFrame(this.frame);
+		};
+
+		start(head: number): void {
+			if (this.from === undefined) {
+				this.from = this.view.scrollDOM.scrollTop;
+				queueMicrotask(() => this.rewind());
+			}
+			this.goal.head = head;
+		}
+
+		rewind(): void {
+			if (this.from === undefined) {
+				return;
+			}
+			const { from, view, goal } = this;
+			const { scrollTop, clientHeight } = view.scrollDOM;
+			this.stop();
+			if (scrollTop === from) {
+				return;
+			}
+			goal.offset = scrollTop - view.lineBlockAt(goal.head).top;
+			// A long jump glides over its last screenful only.
+			this.scrollTo(Math.max(scrollTop - clientHeight, Math.min(from, scrollTop + clientHeight)));
+			this.steppedAt = Math.max(this.steppedAt, performance.now() - 1000 / 60);
+			this.step();
+		}
+
+		step(): void {
+			const { scrollTop } = this.view.scrollDOM;
+			const left = this.view.lineBlockAt(this.goal.head).top + this.goal.offset - scrollTop;
+			const now = performance.now();
+			const share = 1 - Math.exp((this.steppedAt - now) / GLIDE_MS);
+			this.steppedAt = now;
+			// Some browsers drop fractions of a pixel, so a step is never less than one.
+			const moved = this.scrollTo(
+				scrollTop + Math.sign(left) * Math.min(Math.abs(left), Math.max(1, share * Math.abs(left)))
+			);
+			if (moved && Math.abs(left) > 1) {
+				this.frame = requestAnimationFrame(() => this.step());
+			}
+		}
+
+		scrollTo(top: number): boolean {
+			const { view } = this;
+			const before = view.scrollDOM.scrollTop;
+			view.scrollDOM.scrollTop = top;
+			const moved = view.scrollDOM.scrollTop !== before;
+			// Reading the layout draws the lines now in view before the paint, not a frame after it.
+			view.requestMeasure();
+			view.lineBlockAtHeight(0);
+			return moved;
+		}
+	},
+	{
+		provide: (plugin) =>
+			EditorView.scrollHandler.of((view, range) => {
+				if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+					view.plugin(plugin)?.start(range.head);
+				}
+				return false;
+			})
+	}
+);
+
 export interface WorkspaceEditorExtensionCallbacks {
 	readonly isLoadingManuscript: () => boolean;
 	readonly sentenceSegmenter: Intl.Segmenter;
@@ -384,6 +489,7 @@ export function createWorkspaceEditorExtensions(
 		typewriterAttributes,
 		hemingwayModeField,
 		workspaceScroll,
+		smoothScroll,
 		hemingwayFilter,
 		syntaxModeField,
 		focusPlugin,

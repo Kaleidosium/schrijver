@@ -74,7 +74,10 @@
 					syntaxHighlighting(markdownHighlightStyle),
 					writerNoteTheme,
 					EditorView.lineWrapping,
-					drawSelection(),
+					// CodeMirror draws this caret itself, and blinks it unless told not to.
+					drawSelection({
+						cursorBlinkRate: matchMedia('(prefers-reduced-motion: no-preference)').matches ? 1200 : 0
+					}),
 					editability.of(noteEditability(resolved)),
 					EditorView.contentAttributes.of({
 						autocapitalize: 'sentences',
