@@ -756,3 +756,14 @@ for (const width of [360, 850, 1032, 1280]) {
 		}
 	});
 }
+
+test('the guide opens at its title', async () => {
+	await render(WriterWorkspace);
+	await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+	const guide = page.getByRole('dialog');
+	await expect
+		.element(guide.getByRole('button', { name: 'Close keyboard shortcuts' }))
+		.toHaveFocus();
+	expect(guide.element().scrollTop).toBe(0);
+	expect(guide.element().scrollHeight).toBeGreaterThan(guide.element().clientHeight);
+});

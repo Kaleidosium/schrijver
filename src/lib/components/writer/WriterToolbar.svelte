@@ -199,7 +199,7 @@
 	>
 		<!-- Keep keyboard focus rings inside the scroller without changing the toolbar bounds. -->
 		<Toolbar.Root
-			class="-m-3xs flex w-[calc(100%+2*var(--spacing-3xs))] flex-nowrap items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden"
+			class="fade-inline -m-3xs flex w-[calc(100%+2*var(--spacing-3xs))] flex-nowrap items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden"
 			loop={false}
 		>
 			<!-- LEFT CLUSTER: File, Edit, View, Outline, Notes -->
@@ -247,7 +247,7 @@
 								type="button"
 							>
 								<span>Edit</span>
-								<span id="writer-edit-status" aria-label="Clipboard status" aria-live="polite" class="sr-only">{clipboard.message}</span>
+								<span id="writer-edit-status" data-testid="clipboard-status" aria-live="polite" class="sr-only">{clipboard.message}</span>
 							</WriterMenuTrigger>
 						{/snippet}
 					</DropdownMenu.Trigger>
@@ -483,7 +483,7 @@
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span id="writer-syntax-status" aria-label="Syntax status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
+			<span id="writer-syntax-status" data-testid="syntax-status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
 				{#if syntaxStatus.kind !== 'off'}Syntax: {syntaxStatus.kind}{/if}
 				{#if syntaxStatus.kind === 'failed'}. {syntaxStatus.message}{/if}
 			</span>
@@ -547,7 +547,7 @@
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span id="writer-style-status" aria-label="Style status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
+			<span id="writer-style-status" data-testid="style-status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
 				{#if styleStatus.kind !== 'off'}Style: {styleStatus.kind}{/if}
 				{#if styleStatus.kind === 'failed'}. {styleStatus.message}{/if}
 			</span>

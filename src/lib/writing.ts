@@ -349,7 +349,14 @@ export function calculateSelectionStats(
 const markdownParser = new Marked({
 	gfm: true,
 	breaks: true
-}).use(markedFootnote());
+}).use(markedFootnote(), {
+	renderer: {
+		// Marks the headings the outline lists, so raw HTML headings don't shift its order.
+		heading({ tokens, depth }) {
+			return `<h${depth} data-heading>${this.parser.parseInline(tokens)}</h${depth}>\n`;
+		}
+	}
+});
 
 export function renderMarkdown(markdown: string): string {
 	if (!markdown || !markdown.trim()) {

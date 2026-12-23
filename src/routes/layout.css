@@ -40,6 +40,8 @@
 
 	--text-step--1: clamp(0.7222rem, 0.6995rem + 0.101vw, 0.7778rem);
 	--text-step-0: clamp(0.8125rem, 0.7869rem + 0.1136vw, 0.875rem);
+	/* Text fields and note bodies. Touch screens raise it below. */
+	--text-field: var(--text-step-0);
 	--text-step-2: clamp(1.0283rem, 0.996rem + 0.1438vw, 1.1074rem);
 
 	--spacing-3xs: clamp(0.25rem, 0.224rem + 0.114vw, 0.313rem);
@@ -178,6 +180,74 @@
 	color-scheme: light;
 }
 
+/* iOS Safari zooms the page into any focused field under 16px. */
+@media (pointer: coarse) {
+	:root {
+		--text-field: max(16px, var(--text-step-0));
+	}
+}
+
+/* High contrast mode drops author fills, so the on chip takes the system's own. */
+@media (forced-colors: active) {
+	:root {
+		--color-on-fill: Highlight;
+		--color-on-fill-washed: Highlight;
+		--color-on-border: Highlight;
+		--color-on-text: HighlightText;
+	}
+
+	/* Otherwise the browser paints its own backing behind the label and hides it. */
+	[data-mode='on'],
+	.cm-search-toggle-btn[aria-pressed='true'],
+	.cm-search-input-box:has([aria-pressed='true']) .cm-search-options-btn {
+		forced-color-adjust: none;
+	}
+}
+
+/* A bar that scrolls sideways fades at each end that has more. Without scroll-driven
+   animations it has no fade. */
+@property --fade-start {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@property --fade-end {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll()) {
+	.fade-inline {
+		--fade-size: 2rem;
+		scroll-padding-inline: var(--fade-size);
+		mask:
+			linear-gradient(black, black) no-clip subtract,
+			linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat no-clip,
+			linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat no-clip;
+		animation:
+			reveal-fade-start linear both,
+			hide-fade-end linear both;
+		animation-timeline: scroll(self inline);
+		animation-range:
+			0 var(--fade-size),
+			calc(100% - var(--fade-size)) 100%;
+	}
+}
+
+@keyframes reveal-fade-start {
+	to {
+		--fade-start: var(--fade-size);
+	}
+}
+
+@keyframes hide-fade-end {
+	from {
+		--fade-end: var(--fade-size);
+	}
+}
+
 /* Every icon draws the one stroke. Lucide's shapes don't scale it (nonScalingStroke in
    +layout.svelte); the search panel's own icons follow in the editor theme. */
 @layer base {
@@ -246,4 +316,12 @@ body {
 
 .cm-writer-note-anchor-active {
 	background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+@media print {
+	html,
+	body {
+		height: auto;
+		background: none;
+	}
 }

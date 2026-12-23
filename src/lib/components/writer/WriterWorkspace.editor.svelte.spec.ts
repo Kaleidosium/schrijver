@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 const editorBox = () => page.getByRole('textbox', { name: 'Markdown manuscript' });
-const clipboardStatus = () => page.getByLabelText('Clipboard status');
+const clipboardStatus = () => page.getByTestId('clipboard-status');
 const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
 const shortcut = (key: string) => `{${modifier}>}${key}{/${modifier}}`;
 
@@ -103,14 +103,14 @@ async function readerMode(): Promise<void> {
 	await expect.element(page.getByRole('article')).toBeVisible();
 }
 async function expectToolLoading(tool: 'Syntax' | 'Style'): Promise<void> {
-	const status = page.getByLabelText(`${tool} status`, { exact: true });
+	const status = page.getByTestId(`${tool.toLowerCase()}-status`);
 	await expect.element(status).toHaveTextContent(`${tool}: loading`);
 	expect(status.element().classList.contains('sr-only')).toBe(true);
 }
 
 async function expectToolFailure(tool: 'Syntax' | 'Style'): Promise<void> {
 	await expect
-		.poll(() => page.getByLabelText(`${tool} status`, { exact: true }).element().textContent, {
+		.poll(() => page.getByTestId(`${tool.toLowerCase()}-status`).element().textContent, {
 			timeout: 3000
 		})
 		.toContain(`${tool}: failed`);
@@ -120,7 +120,7 @@ async function expectToolFailure(tool: 'Syntax' | 'Style'): Promise<void> {
 }
 
 async function expectToolReady(tool: 'Syntax' | 'Style'): Promise<void> {
-	const status = page.getByLabelText(`${tool} status`, { exact: true });
+	const status = page.getByTestId(`${tool.toLowerCase()}-status`);
 	await expect.element(status).toHaveTextContent(`${tool}: ready`);
 	expect(status.element().classList.contains('sr-only')).toBe(true);
 	expect(page.getByRole('button', { name: tool, exact: true }).element().textContent?.trim()).toBe(
@@ -425,7 +425,7 @@ for (const tool of ['Syntax', 'Style'] as const) {
 		expect(retry.element().querySelector('svg')).not.toBeNull();
 		await expect.element(control).not.toBeInTheDocument();
 		await expect.poll(() => getComputedStyle(retry.element()).color).toBe('rgb(166, 56, 75)');
-		expect(page.getByLabelText(`${tool} status`, { exact: true }).element().textContent).toContain(
+		expect(page.getByTestId(`${tool.toLowerCase()}-status`).element().textContent).toContain(
 			'Injected repeated analysis failure'
 		);
 		await userEvent.type(editorBox(), ' More writing.');
@@ -739,11 +739,14 @@ test('injected search-count failure is visible in the actual panel and recovers 
 	await page.getByRole('button', { name: 'Use regular expression', exact: true }).click();
 	await find.fill('[');
 	const count = page.getByLabelText('Match count', { exact: true });
-	await expect.element(count).toHaveTextContent('0/0');
-	await expect.element(count).not.toHaveAttribute('title');
+	await expect
+		.element(page.getByLabelText('Invalid regular expression', { exact: true }))
+		.toHaveTextContent('Invalid');
+	await expect.element(find).toHaveAttribute('aria-invalid', 'true');
 	await expect.element(find).toHaveFocus();
 	await find.fill('word');
 	await expect.element(count).toHaveTextContent('0/2');
+	await expect.element(find).toHaveAttribute('aria-invalid', 'false');
 	await expect.element(count).not.toHaveAttribute('title');
 	await page.getByRole('button', { name: 'Next match', exact: true }).click();
 	await expect.element(count).toHaveTextContent('1/2');

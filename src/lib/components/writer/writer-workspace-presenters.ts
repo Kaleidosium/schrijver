@@ -121,27 +121,53 @@ export function buildNoteViews(
 export interface DockedNoteAnchor {
 	readonly id: string;
 	readonly pos: number;
-	readonly anchorTop: number;
+	/** The passage's top below the card list's top, or undefined below the rendered text. */
+	readonly anchorTop: number | undefined;
+	/** The passage has scrolled off the top of the writing surface. */
+	readonly passed?: boolean;
 	readonly measuredHeight?: number | undefined;
 }
 
-export function computeDockedNoteTops(
+export interface DockedNoteLayout {
+	readonly tops: Record<string, number>;
+	/** How far the rail scrolls to bring the visible passages' cards level with them. */
+	readonly shift: number;
+}
+
+/**
+ * Stacks the cards in passage order. Cards of passed passages stay in the stack, and
+ * `shift` scrolls them out only as far as the next visible passage's card needs.
+ */
+export function layoutDockedNotes(
 	entries: readonly DockedNoteAnchor[],
+	railHeight: number,
 	defaultStride = DEFAULT_NOTE_CARD_STRIDE
-): Record<string, number> {
+): DockedNoteLayout {
 	const ordered = entries.toSorted((left, right) => left.pos - right.pos);
-	const next: Record<string, number> = {};
+	const passed = ordered.filter((entry) => entry.passed);
+	const ahead = ordered.filter((entry) => !entry.passed);
+	const tops: Record<string, number> = {};
 	let previousBottom = 0;
 
-	for (const entry of ordered) {
-		const top = Math.max(entry.anchorTop, previousBottom);
-		next[entry.id] = top;
+	const place = (entry: DockedNoteAnchor, top: number): void => {
+		tops[entry.id] = top;
 		const stride =
 			entry.measuredHeight !== undefined && entry.measuredHeight > 0
 				? Math.max(defaultStride, entry.measuredHeight + NOTE_CARD_GAP)
 				: defaultStride;
 		previousBottom = top + stride;
+	};
+
+	for (const entry of passed) {
+		place(entry, previousBottom);
+	}
+	const shift = Math.max(
+		0,
+		previousBottom - Math.min(ahead[0]?.anchorTop ?? railHeight, railHeight)
+	);
+	for (const entry of ahead) {
+		place(entry, Math.max(shift + (entry.anchorTop ?? 0), previousBottom));
 	}
 
-	return next;
+	return { tops, shift };
 }

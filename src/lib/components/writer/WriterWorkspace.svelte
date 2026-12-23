@@ -39,7 +39,7 @@
 	} from '#lib/writer-document.js';
 	import { createHotkey, createHotkeys, getFormatForDisplay } from '@tanstack/svelte-hotkeys';
 	import { Result } from 'effect';
-	import { tick, untrack } from 'svelte';
+	import { flushSync, tick, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import {
 		createWriterBrowser,
@@ -130,9 +130,10 @@
 	import type { FocusScope, PartOfSpeech, ReviewCheck } from './writer-types';
 	import {
 		buildNoteViews,
-		computeDockedNoteTops,
+		layoutDockedNotes,
 		formatWorkspaceStatus,
-		type DockedNoteAnchor
+		type DockedNoteAnchor,
+		type DockedNoteLayout
 	} from './writer-workspace-presenters';
 
 	const formatForDisplay = getFormatForDisplay();
@@ -187,6 +188,11 @@
 	let notesOpen = $state(false);
 	let guideOpen = $state(false);
 	let readerMode = $state(false);
+	let readerElement = $state<HTMLElement>();
+	// The reader shows no notes. The rail comes back on exit.
+	const notesShown = $derived(notesOpen && !readerMode);
+	// Writing mode renders only the lines in view, so printing adds the whole text.
+	let printing = $state(false);
 	let activeNoteId = $state<string | undefined>();
 	let autofocusNoteId = $state<string | undefined>();
 	// The editor's latest state. Everything the chrome shows about it is derived.
@@ -208,7 +214,11 @@
 		return state ? readOutline(state) : [];
 	});
 	const notes = $derived(manuscript?.notes ?? []);
-	let noteTops = $state.raw<Record<string, number>>({});
+	let noteLayout = $state.raw<DockedNoteLayout>({ tops: {}, shift: 0 });
+	// The rail position last set from the manuscript's, so only a manuscript scroll realigns it.
+	let railFollow:
+		| { readonly scroller: Element; readonly manuscriptTop: number; readonly shift: number }
+		| undefined;
 	let focusMode = $state(false);
 	let focusScope = $state<Exclude<FocusScope, 'all'>>('sentence');
 	const activeFocusScope = $derived<FocusScope>(focusMode ? focusScope : 'all');
@@ -286,7 +296,7 @@
 	});
 
 	const wordCount = $derived(countWords(draft));
-	const noteViews = $derived(buildNoteViews(notes, draft, noteTops));
+	const noteViews = $derived(buildNoteViews(notes, draft, noteLayout.tops));
 	const renderedHtml = $derived(renderMarkdown(draft));
 
 	const workspaceEditorExtensions = createWorkspaceEditorExtensions({
@@ -321,9 +331,6 @@
 
 	function handleConfirmResult(confirmed: boolean): void {
 		answerConfirmation(confirmed);
-		if (!confirmed) {
-			editor?.focus();
-		}
 	}
 
 	function showAlert(description: string, title = 'Notice'): void {
@@ -692,7 +699,7 @@
 				newerSnapshotEdits = false;
 				activeNoteId = undefined;
 				autofocusNoteId = undefined;
-				noteTops = {};
+				noteLayout = { tops: {}, shift: 0 };
 				outlineOpen = view.navigation.outlineOpen;
 				notesOpen = view.navigation.notesOpen;
 				editor.setState(createEditorState(view.work.manuscript.text, view.navigation));
@@ -826,7 +833,7 @@
 			{
 				hotkey: APP_SHORTCUTS.preview,
 				callback: () => {
-					readerMode = !readerMode;
+					void switchReaderMode(!readerMode);
 				}
 			},
 			{
@@ -862,11 +869,28 @@
 	// Let menus and dialogs consume Escape on the document before the workspace.
 	createHotkey('Escape', handleEscape, () => ({
 		target: window,
-		enabled: readerMode || searchOpen,
+		enabled: readerMode || searchOpen || outlineOpen,
 		ignoreInputs: false,
 		preventDefault: false,
 		stopPropagation: false
 	}));
+
+	/** Rails dock beside the text from Tailwind's `lg`. Below it they cover the text. */
+	function railsDock(): boolean {
+		return window.matchMedia('(width >= 64rem)').matches;
+	}
+
+	/** The hidden view can't keep focus, so it moves to the one now shown. */
+	async function switchReaderMode(next: boolean): Promise<void> {
+		const target = editor;
+		const session = writer?.work.sessionId;
+		readerMode = next;
+		await tick();
+		if (editor !== target || writer?.work.sessionId !== session) {
+			return;
+		}
+		(next ? readerElement : target)?.focus();
+	}
 
 	async function handleEscape(event: KeyboardEvent): Promise<void> {
 		if (event.defaultPrevented) {
@@ -879,15 +903,16 @@
 			return;
 		}
 
+		if (outlineOpen && !railsDock()) {
+			event.preventDefault();
+			setOutlineOpen(false);
+			(readerMode ? readerElement : editor)?.focus();
+			return;
+		}
+
 		if (readerMode) {
 			event.preventDefault();
-			const target = editor;
-			const session = writer?.work.sessionId;
-			readerMode = false;
-			await tick();
-			if (editor === target && writer?.work.sessionId === session) {
-				target?.focus();
-			}
+			await switchReaderMode(false);
 		} else if (searchOpen && editor) {
 			event.preventDefault();
 			closeSearchPanel(editor);
@@ -1268,6 +1293,10 @@
 	function noteAutofocused(id: string): void {
 		if (autofocusNoteId === id) {
 			autofocusNoteId = undefined;
+			// CodeMirror focuses without scrolling, and a crowded rail can hold the new card out of view.
+			document
+				.querySelector(`[data-note-id="${CSS.escape(id)}"]`)
+				?.scrollIntoView({ block: 'nearest' });
 		}
 	}
 
@@ -1303,7 +1332,24 @@
 			selection: { anchor: item.from }
 		});
 		scrollPositionIntoView(editor, item.from, { y: 'center' });
-		editor.focus();
+		// `outline` empties once the rail closes, so find the heading first.
+		const heading = readerElement?.querySelectorAll<HTMLElement>('[data-heading]')[
+			outline.indexOf(item)
+		];
+		if (!railsDock()) {
+			setOutlineOpen(false);
+		}
+		if (!readerMode) {
+			editor.focus();
+			return;
+		}
+		if (heading) {
+			heading.tabIndex = -1;
+			heading.focus({ preventScroll: true });
+			heading.scrollIntoView();
+		} else {
+			readerElement?.focus();
+		}
 	}
 
 	function notesChanged(): void {
@@ -1371,9 +1417,10 @@
 	}
 
 	function updateNotePositions(): void {
-		if (!editor || !notesOpen) {
+		if (!editor || !notesShown) {
 			return;
 		}
+		const view = editor;
 
 		const surface = editor.dom.closest('#writing-surface');
 
@@ -1383,8 +1430,9 @@
 
 		const list = surface.querySelector<HTMLElement>('[data-note-list]');
 		const rail = list?.closest<HTMLElement>('[data-rail="notes"]');
+		const scroller = list?.parentElement;
 
-		if (!list || !rail) {
+		if (!list || !rail || !scroller) {
 			return;
 		}
 
@@ -1393,8 +1441,9 @@
 		const searchPanel = searchOpen ? editor.dom.querySelector('.cm-panels-top') : null;
 		const searchOffset = searchPanel?.getBoundingClientRect().height ?? 0;
 		const listOffset =
-			list.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop;
-		const listTop = surface.getBoundingClientRect().top + searchOffset + listOffset;
+			list.getBoundingClientRect().top - rail.getBoundingClientRect().top + scroller.scrollTop;
+		const textTop = surface.getBoundingClientRect().top + searchOffset;
+		const listTop = textTop + listOffset;
 		const docLength = editor.state.doc.length;
 		const cardHeights = new Map<string, number>();
 		for (const card of list.querySelectorAll<HTMLElement>('[data-note-id]')) {
@@ -1407,17 +1456,38 @@
 		const entries: DockedNoteAnchor[] = notes.map((note) => {
 			const range = note.selection && resolveTextSelector(note.selection, text);
 			const pos = range ? range.from : note.selection ? Math.min(note.selection.from, docLength) : -1;
-			const coordinates = pos >= 0 ? editor?.coordsAtPos(pos) : null;
-			const anchorTop = pos === -1 ? 0 : Math.max(0, (coordinates?.top ?? listTop) - listTop);
+			// A manuscript note belongs to the start of the text.
+			const visiblePos = Math.max(0, pos);
+			const coordinates = view.coordsAtPos(visiblePos);
+			const passed = coordinates
+				? coordinates.bottom <= textTop
+				: visiblePos < view.viewport.from;
+			const anchorTop =
+				pos === -1 ? 0 : coordinates ? Math.max(0, coordinates.top - listTop) : undefined;
 			return {
 				id: note.id,
 				pos,
 				anchorTop,
+				passed,
 				measuredHeight: cardHeights.get(note.id)
 			};
 		});
 
-		noteTops = computeDockedNoteTops(entries);
+		noteLayout = layoutDockedNotes(entries, scroller.clientHeight);
+
+		if (!railsDock()) {
+			railFollow = undefined;
+			return;
+		}
+		// The shift needs the cards' new places and the list's new height.
+		flushSync();
+		const { shift } = noteLayout;
+		const manuscriptTop = view.scrollDOM.scrollTop;
+		scroller.scrollTop =
+			railFollow?.scroller === scroller && railFollow.manuscriptTop === manuscriptTop
+				? scroller.scrollTop + shift - railFollow.shift
+				: shift;
+		railFollow = { scroller, manuscriptTop, shift };
 	}
 
 	function scheduleRecovery(): void {
@@ -1452,6 +1522,8 @@
 	<title>{dirty ? '• ' : ''}{displayName} | schrijver</title>
 </svelte:head>
 
+<svelte:window onbeforeprint={() => (printing = true)} onafterprint={() => (printing = false)} />
+
 <a
 	href="#writing-surface"
 	class={[
@@ -1463,11 +1535,11 @@
 </a>
 
 <div
-	class="group grid h-dvh min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-page font-mono text-ink"
+	class="group grid h-dvh min-h-dvh print:block print:h-auto print:min-h-0 print:overflow-visible print:bg-transparent grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-page font-mono text-ink"
 	data-focused={focusMode}
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
-	<div class="min-w-0">
+	<div class="min-w-0 print:hidden">
 		<div
 			class="flex h-6 min-w-0 items-center justify-center border-b border-rule pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-step--1 font-normal text-muted"
 			role="group"
@@ -1488,7 +1560,7 @@
 					aria-live="polite"
 					title={statusView.actionStatus || undefined}
 					><span aria-hidden="true">{statusView.actionLabel}</span
-					><span id="writer-file-status" aria-label="File status" class="sr-only"
+					><span id="writer-file-status" data-testid="file-status" class="sr-only"
 						>{statusView.actionStatus}</span
 					></span
 				>
@@ -1571,7 +1643,7 @@
 	<main
 		id="writing-surface"
 		tabindex="-1"
-		class="@container/writing-surface relative min-h-0 flex-1 overflow-hidden p-0 outline-none"
+		class="@container/writing-surface relative min-h-0 flex-1 overflow-hidden p-0 outline-none print:overflow-visible"
 		aria-label="Writing surface"
 	>
 		<WriterPanels
@@ -1580,7 +1652,8 @@
 			{autofocusNoteId}
 			{guideOpen}
 			{noteViews}
-			{notesOpen}
+			notesOpen={notesShown}
+			noteShift={noteLayout.shift}
 			onActivateNote={focusNote}
 			onAddNote={addManuscriptOnlyNote}
 			onAutofocusNote={noteAutofocused}
@@ -1603,15 +1676,16 @@
 		{#if readerMode}
 			<div
 				class={[
-					'h-full min-h-0 overflow-y-auto',
-					outlineOpen && 'lg:pl-rail',
-					notesOpen && 'lg:pr-rail'
+					'h-full min-h-0 overflow-y-auto outline-none print:h-auto print:overflow-visible print:p-0',
+					outlineOpen && 'lg:pl-rail'
 				]}
+				bind:this={readerElement}
+				tabindex="-1"
 				data-reader-mode="true"
 				{@attach readerNav.attach}
 			>
 				<article
-					class="prose mx-auto max-w-[70ch] px-(--editor-inline-space) py-(--editor-block-space) font-serif leading-relaxed"
+					class="prose prose-headings:scroll-mt-s prose-headings:outline-none mx-auto max-w-[70ch] print:max-w-none print:p-0 px-(--editor-inline-space) py-(--editor-block-space) font-serif leading-relaxed"
 					style:font-size="calc(1.2rem * var(--editor-zoom-factor, 1))"
 					{@attach sanitizedHtml(renderedHtml)}
 				></article>
@@ -1639,13 +1713,16 @@
 		{/if}
 		<div
 			class={[
-				'h-full min-h-0',
+				'h-full min-h-0 print:hidden',
 				outlineOpen && 'lg:[&_.cm-scroller]:pl-rail',
 				notesOpen && 'lg:[&_.cm-scroller]:pr-rail',
 				readerMode && 'hidden'
 			]}
 			{@attach attachEditor}
 		></div>
+		{#if printing && !readerMode}
+			<div class="hidden wrap-anywhere whitespace-pre-wrap print:block">{draft}</div>
+		{/if}
 	</main>
 
 	<WriterActionDialog
@@ -1667,6 +1744,11 @@
 			if (!open) {
 				handleConfirmResult(false);
 			}
+		}}
+		onCloseAutoFocus={(event) => {
+			// The deleted note took the button that opened this dialog with it.
+			event.preventDefault();
+			editor?.focus();
 		}}
 		title={deleteConfirmation?.title ?? ''}
 		description={confirmDescription}

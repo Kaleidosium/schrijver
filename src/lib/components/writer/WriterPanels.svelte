@@ -2,7 +2,7 @@
 	import WriterButton from './WriterButton.svelte';
 	import WriterDialog from './WriterDialog.svelte';
 	import type { OutlineItem } from '#lib/writer-document.js';
-	import { NotebookPen } from '@lucide/svelte';
+	import { Check, NotebookPen } from '@lucide/svelte';
 	import { getFormatForDisplay, type HotkeyChord } from '@tanstack/svelte-hotkeys';
 	import { commandHelp } from './writer-commands';
 	import type { NoteView } from './writer-types';
@@ -18,6 +18,7 @@
 		readonly autofocusNoteId?: string | undefined;
 		readonly editingSessionId: string | undefined;
 		readonly guideOpen: boolean;
+		readonly noteShift?: number;
 		readonly noteViews: readonly NoteView[];
 		readonly notesOpen: boolean;
 		readonly onActivateNote: (id: string) => void;
@@ -42,6 +43,7 @@
 		autofocusNoteId,
 		editingSessionId,
 		guideOpen,
+		noteShift = 0,
 		noteViews,
 		notesOpen,
 		onActivateNote,
@@ -93,7 +95,7 @@
 {#if outlineOpen}
 	<aside
 		class={[
-			'absolute bottom-0 left-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-r border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent lg:w-rail lg:shadow-none',
+			'absolute bottom-0 left-0 z-12 print:hidden w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-r border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
 		aria-label="Outline"
@@ -124,7 +126,7 @@
 {#if notesOpen}
 	<aside
 		class={[
-			'absolute bottom-0 right-0 z-12 w-[calc(100vw-1rem)] max-w-80 overflow-auto overscroll-contain border-l border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent lg:w-rail lg:shadow-none',
+			'absolute bottom-0 right-0 z-12 flex print:hidden w-[calc(100vw-1rem)] max-w-80 flex-col border-l border-rule bg-page-translucent p-s font-sans text-step-0 text-muted shadow-overlay backdrop-blur-translucent lg:w-rail lg:shadow-none',
 			searchOpen ? 'top-(--search-panel-height)' : 'top-0'
 		]}
 		aria-label="Notes"
@@ -142,76 +144,91 @@
 				</WriterButton>
 			{/if}
 		</div>
-		{#if noteViews.length === 0}
-			<p class="m-0 leading-relaxed">Add a manuscript note or select text to annotate.</p>
-		{:else}
-			<div class="relative min-h-auto lg:min-h-full" data-note-list>
-				{#each noteViews as view (view.note.id)}
-					<article
-						class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,opacity,box-shadow] data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:opacity-55 lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
-						data-note-id={view.note.id}
-						data-note={noteState(view)}
-						data-resolved={view.note.resolved || undefined}
-						style:--note-top={`${view.top}px`}
-						onfocusin={() => onActivateNote(view.note.id)}
-					>
-						{#if view.note.kind === 'annotation'}
-							<button
-								aria-label={jumpName(view)}
-								class={[
-									'truncate border-0 bg-transparent p-0 text-left text-step--1 cursor-pointer',
-									view.orphaned ? 'text-mark' : 'text-muted hover:text-ink',
-									focusRing
-								]}
-								type="button"
-								onclick={() => onJumpToNote(view.note.id)}
-							>
-								{view.label}
-							</button>
-						{:else}
-							<span class="truncate text-step--1 font-medium text-muted">
-								{view.label}
-							</span>
-						{/if}
-						{#key editingSessionId}
-							<WriterNoteEditor
-								autofocus={autofocusNoteId === view.note.id}
-								note={view.note}
-								onAutofocus={onAutofocusNote}
-								onEscape={onEscapeNote}
-								onUpdate={onUpdateNote}
-							/>
-						{/key}
-						<div class="flex justify-end gap-3xs">
-							{#if view.orphaned}
-								<WriterButton
-									aria-label={controlName('Reattach', view)}
+		<!-- Only the cards scroll, so the heading and "Add manuscript note" stay in reach. -->
+		<div class="-mx-s -mt-3xs -mb-s min-h-0 flex-1 overflow-auto overscroll-contain px-s pt-3xs pb-s">
+			{#if noteViews.length === 0}
+				<p class="m-0 leading-relaxed">Add a manuscript note or select text to annotate.</p>
+			{:else}
+				<div
+					class="relative min-h-auto lg:min-h-[calc(100%+var(--note-shift))]"
+					style:--note-shift={`${noteShift}px`}
+					data-note-list
+				>
+					{#each noteViews as view (view.note.id)}
+						<article
+							class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,box-shadow] data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:bg-transparent data-resolved:shadow-none lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
+							data-note-id={view.note.id}
+							data-note={noteState(view)}
+							data-resolved={view.note.resolved || undefined}
+							style:--note-top={`${view.top}px`}
+							onfocusin={() => onActivateNote(view.note.id)}
+						>
+							<div class="flex items-center gap-2xs">
+								{#if view.note.kind === 'annotation'}
+									<button
+										aria-label={jumpName(view)}
+										class={[
+											'min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-left text-step--1 cursor-pointer',
+											view.orphaned ? 'text-mark' : 'text-muted hover:text-ink',
+											focusRing
+										]}
+										type="button"
+										onclick={() => onJumpToNote(view.note.id)}
+									>
+										{view.label}
+									</button>
+								{:else}
+									<span class="min-w-0 flex-1 truncate text-step--1 font-medium text-muted">
+										{view.label}
+									</span>
+								{/if}
+								{#if view.note.resolved}
+									<span class="flex shrink-0 items-center gap-1 text-step--1 font-medium text-ink">
+										<WriterIcon icon={Check} kind="inline" />
+										Resolved
+									</span>
+								{/if}
+							</div>
+							{#key editingSessionId}
+								<WriterNoteEditor
+									autofocus={autofocusNoteId === view.note.id}
+									note={view.note}
+									onAutofocus={onAutofocusNote}
+									onEscape={onEscapeNote}
+									onUpdate={onUpdateNote}
+								/>
+							{/key}
+							<div class="flex justify-end gap-3xs">
+								{#if view.orphaned}
+									<WriterButton
+										aria-label={controlName('Reattach', view)}
+										type="button"
+										onclick={() => onReattachNote(view.note.id)}
+									>
+										Reattach
+									</WriterButton>
+								{:else}
+									<WriterButton
+										aria-label={controlName(view.note.resolved ? 'Reopen' : 'Resolve', view)}
+										type="button"
+										onclick={() => onResolveNote(view.note.id, !view.note.resolved)}
+									>
+										{view.note.resolved ? 'Reopen' : 'Resolve'}
+									</WriterButton>
+								{/if}
+								<WriterButton destructive
+									aria-label={controlName('Delete', view)}
 									type="button"
-									onclick={() => onReattachNote(view.note.id)}
+									onclick={() => onDeleteNote(view.note.id)}
 								>
-									Reattach
+									Delete
 								</WriterButton>
-							{:else}
-								<WriterButton
-									aria-label={controlName(view.note.resolved ? 'Reopen' : 'Resolve', view)}
-									type="button"
-									onclick={() => onResolveNote(view.note.id, !view.note.resolved)}
-								>
-									{view.note.resolved ? 'Reopen' : 'Resolve'}
-								</WriterButton>
-							{/if}
-							<WriterButton destructive
-								aria-label={controlName('Delete', view)}
-								type="button"
-								onclick={() => onDeleteNote(view.note.id)}
-							>
-								Delete
-							</WriterButton>
-						</div>
-					</article>
-				{/each}
-			</div>
-		{/if}
+							</div>
+						</article>
+					{/each}
+				</div>
+			{/if}
+		</div>
 	</aside>
 {/if}
 

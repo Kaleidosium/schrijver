@@ -297,7 +297,7 @@ describe('renderMarkdown', () => {
 		const md = '# Title\n\nParagraph with **bold** text.\n\n- item 1\n- item 2';
 		const html = renderMarkdown(md);
 
-		expect(html).toContain('<h1>Title</h1>');
+		expect(html).toContain('<h1 data-heading>Title</h1>');
 		expect(html).toContain('<p>Paragraph with <strong>bold</strong> text.</p>');
 		expect(html).toContain('<li>item 1</li>');
 	});

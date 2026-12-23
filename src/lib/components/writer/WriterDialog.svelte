@@ -61,7 +61,8 @@
 		const target = initialFocus ?? footerElement?.querySelector('button');
 		if (target) {
 			event.preventDefault();
-			target.focus();
+			// The footer sits at the end of the content, so a scrolling focus would hide the title.
+			target.focus({ preventScroll: true });
 		}
 	}
 </script>

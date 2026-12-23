@@ -938,7 +938,7 @@ for (const width of [360, 1280]) {
 		const ink = computed('color', 'var(--color-ink)');
 		const border = (card: Element) => () => getComputedStyle(card).borderTopColor;
 		const colour = (element: Element) => () => getComputedStyle(element).color;
-		const opacity = (card: Element) => () => Number(getComputedStyle(card).opacity);
+		const fill = (card: Element) => () => getComputedStyle(card).backgroundColor;
 		const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
 
 		// An annotation: active while its editor holds focus, with the ring inside the border.
@@ -975,10 +975,16 @@ for (const width of [360, 1280]) {
 		await expect.poll(colour(jump)).toBe(ink);
 		await rest();
 
-		// Resolved is opacity alone, beside any border.
-		expect(opacity(noteCard)()).toBe(1);
+		// Resolved is a flat card with muted text, beside any border. Its text keeps full
+		// opacity, so it stays above 4.5:1.
+		const noteText = noteCard.querySelector('.cm-editor') as Element;
+		expect(fill(noteCard)()).toBe(computed('backgroundColor', 'var(--color-paper)'));
+		expect(colour(noteText)()).toBe(ink);
 		await page.getByRole('button', { name: 'Resolve manuscript note' }).click();
-		await expect.poll(opacity(noteCard)).toBeCloseTo(0.55, 2);
+		await expect.poll(fill(noteCard)).toBe('rgba(0, 0, 0, 0)');
+		await expect.element(page.getByText('Resolved', { exact: true })).toBeVisible();
+		await expect.poll(colour(noteText)).toBe(muted);
+		expect(getComputedStyle(noteCard).opacity).toBe('1');
 		await expect.poll(border(noteCard)).toBe(accent);
 
 		// Orphaned: the passage is gone. The label is mark at rest and on hover.
@@ -1001,7 +1007,6 @@ for (const width of [360, 1280]) {
 		await annotationNote.click();
 		await expect.poll(border(noteCard)).toBe(rule);
 		await expect.poll(border(annotation)).toBe(markBorder);
-		expect(opacity(annotation)()).toBe(1);
 	});
 }
 

@@ -77,13 +77,13 @@
 </script>
 
 <footer
-	class="flex items-center justify-between gap-x-s border-t border-rule bg-page pt-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pb-[calc(var(--spacing-3xs)+env(safe-area-inset-bottom))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-step--1 text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
+	class="flex print:hidden items-center justify-between gap-x-s border-t border-rule bg-page pt-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pb-[calc(var(--spacing-3xs)+env(safe-area-inset-bottom))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-step--1 text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
 	aria-label="Formatting and manuscript statistics"
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
 		<div
 			class={[
-				"-m-3xs flex items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden",
+				"fade-inline -m-3xs flex items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden",
 				disabled && "opacity-40"
 			]}
 			inert={disabled}
@@ -272,7 +272,7 @@
 			{/snippet}
 		</Popover.Trigger>
 		<Popover.Portal>
-			<WriterMenuContent kind="popover" align="end" side="top">
+			<WriterMenuContent kind="popover" align="end" side="top" aria-label="Manuscript statistics">
 				{#if manuscriptStats}
 					<div class="mb-xs flex items-center justify-between border-b border-rule pb-2xs">
 						<span class="font-medium text-ink">Statistics</span>

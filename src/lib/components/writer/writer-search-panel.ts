@@ -248,6 +248,13 @@ export class ZedSearchPanel implements Panel {
 
 	private updateMatchCount(): void {
 		const result = calculateSearchResult(this.view.state, this.query);
+		this.searchField.setAttribute('aria-invalid', String(result.kind === 'invalid'));
+		if (result.kind === 'invalid') {
+			this.countBadge.textContent = 'Invalid';
+			this.countBadge.setAttribute('aria-label', 'Invalid regular expression');
+			this.countBadge.title = 'Invalid regular expression';
+			return;
+		}
 		if (result.kind === 'failed') {
 			this.countBadge.textContent = '—';
 			this.countBadge.setAttribute('aria-label', 'Match count unavailable');

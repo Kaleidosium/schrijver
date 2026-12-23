@@ -43,7 +43,11 @@ export const writerNoteTheme = EditorView.theme({
 		borderRadius: 'var(--radius-control)',
 		padding: 'var(--spacing-3xs) var(--spacing-2xs)',
 		color: 'var(--color-ink)',
-		fontSize: 'var(--text-step-0)'
+		fontSize: 'var(--text-field)'
+	},
+	// A resolved card goes flat and muted. Opacity would take its text below 4.5:1.
+	'[data-resolved] &': {
+		color: 'var(--color-muted)'
 	},
 	'&.cm-focused': {
 		outline: 'var(--ring-width) solid var(--color-ring)',
@@ -70,7 +74,7 @@ export const writerNoteTheme = EditorView.theme({
 		borderLeftColor: 'var(--color-accent)'
 	},
 	'.cm-placeholder': {
-		color: 'color-mix(in srgb, var(--color-muted) 65%, transparent)'
+		color: 'var(--color-muted)'
 	}
 });
 
@@ -186,6 +190,9 @@ export const writerTheme = EditorView.theme({
 		outline: 'var(--ring-width) solid var(--color-ring)',
 		outlineOffset: 'var(--ring-offset)'
 	},
+	'.cm-search-input-box:has([aria-invalid="true"])': {
+		borderColor: 'var(--color-mark)'
+	},
 	'.cm-search-input-field': {
 		flex: '1 1 0%',
 		minWidth: '0',
@@ -196,11 +203,11 @@ export const writerTheme = EditorView.theme({
 		padding: '0',
 		margin: '0',
 		fontFamily: 'var(--font-mono)',
-		fontSize: 'var(--text-step-0)',
+		fontSize: 'var(--text-field)',
 		color: 'var(--color-ink)'
 	},
 	'.cm-search-input-field::placeholder': {
-		color: 'color-mix(in srgb, var(--color-muted) 65%, transparent)'
+		color: 'var(--color-muted)'
 	},
 	// The options group is an HTML popover. While the Find box is wide it sits in the
 	// box, in flow, without the UA's popover box.
@@ -387,6 +394,9 @@ export const writerTheme = EditorView.theme({
 		fontVariantNumeric: 'tabular-nums',
 		color: 'var(--color-muted)',
 		userSelect: 'none'
+	},
+	'.cm-search-input-field[aria-invalid="true"]': {
+		color: 'var(--color-mark)'
 	},
 	// The bar separator's values (`WriterSeparator kind="bar"`).
 	'.cm-search-v-sep': {

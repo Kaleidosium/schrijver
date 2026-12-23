@@ -549,12 +549,12 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	await enterSaveName();
 	await entered.promise;
 	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(wideTop);
-	await expect.element(page.getByLabelText('File status')).toHaveTextContent('Saving snapshot…');
+	await expect.element(page.getByTestId('file-status')).toHaveTextContent('Saving snapshot…');
 	expect(
 		page.getByRole('button', { name: 'File', exact: true }).element().textContent?.trim()
 	).toBe('File');
 	expect(
-		page.getByLabelText('File status').element().closest('[aria-label="Manuscript header"]')
+		page.getByTestId('file-status').element().closest('[aria-label="Manuscript header"]')
 	).not.toBeNull();
 	await note.click();
 	await userEvent.keyboard('{End} newer note');
@@ -577,9 +577,7 @@ test('actual workspace saves one captured pair, keeps newer text and note edits,
 	expect(getComputedStyle(saveStatus().element()).animationName).toBe('none');
 	pause.resolve();
 	delay = false;
-	await expect
-		.element(page.getByLabelText('File status'))
-		.not.toHaveTextContent('Saving snapshot…');
+	await expect.element(page.getByTestId('file-status')).not.toHaveTextContent('Saving snapshot…');
 	await expect.element(saveStatus()).toHaveTextContent('Newer edits are unsaved');
 	expect(document.getElementById('writing-surface')?.getBoundingClientRect().top).toBe(narrowTop);
 	await page.viewport(1280, 800);
@@ -663,7 +661,7 @@ test('injected download-only Save before New retains notes and recovery until ex
 		.getByRole('button', { name: 'Download', exact: true })
 		.click();
 	await expect
-		.poll(() => document.querySelector('[aria-label="File status"]')?.textContent)
+		.poll(() => document.querySelector('[data-testid="file-status"]')?.textContent)
 		.toContain('Downloads requested');
 	await replacementDialog().getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect.element(saveStatus()).toHaveTextContent('Unsaved');
@@ -814,7 +812,7 @@ test('without folder access, Mod+Shift+S still downloads the manuscript and note
 	await dialog.getByRole('textbox', { name: 'File name' }).fill('shortcut');
 	await dialog.getByRole('button', { name: 'Download', exact: true }).click();
 	await expect
-		.element(page.getByLabelText('File status'))
+		.element(page.getByTestId('file-status'))
 		.toHaveTextContent('Downloads requested · work remains unsaved');
 	expect(download).toHaveBeenCalledTimes(2);
 	expect(download.mock.contexts.map((anchor) => (anchor as HTMLAnchorElement).download)).toEqual([
@@ -867,7 +865,7 @@ for (const [access, picker, status, unavailable] of [
 		localStorage.setItem(scratch.key, recoveryWire('Recovered text'));
 		await render(WriterWorkspace);
 		await expect.element(editorBox()).toHaveTextContent('Recovered text');
-		await expect.element(page.getByLabelText('File status')).toHaveTextContent(status);
+		await expect.element(page.getByTestId('file-status')).toHaveTextContent(status);
 	});
 
 	test(`unavailable recovery names saving ${access} folder access`, async () => {
@@ -1184,7 +1182,7 @@ test('injected picker cancellation and write permission denial leave files, reco
 	const before = recoveryText();
 	await fileAction(/^Save manuscript(?! as)/);
 	await expect
-		.element(page.getByLabelText('File status'))
+		.element(page.getByTestId('file-status'))
 		.not.toHaveTextContent('File action in progress…');
 	await expect.element(editorBox()).toHaveTextContent('Keep current draft');
 	expect(recoveryText()).toBe(before);
@@ -1675,7 +1673,7 @@ for (const width of [1280, 360]) {
 			.getByLabelText('Open files', { exact: true })
 			.upload(new File(['# Heading\n\nA quiet draft.'], name));
 		await expect.poll(() => saveStatus().element().textContent).toBe('');
-		await expect.poll(() => page.getByLabelText('File status').element().textContent).toBe('');
+		await expect.poll(() => page.getByTestId('file-status').element().textContent).toBe('');
 		const header = page.getByLabelText('Manuscript header');
 		const cleanFilename = header.element().querySelector('[title]')?.getBoundingClientRect();
 		if (!cleanFilename) {
@@ -1740,3 +1738,25 @@ for (const width of [1280, 360]) {
 		await assertAlignment();
 	});
 }
+
+test('the reader mode shortcut moves focus to the reader and back to the editor', async () => {
+	await render(WriterWorkspace);
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	await userEvent.type(editor, 'Some text');
+	await userEvent.keyboard(readerModeKeys);
+	await expect
+		.poll(() => document.activeElement === document.querySelector('[data-reader-mode]'))
+		.toBe(true);
+	await userEvent.keyboard(readerModeKeys);
+	await expect.element(editor).toHaveFocus();
+});
+
+test('deleting a note returns focus to the editor', async () => {
+	await render(WriterWorkspace);
+	await page.getByRole('button', { name: 'Notes', exact: true }).click();
+	await page.getByRole('button', { name: 'Add manuscript note' }).click();
+	await page.getByRole('button', { name: 'Delete manuscript note' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+	await expect.element(page.getByRole('textbox', { name: 'Markdown manuscript' })).toHaveFocus();
+});

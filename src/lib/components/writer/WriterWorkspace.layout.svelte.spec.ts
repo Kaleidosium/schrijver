@@ -1,13 +1,14 @@
 import { EditorView } from '@codemirror/view';
 import { getFormatForDisplay } from '@tanstack/svelte-hotkeys';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
-import { page, userEvent } from 'vite-plus/test/browser/context';
+import { cdp, page, userEvent } from 'vite-plus/test/browser/context';
 import { cleanup, render } from 'vitest-browser-svelte';
 import WriterWorkspace from './WriterWorkspace.svelte';
 import {
 	boxInScroller,
 	browserZoom,
 	clippingAncestor,
+	computedColour,
 	labelStart,
 	ringRoom,
 	setTextSize,
@@ -1045,7 +1046,9 @@ test('docked rails pad the reader view at 1032px', async () => {
 	const reader = document.querySelector('[data-reader-mode="true"]') as HTMLElement;
 	const [left, right] = inlinePadding(await settled(reader));
 	expect(left, 'reader padding left').toBeCloseTo(224, 1);
-	expect(right, 'reader padding right').toBeCloseTo(224, 1);
+	// The reader shows no notes, so the text takes that side back.
+	expect(right, 'reader padding right').toBeCloseTo(0, 1);
+	expect(document.querySelector('[data-rail="notes"]')).toBeNull();
 });
 
 /** Annotate `passage` in the docked manuscript, with both rails open. */
@@ -1235,3 +1238,128 @@ for (const view of [
 		});
 	});
 }
+
+test('docked cards follow the manuscript past earlier notes', async () => {
+	await setViewport(1280, 800);
+	await render(WriterWorkspace);
+	await writeManuscript(
+		Array.from({ length: 40 }, (_, index) => `Line${index + 1}x of the manuscript.`).join('\n\n')
+	);
+	await toolbarButton('Notes').click();
+	const view = EditorView.findFromDOM(
+		page.getByRole('textbox', { name: 'Markdown manuscript' }).element() as HTMLElement
+	);
+	if (!view) {
+		throw new Error('Missing manuscript editor');
+	}
+	const annotate = async (passage: string, count: number) => {
+		const from = view.state.doc.toString().indexOf(passage);
+		view.dispatch({ selection: { anchor: from, head: from + passage.length } });
+		await page.getByRole('button', { name: 'Add annotation', exact: true }).click();
+		await expect.poll(() => rail('notes').querySelectorAll('article').length).toBe(count);
+	};
+	for (const [index, line] of [1, 2, 3, 4, 5, 12].entries()) {
+		await annotate(`Line${line}x`, index + 1);
+	}
+	const lastCard = () => rail('notes').querySelectorAll('article')[5] as HTMLElement;
+	const offset = () => {
+		const anchor = [...document.querySelectorAll('.cm-writer-note-anchor')].find(
+			(element) => element.textContent === 'Line12x'
+		);
+		return anchor
+			? lastCard().getBoundingClientRect().top - anchor.getBoundingClientRect().top
+			: Number.NaN;
+	};
+	// Past the first five passages, with the twelfth line in view.
+	view.scrollDOM.scrollTop = 500;
+	await expect.poll(offset).toBeCloseTo(0, 0);
+	const box = lastCard().getBoundingClientRect();
+	expect(box.bottom).toBeLessThan(rail('notes').getBoundingClientRect().bottom);
+
+	// Back at the top the first card is in view again.
+	view.scrollDOM.scrollTop = 0;
+	const list = rail('notes').querySelector('[data-note-list]')?.parentElement as HTMLElement;
+	await expect.poll(() => list.scrollTop).toBe(0);
+});
+
+test('at 360px a heading jump and Escape each close the outline over the text', async () => {
+	await setViewport(360, 740);
+	await render(WriterWorkspace);
+	await writeManuscript('# One\n\nText.\n\n## Two');
+	const outlineRail = page.getByRole('complementary', { name: 'Outline', exact: true });
+	await toolbarButton('Outline').click();
+	await page.getByRole('button', { name: 'Two: jump to heading' }).click();
+	await expect.element(outlineRail).not.toBeInTheDocument();
+	await toolbarButton('Outline').click();
+	await expect.element(outlineRail).toBeVisible();
+	await userEvent.keyboard('{Escape}');
+	await expect.element(outlineRail).not.toBeInTheDocument();
+});
+
+for (const width of [360, 1280]) {
+	test(`a heading jump scrolls the reader to its heading at ${width}px`, async () => {
+		await setViewport(width, 740);
+		await render(WriterWorkspace);
+		const filler = 'Text.\n\n'.repeat(40);
+		await writeManuscript(
+			`# One\n\n<h2>Raw</h2>\n\n${filler}## Same\n\n${filler}## Same\n\n${filler}`
+		);
+		await toolbarButton('Outline').click();
+		const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
+		await userEvent.keyboard(`{${modifier}>}{Alt>}p{/Alt}{/${modifier}}`);
+		await expect.poll(() => document.querySelector('[data-reader-mode]')).not.toBeNull();
+		const reader = document.querySelector('[data-reader-mode]') as HTMLElement;
+		await page.getByRole('button', { name: 'Same: jump to heading' }).nth(1).click();
+		const heading = reader.querySelectorAll('h2')[2] as HTMLElement;
+		await expect.element(heading).toHaveFocus();
+		const offset = heading.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+		expect(offset).toBeGreaterThanOrEqual(0);
+		expect(offset).toBeLessThan(60);
+		const outlineRail = page.getByRole('complementary', { name: 'Outline', exact: true });
+		if (width === 360) {
+			await expect.element(outlineRail).not.toBeInTheDocument();
+		} else {
+			await expect.element(outlineRail).toBeVisible();
+		}
+	});
+}
+
+test('the on chip keeps its own fill in forced colours', async () => {
+	await render(WriterWorkspace);
+	await toolbarButton('Outline').click();
+	const fill = (name: string) => () =>
+		getComputedStyle(toolbarButton(name).element()).backgroundColor;
+	await cdp().send('Emulation.setEmulatedMedia', {
+		features: [{ name: 'forced-colors', value: 'active' }]
+	});
+	try {
+		await expect.poll(fill('Outline')).toBe(computedColour('backgroundColor', 'Highlight'));
+		expect(fill('Notes')()).not.toBe(fill('Outline')());
+		// Without this the browser backs the label in the page colour and hides it.
+		const chip = getComputedStyle(toolbarButton('Outline').element());
+		expect(chip.forcedColorAdjust).toBe('none');
+		await expect.poll(() => chip.color).toBe(computedColour('color', 'HighlightText'));
+	} finally {
+		await cdp().send('Emulation.setEmulatedMedia', { features: [] });
+	}
+});
+
+test('printing from writing mode shows the whole text and none of the chrome', async () => {
+	await render(WriterWorkspace);
+	const text = Array.from({ length: 200 }, (_, index) => `Line ${index + 1}`).join('\n');
+	await writeManuscript(text);
+	await cdp().send('Emulation.setEmulatedMedia', { media: 'print' });
+	try {
+		window.dispatchEvent(new Event('beforeprint'));
+		const main = document.querySelector('#writing-surface') as HTMLElement;
+		await expect.poll(() => main.innerText.trim()).toBe(text);
+		expect(getComputedStyle(main).overflow).toBe('visible');
+		expect(main.getBoundingClientRect().height).toBeGreaterThan(2000);
+		expect(document.querySelector('footer')?.checkVisibility()).toBe(false);
+		expect(document.querySelector('header')?.checkVisibility()).toBe(false);
+		window.dispatchEvent(new Event('afterprint'));
+		await expect.poll(() => main.innerText.trim()).toBe('');
+	} finally {
+		await cdp().send('Emulation.setEmulatedMedia', { media: '' });
+	}
+});
