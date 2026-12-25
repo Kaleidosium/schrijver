@@ -1302,6 +1302,7 @@ test('unmount flushes final work synchronously and aborts an injected paused sav
 	await userEvent.type(editorBox(), 'Captured text');
 	await fileAction(/^Save manuscript(?! as)/);
 	await enterSaveName();
+	await page.getByRole('button', { name: 'Replace', exact: true }).click();
 	await expect.poll(() => entered).toBe(true);
 	await editorBox().click();
 	await userEvent.keyboard('{End} latest');
@@ -1315,6 +1316,33 @@ test('unmount flushes final work synchronously and aborts an injected paused sav
 	expect(recoveryText()).toBe(bytes);
 	await render(WriterWorkspace);
 	await expect.element(editorBox()).toHaveTextContent('Captured text latest');
+});
+
+test('Save asks before replacing a file that changed on disk since it was opened', async () => {
+	const folder = await scratchDirectory({ 'scratch.md': 'Original' });
+	vi.stubGlobal('showDirectoryPicker', vi.fn().mockResolvedValue(folder));
+	await render(WriterWorkspace);
+	await fileAction(/^Open /);
+	await expect.element(editorBox()).toHaveTextContent('Original');
+	await userEvent.type(editorBox(), ' edited');
+	const stream = await (await folder.getFileHandle('scratch.md')).createWritable();
+	await stream.write('Outside change');
+	await stream.close();
+
+	const dialog = page.getByRole('dialog', { name: 'Files changed on disk', exact: true });
+	await fileAction(/^Save manuscript(?! as)/);
+	await expect
+		.element(dialog)
+		.toHaveAccessibleDescription(
+			'Changed since you opened or last saved: scratch.md. Saving replaces those changes. To keep them, cancel and save under another name.'
+		);
+	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(await readFile(folder, 'scratch.md')).toBe('Outside change');
+
+	await fileAction(/^Save manuscript(?! as)/);
+	await dialog.getByRole('button', { name: 'Replace', exact: true }).click();
+	await expect.poll(() => readFile(folder, 'scratch.md')).toContain('edited');
 });
 
 test('fallback file selection consumes the matching companion even when an unrelated malformed sidecar comes first', async () => {

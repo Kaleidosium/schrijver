@@ -59,6 +59,12 @@ export type WriterDialog =
 				readonly hasNotes?: boolean;
 			}[];
 	  }
+	| {
+			readonly kind: 'overwrite';
+			/** `changed` files differ from what this session opened or saved; others were never seen. */
+			readonly reason: 'exists' | 'changed';
+			readonly names: readonly string[];
+	  }
 	| { readonly kind: 'reconnect' };
 export interface PendingWriterDialog {
 	readonly id: number;
@@ -68,6 +74,7 @@ const DialogAnswers = {
 	replacement: Schema.Literals(['save', 'discard']),
 	name: Schema.String,
 	manuscript: Schema.String,
+	overwrite: Schema.Literal('replace'),
 	reconnect: Schema.Literals(['keep-recovered', 'use-disk'])
 };
 type WriterDialogKind = WriterDialog['kind'];

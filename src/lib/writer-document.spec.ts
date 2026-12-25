@@ -148,6 +148,28 @@ describe('writer document helpers', () => {
 		});
 	});
 
+	it.each([0, 400])(
+		'prefers intact context over the same words at the old offset (%i apart)',
+		(gap) => {
+			const inserted = `the dog ran. ${'x'.repeat(gap)}`;
+			const selector = { from: 0, to: 3, quote: 'the', prefix: '', suffix: ' cat sat' };
+			expect(resolveTextSelector(selector, `${inserted}the cat sat`)).toEqual({
+				from: inserted.length,
+				to: inserted.length + 3
+			});
+		}
+	);
+
+	it('takes the nearest intact context, and the old offset once the context is gone', () => {
+		const selector = { from: 6, to: 9, quote: 'cat', prefix: 'a ', suffix: ' sat' };
+		expect(resolveTextSelector(selector, 'a cat sat. a cat sat.')?.from).toBe(2);
+		expect(resolveTextSelector(selector, 'a cat sat. then a cat sat.')?.from).toBe(2);
+		expect(
+			resolveTextSelector({ ...selector, from: 13, to: 16 }, 'a cat sat. a cat sat.')?.from
+		).toBe(13);
+		expect(resolveTextSelector(selector, 'The   cat slept.')?.from).toBe(6);
+	});
+
 	it('returns undefined for collapsed selections', () => {
 		const document = 'Some document text.';
 		expect(resolveTextSelector({ from: 5, to: 5, quote: 'deleted' }, document)).toBeUndefined();

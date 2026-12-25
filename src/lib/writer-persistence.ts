@@ -83,7 +83,7 @@ export interface SaveSnapshot extends WorkVersion {
 export type SaveOutcome =
 	| { readonly kind: 'saved' }
 	| { readonly kind: 'downloads-requested' }
-	| { readonly kind: 'cancelled'; readonly stage: 'picker' | 'name' | 'replacement' }
+	| { readonly kind: 'cancelled'; readonly stage: 'picker' | 'name' | 'overwrite' | 'replacement' }
 	| {
 			readonly kind: 'failed';
 			readonly stage: 'prepare' | 'permission' | 'read' | 'parse';
@@ -296,6 +296,24 @@ export function captureSave(
 			after: action.kind === 'save-before-replacement' ? action.intent : null
 		})
 	);
+}
+
+/** Names of files whose content on disk is in none of the `known` versions, so a save would lose it. */
+export function unknownFiles(
+	location: PairLocation,
+	disk: { readonly markdown: string | null; readonly notes: string | null },
+	known: readonly FileEvidence[]
+): readonly string[] {
+	const markdownKnown =
+		disk.markdown === null ||
+		known.some((version) => version.kind !== 'unknown' && version.markdown === disk.markdown);
+	const notesKnown =
+		disk.notes === null ||
+		known.some((version) => version.kind === 'pair' && version.notes === disk.notes);
+	return [
+		...(markdownKnown ? [] : [location.markdownName]),
+		...(notesKnown ? [] : [location.notesName])
+	];
 }
 
 export function completeSave(

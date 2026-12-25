@@ -106,7 +106,7 @@ function disk() {
 			}
 		},
 		async getFileHandle(name, options) {
-			await point(`${name}:handle`);
+			await point(`${name}:${options?.create ? 'handle' : 'lookup'}`);
 			if (!options?.create && !committed.has(name)) {
 				throw new DOMException('Missing companion', 'NotFoundError');
 			}
@@ -498,7 +498,7 @@ describe('workspace controller document actions (controlled capabilities)', () =
 		expect(await opened).toEqual({ kind: 'replaced' });
 		expect(f.controller.getView().work.manuscript.text).toBe('disk text');
 		f.target.failures.set(
-			'disk.schrijver.json:handle',
+			'disk.schrijver.json:lookup',
 			new DOMException('Denied', 'NotAllowedError')
 		);
 		const denied = openAction(f.controller);
@@ -508,6 +508,129 @@ describe('workspace controller document actions (controlled capabilities)', () =
 			stage: 'read',
 			issue: { reason: 'permission-denied' }
 		});
+	});
+});
+
+describe('files this session has not seen', () => {
+	const writes = (f: ReturnType<typeof fixture>) =>
+		f.target.calls.filter((call) => call.endsWith(':handle'));
+	const overwrites = (f: ReturnType<typeof fixture>) =>
+		f.pending.flatMap(({ request }) => (request.kind === 'overwrite' ? [request] : []));
+	async function opened(files: Readonly<Record<string, string>>) {
+		const f = fixture();
+		for (const [name, text] of Object.entries(files)) {
+			f.target.committed.set(name, text);
+		}
+		expect(await openAction(f.controller)).toEqual({ kind: 'replaced' });
+		return f;
+	}
+
+	it.each([
+		['novel', ['novel.md', 'novel.schrijver.json']],
+		// Same stem, so only the notes file of novel.md is in the way.
+		['novel.txt', ['novel.schrijver.json']]
+	])('asks before saving a new manuscript as %s over existing files', async (name, names) => {
+		const f = fixture();
+		f.target.committed.set('novel.md', 'finished novel');
+		f.target.committed.set('novel.schrijver.json', 'novel notes');
+		const before = new Map(f.target.committed);
+		edit(f.controller, 'scratch');
+
+		const refused = f.controller.save();
+		await f.answer('name', name);
+		await vi.waitUntil(() => overwrites(f).length === 1);
+		expect(overwrites(f)).toEqual([{ kind: 'overwrite', reason: 'exists', names }]);
+		await f.answer('overwrite', null);
+		expect(await refused).toEqual({ kind: 'cancelled', stage: 'overwrite' });
+		expect(f.target.committed).toEqual(before);
+		expect(writes(f)).toEqual([]);
+		expect(f.controller.getView().dirty).toBe(true);
+		expect(f.controller.getView().action.kind).toBe('idle');
+
+		const accepted = f.controller.save();
+		await f.answer('name', name);
+		await f.answer('overwrite', 'replace');
+		expect(await accepted).toEqual({ kind: 'saved' });
+		expect(f.target.committed.get(name === 'novel' ? 'novel.md' : name)).toBe('scratch');
+	});
+
+	it.each([
+		['novel.md', 'text from another program'],
+		['novel.schrijver.json', 'notes from another program']
+	])('asks before Save replaces an outside change to %s', async (name, outside) => {
+		const f = await opened({ 'novel.md': 'novel' });
+		edit(f.controller, 'novel, edited');
+		expect(await f.controller.save()).toEqual({ kind: 'saved' });
+		f.target.committed.set(name, outside);
+		edit(f.controller, 'novel, edited again');
+
+		const refused = f.controller.save();
+		await vi.waitUntil(() => overwrites(f).length === 1);
+		expect(overwrites(f)).toEqual([{ kind: 'overwrite', reason: 'changed', names: [name] }]);
+		await f.answer('overwrite', null);
+		expect(await refused).toEqual({ kind: 'cancelled', stage: 'overwrite' });
+		expect(f.target.committed.get(name)).toBe(outside);
+
+		const accepted = f.controller.save();
+		await f.answer('overwrite', 'replace');
+		expect(await accepted).toEqual({ kind: 'saved' });
+		edit(f.controller, 'novel, edited once more');
+		expect(await f.controller.save()).toEqual({ kind: 'saved' });
+		expect(f.target.committed.get('novel.md')).toBe('novel, edited once more');
+	});
+
+	it('saves over missing and empty files without asking', async () => {
+		const f = await opened({ 'novel.md': 'novel' });
+		f.target.committed.delete('novel.md');
+		f.target.committed.set('novel.schrijver.json', '');
+		edit(f.controller, 'novel, edited');
+		expect(await f.controller.save()).toEqual({ kind: 'saved' });
+	});
+
+	it('retries over its own partly failed writes, but not over a later outside change', async () => {
+		const f = await opened({ 'novel.md': 'novel' });
+		f.target.failures.set(
+			'novel.schrijver.json:close',
+			new DOMException('disk full', 'AbortError')
+		);
+		edit(f.controller, 'first attempt');
+		expect(await f.controller.save()).toMatchObject({ kind: 'write-failed', file: 'notes' });
+		f.target.failures.set('novel.md:write', new DOMException('disk full', 'AbortError'));
+		edit(f.controller, 'second attempt');
+		expect(await f.controller.save()).toMatchObject({ kind: 'write-failed', file: 'markdown' });
+		expect(f.target.committed.get('novel.md')).toBe('first attempt');
+		f.target.failures.delete('novel.md:write');
+		edit(f.controller, 'third attempt');
+		expect(await f.controller.save()).toMatchObject({ kind: 'write-failed', file: 'notes' });
+
+		f.target.failures.clear();
+		f.target.committed.set('novel.md', 'outside change');
+		const refused = f.controller.save();
+		await f.answer('overwrite', null);
+		expect(await refused).toEqual({ kind: 'cancelled', stage: 'overwrite' });
+		expect(f.target.committed.get('novel.md')).toBe('outside change');
+	});
+
+	it('returns to the unsaved changes decision when a save before replacement is refused', async () => {
+		const f = await opened({ 'novel.md': 'novel' });
+		f.target.committed.set('novel.md', 'outside change');
+		edit(f.controller, 'draft');
+		const replacing = f.controller.newManuscript();
+		await f.answer('replacement', 'save');
+		await f.answer('overwrite', null);
+		await f.answer('replacement', null);
+		expect(await replacing).toEqual({ kind: 'cancelled', stage: 'replacement' });
+		expect(f.controller.getView().work.manuscript.text).toBe('draft');
+		expect(f.target.committed.get('novel.md')).toBe('outside change');
+	});
+
+	it('writes nothing when the existing files cannot be read', async () => {
+		const f = await opened({ 'novel.md': 'novel' });
+		edit(f.controller, 'draft');
+		f.target.failures.set('novel.md:read', new DOMException('locked', 'NotReadableError'));
+		expect(await f.controller.save()).toMatchObject({ kind: 'failed', stage: 'read' });
+		expect(writes(f)).toEqual([]);
+		expect(f.controller.getView().dirty).toBe(true);
 	});
 });
 
@@ -669,7 +792,7 @@ describe('workspace teardown and non-abortable late work', () => {
 			await vi.waitUntil(() => f.target.calls.includes('a.md:abort'));
 			expect(views).toHaveLength(count);
 			expect(f.controller.getView()).toBe(last);
-			expect(f.target.calls.some((call) => call.startsWith('a.schrijver.json'))).toBe(false);
+			expect(f.target.calls).not.toContain('a.schrijver.json:handle');
 			if (point.endsWith('close')) {
 				await vi.waitUntil(() => f.target.committed.has('a.md'));
 				expect(f.target.committed.get('a.md')).toBe('draft');
@@ -928,7 +1051,7 @@ describe('fallback input and interrupted preparation ownership', () => {
 			step: 'close',
 			issue: { kind: 'defect' }
 		});
-		expect(f.target.calls.some((call) => call.startsWith('a.schrijver.json'))).toBe(false);
+		expect(f.target.calls).not.toContain('a.schrijver.json:handle');
 	});
 
 	it('does not discard edits made during save-before-replacement', async () => {

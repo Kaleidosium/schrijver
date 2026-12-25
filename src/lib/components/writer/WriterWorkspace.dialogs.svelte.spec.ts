@@ -242,6 +242,23 @@ const kinds = {
 			await fileAction(/^Open /);
 		}
 	},
+	overwrite: {
+		title: 'Replace existing files',
+		dismissal: 'Cancel',
+		start: 'Cancel',
+		open: async () => {
+			const folder = await scratchDirectory({ 'story.md': 'Finished' });
+			vi.stubGlobal(
+				'showDirectoryPicker',
+				vi.fn(async () => folder)
+			);
+			await render(WriterWorkspace);
+			await userEvent.type(editorBox(), 'Draft');
+			await fileAction(/^Save manuscript(?! as)/);
+			await page.getByRole('textbox', { name: 'File name' }).fill('story');
+			await page.getByRole('button', { name: 'Save', exact: true }).click();
+		}
+	},
 	'note confirm': {
 		title: 'Delete manuscript note',
 		dismissal: 'Cancel',

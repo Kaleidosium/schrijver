@@ -12,20 +12,29 @@ export function resolveTextSelector(
 	text: string,
 	searchRadius = 250
 ): { readonly from: number; readonly to: number } | undefined {
-	if (
-		selector.from >= 0 &&
-		selector.to > selector.from &&
-		selector.to <= text.length &&
-		text.slice(selector.from, selector.to) === selector.quote
-	) {
-		return { from: selector.from, to: selector.to };
-	}
-
 	if (!selector.quote || selector.from < 0 || selector.to <= selector.from) {
 		return undefined;
 	}
 
 	const quoteLen = selector.quote.length;
+	// The same words at the old offset may be a coincidence, so intact context decides first.
+	const prefix = selector.prefix ?? '';
+	const passage = prefix + selector.quote + (selector.suffix ?? '');
+	if (passage !== selector.quote) {
+		const expected = selector.from - prefix.length;
+		const nearest = [text.lastIndexOf(passage, expected), text.indexOf(passage, expected)]
+			.filter((position) => position !== -1)
+			.sort((a, b) => Math.abs(a - expected) - Math.abs(b - expected))[0];
+		if (nearest !== undefined) {
+			const from = nearest + prefix.length;
+			return { from, to: from + quoteLen };
+		}
+	}
+
+	if (selector.to <= text.length && text.slice(selector.from, selector.to) === selector.quote) {
+		return { from: selector.from, to: selector.to };
+	}
+
 	const searchStart = Math.max(0, selector.from - searchRadius);
 	const searchEnd = Math.min(text.length, selector.to + searchRadius);
 

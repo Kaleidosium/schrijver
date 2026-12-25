@@ -29,6 +29,8 @@ import {
 	replaceWork,
 	requestAction,
 	startPersistence,
+	unknownFiles,
+	type FileEvidence,
 	type PersistenceIssue,
 	type PersistenceState,
 	type PersistenceWork,
@@ -152,7 +154,7 @@ const EMPTY_CONTEXT: RecoveryContext = Object.freeze({
 /** Why an action ended before it wrote anything: the error channel of every action below. */
 type StoppedAction = Extract<SaveOutcome, { kind: 'cancelled' | 'failed' }>;
 type FailedStage = Extract<SaveOutcome, { kind: 'failed' }>['stage'];
-const cancelled = (stage: 'picker' | 'name' | 'replacement'): StoppedAction =>
+const cancelled = (stage: 'picker' | 'name' | 'overwrite' | 'replacement'): StoppedAction =>
 	Object.freeze({ kind: 'cancelled', stage });
 function failed(
 	stage: FailedStage,
@@ -189,6 +191,23 @@ function recoveryCall<A>(
 	return Result.isFailure(attempted) ? Result.fail(attempted.failure) : attempted.success;
 }
 
+/** Resolves `undefined` when the folder has no such file. */
+async function existingFile(directory: WriterDirectory, name: string) {
+	try {
+		return await (await directory.getFileHandle(name)).getFile();
+	} catch (error) {
+		if (error instanceof Error && error.name === 'NotFoundError') {
+			return undefined;
+		}
+		throw error;
+	}
+}
+/** An empty file has nothing to lose, so it counts as absent. */
+async function contentHash(directory: WriterDirectory, name: string): Promise<string | null> {
+	const text = await (await existingFile(directory, name))?.text();
+	return text ? hashText(text) : null;
+}
+
 type PendingPick = Promise<Result.Result<WriterDirectory, PickerFailure>>;
 interface Candidate {
 	readonly work: PersistenceWork;
@@ -219,6 +238,8 @@ export function createWriterController(
 	let sessionSerial = 0;
 	let checkpointCounter = 0;
 	let downloadTime = 0;
+	/** Versions written since the last complete save. A failed write may have left one on disk. */
+	let unfinishedWrites: readonly FileEvidence[] = [];
 	let pendingInput: string | null = null;
 	let activeAbort: AbortController | null = null;
 	let activeTask: Promise<WriterActionOutcome> | null = null;
@@ -339,6 +360,7 @@ export function createWriterController(
 		context: RecoveryContext = navigation
 	): void {
 		current = change.state;
+		unfinishedWrites = [];
 		directory = next.directory;
 		fileName = next.fileName;
 		navigation = Object.freeze({ ...context });
@@ -529,20 +551,41 @@ export function createWriterController(
 				);
 			}
 		}
+		if (target) {
+			const folder = target;
+			const pair = location;
+			const bound = pair === current.work.location;
+			const disk = yield* attempt('read', async () => ({
+				markdown: await contentHash(folder, pair.markdownName),
+				notes: await contentHash(folder, pair.notesName)
+			}));
+			const names = unknownFiles(pair, disk, [
+				...(bound ? [current.work.original] : []),
+				...unfinishedWrites
+			]);
+			if (names.length > 0) {
+				const answer = yield* Effect.promise(() =>
+					capabilities.dialogs.ask({
+						kind: 'overwrite',
+						reason: bound ? 'changed' : 'exists',
+						names
+					})
+				);
+				if (answer === null) {
+					return yield* Effect.fail(cancelled('overwrite'));
+				}
+			}
+		}
 		const bytes = Object.freeze({
 			markdown: current.work.manuscript.text,
 			notes: `${JSON.stringify(encodeSidecar(current.work.manuscript, location.markdownName), null, 2)}\n`
 		});
-		current = yield* required(
-			'prepare',
-			captureSave(current, location, {
-				markdown: hashText(bytes.markdown),
-				notes: hashText(bytes.notes)
-			})
-		);
+		const fingerprints = { markdown: hashText(bytes.markdown), notes: hashText(bytes.notes) };
+		current = yield* required('prepare', captureSave(current, location, fingerprints));
 		publish();
 		let result: SaveOutcome;
 		if (target) {
+			unfinishedWrites = [...unfinishedWrites, { kind: 'pair', ...fingerprints }];
 			result = yield* writeManuscriptPair(
 				target,
 				location,
@@ -571,6 +614,7 @@ export function createWriterController(
 		}
 		current = completeSave(current, id, result).state;
 		if (result.kind === 'saved') {
+			unfinishedWrites = [];
 			directory = target;
 			fileName = location.markdownName;
 			cleanupRecovery('saved-current');
@@ -749,15 +793,9 @@ export function createWriterController(
 		}
 		const loaded = yield* attempt('read', async () => {
 			const file = await (await target.getFileHandle(name)).getFile();
-			let notes: WriterInputFile | undefined;
-			try {
-				const noteFile = await (await target.getFileHandle(sidecarName(name))).getFile();
-				notes = { name: sidecarName(name), text: () => noteFile.text() };
-			} catch (error) {
-				if (!(error instanceof Error && error.name === 'NotFoundError')) {
-					throw error;
-				}
-			}
+			const notesName = sidecarName(name);
+			const noteFile = await existingFile(target, notesName);
+			const notes = noteFile && { name: notesName, text: () => noteFile.text() };
 			return { file, notes };
 		});
 		const candidate = yield* readCandidate(
