@@ -33,11 +33,11 @@ describe('save and recovery notices', () => {
 	it.each<[WriterView['outcome'], string]>([
 		[
 			{ kind: 'write-failed', file: 'markdown', step: 'open', change: 'none', issue },
-			`Schrijver could not open the manuscript file for saving. It broke. ${OPEN_HERE}`
+			`Schrijver could not start saving the manuscript file. It broke. ${OPEN_HERE}`
 		],
 		[
 			{ kind: 'write-failed', file: 'notes', step: 'open', change: 'entry-unconfirmed', issue },
-			`Your text was saved, but Schrijver could not open the notes file for saving and may have left an empty one in the folder. It broke. ${OPEN_HERE}`
+			`Your text was saved, but Schrijver could not start saving the notes file and may have left an empty file in the folder. It broke. ${OPEN_HERE}`
 		],
 		[
 			{ kind: 'write-failed', file: 'markdown', step: 'write', change: 'unconfirmed', issue },

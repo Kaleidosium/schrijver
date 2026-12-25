@@ -661,6 +661,28 @@ describe('files this session has not seen', () => {
 		expect(f.target.committed.get('novel.md')).toBe('novel, edited');
 	});
 
+	it('warns about a leftover empty file only when the folder had no such file', async () => {
+		const f = await opened({ 'novel.md': 'novel' });
+		edit(f.controller, 'novel, edited');
+		const inUse = new DOMException('Locked', 'NoModificationAllowedError');
+		f.target.failures.set('novel.md:acquire', inUse);
+		expect(await f.controller.save()).toMatchObject({
+			file: 'markdown',
+			step: 'open',
+			change: 'none',
+			issue: {
+				message: 'Another tab or program is using the file, or the file is read-only.'
+			}
+		});
+		f.target.failures.clear();
+		f.target.failures.set('novel.schrijver.json:acquire', inUse);
+		expect(await f.controller.save()).toMatchObject({
+			file: 'notes',
+			step: 'open',
+			change: 'entry-unconfirmed'
+		});
+	});
+
 	it('saves over missing and empty files without asking', async () => {
 		const f = await opened({ 'novel.md': 'novel' });
 		f.target.committed.delete('novel.md');

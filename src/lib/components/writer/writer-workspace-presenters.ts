@@ -34,14 +34,14 @@ const FAILED_STAGES = {
 function writeProblem(result: Extract<SaveOutcome, { kind: 'write-failed' }>): string {
 	const file = result.file === 'notes' ? 'notes file' : 'manuscript file';
 	const step = {
-		open: `open the ${file} for saving`,
+		open: `start saving the ${file}`,
 		write: `write the ${file}`,
 		check: `finish saving the ${file}`,
 		close: `finish saving the ${file}`
 	}[result.step];
 	const change = {
 		none: '',
-		'entry-unconfirmed': ' and may have left an empty one in the folder',
+		'entry-unconfirmed': ' and may have left an empty file in the folder',
 		unconfirmed: ', and the copy in the folder may have changed'
 	}[result.change];
 	return `${result.file === 'notes' ? 'Your text was saved, but ' : ''}Schrijver could not ${step}${change}.`;

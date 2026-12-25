@@ -983,7 +983,7 @@ test('injected second-file Save As failure reports partial changes and retains t
 	await expect
 		.poll(() => notices().element().textContent)
 		.toContain(
-			'Your text was saved, but Schrijver could not open the notes file for saving and may have left an empty one in the folder. The browser blocked access.'
+			'Your text was saved, but Schrijver could not start saving the notes file and may have left an empty file in the folder. The browser blocked access.'
 		);
 	await expect
 		.poll(

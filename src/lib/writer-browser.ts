@@ -113,7 +113,7 @@ const PLAIN_MESSAGES: Readonly<Record<string, string>> = {
 	SecurityError: 'The browser blocked access.',
 	NotFoundError: 'The file or folder could not be found.',
 	NotReadableError: 'The browser could not read the file.',
-	NoModificationAllowedError: 'The file is read-only or locked.',
+	NoModificationAllowedError: 'Another tab or program is using the file, or the file is read-only.',
 	QuotaExceededError: 'There is not enough storage space.'
 };
 const TOOL_LOAD_FAILURE = /dynamically imported module|importing a module script failed/i;

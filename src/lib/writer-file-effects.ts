@@ -78,7 +78,8 @@ export const writeManuscriptPair = Effect.fnUntraced(function* (
 		function failure(): SaveOutcome {
 			const issue = primary ?? INTERRUPTED;
 			if (step === 'open') {
-				return { kind: 'write-failed', file, step, change: 'entry-unconfirmed', issue };
+				const change = allowed[file] === null ? 'entry-unconfirmed' : 'none';
+				return { kind: 'write-failed', file, step, change, issue };
 			}
 			const failed = {
 				kind: 'write-failed' as const,
