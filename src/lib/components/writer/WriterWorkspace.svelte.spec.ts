@@ -240,6 +240,28 @@ test('manuscript notes keep editor focus while immutable bodies update and encod
 	await expect.element(note).toHaveAttribute('aria-readonly', 'false');
 });
 
+test('imports the notes file that is named after the whole text file, not an older shared one', async () => {
+	await render(WriterWorkspace);
+	const notes = (name: string, projectId: string) =>
+		new File(
+			[JSON.stringify({ version: 1, projectId, markdownFile: 'renamed.txt', notes: [] })],
+			name,
+			{ type: 'application/json' }
+		);
+	await page
+		.getByLabelText('Open files', { exact: true })
+		.upload([
+			notes('renamed.schrijver.json', 'older'),
+			notes('renamed.txt.schrijver.json', 'newer'),
+			new File(['Text'], 'renamed.txt', { type: 'text/plain' })
+		]);
+	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
+	await expect.element(editor).toHaveTextContent('Text');
+	await editor.click();
+	await userEvent.keyboard('X');
+	await expect.poll(recoveryText).toContain('"projectId":"newer"');
+});
+
 test('imported annotations remap live passages, refresh highlights, orphan, and reattach', async () => {
 	await render(WriterWorkspace);
 	const wire = {

@@ -34,7 +34,7 @@
 		isManuscriptFileName,
 		manuscriptTitle,
 		outlineItems,
-		sidecarName,
+		sidecarNames,
 		type OutlineItem
 	} from '#lib/writer-document.js';
 	import { createHotkey, createHotkeys, getFormatForDisplay } from '@tanstack/svelte-hotkeys';
@@ -1090,9 +1090,11 @@
 		}
 		const files = Array.from(input.files ?? []);
 		const markdownFile = files.find((file) => isManuscriptFileName(file.name)) ?? files[0];
-		const notesFile = markdownFile
-			? files.find((file) => file.name === sidecarName(markdownFile.name))
-			: undefined;
+		const notesFile =
+			markdownFile &&
+			sidecarNames(markdownFile.name)
+				.map((name) => files.find((file) => file.name === name))
+				.find((file) => file !== undefined);
 		const id = pendingOpenId;
 		pendingOpenId = undefined;
 		if (id) {

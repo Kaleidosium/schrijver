@@ -17,6 +17,7 @@ export {
 	decodeRecovery,
 	encodeSidecar,
 	encodeRecovery,
+	sidecarOwner,
 	type Recovery,
 	type RecoveryContext,
 	type EncodedRecovery,

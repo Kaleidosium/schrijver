@@ -110,6 +110,39 @@ describe('browser adapter contracts', () => {
 		}
 	});
 
+	it('lets only one of two tabs save the same files at the same moment', async () => {
+		const root = await navigator.storage.getDirectory();
+		const folderName = `two-tabs-${crypto.randomUUID()}`;
+		const folder = await root.getDirectoryHandle(folderName, { create: true });
+		const target: WriterDirectory = {
+			async *values() {},
+			async getFileHandle(name, options) {
+				return await folder.getFileHandle(name, options);
+			}
+		};
+		const read = async (name: string) =>
+			await (await (await folder.getFileHandle(name)).getFile()).text();
+		try {
+			for (let round = 0; round < 10; round += 1) {
+				const owners = ['first tab', 'second tab'].map((text) => {
+					const owner = controller(browser().adapters, target);
+					value(owner.edit(value(editText(owner.getView().work.manuscript, text, [])), 1));
+					return owner;
+				});
+				const results = await Promise.all(owners.map((owner) => owner.save()));
+				const saved = owners.filter((_, index) => results[index]?.kind === 'saved');
+				expect(saved, JSON.stringify(results)).toHaveLength(1);
+				const manuscript = saved[0]?.getView().work.manuscript;
+				expect(await read('scratch.md')).toBe(manuscript?.text);
+				expect(await read('scratch.schrijver.json')).toContain(manuscript?.id);
+				await folder.removeEntry('scratch.md');
+				await folder.removeEntry('scratch.schrijver.json');
+			}
+		} finally {
+			await root.removeEntry(folderName, { recursive: true });
+		}
+	});
+
 	it('uses real namespaced localStorage and synchronous pagehide flushing, then removes listeners', async () => {
 		const { key, adapters } = browser();
 		const removeWindow = vi.spyOn(window, 'removeEventListener');

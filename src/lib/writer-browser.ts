@@ -10,8 +10,16 @@ export interface WriterStream {
 export interface WriterFile {
 	readonly kind: 'file';
 	readonly name: string;
-	getFile(): Promise<{ readonly lastModified: number; text(): Promise<string> }>;
-	createWritable(): Promise<WriterStream>;
+	getFile(): Promise<{
+		readonly lastModified: number;
+		readonly size: number;
+		text(): Promise<string>;
+	}>;
+	/** `exclusive` keeps other tabs from writing the file until the stream closes or aborts. */
+	createWritable(options?: {
+		readonly keepExistingData?: boolean;
+		readonly mode?: 'exclusive';
+	}): Promise<WriterStream>;
 }
 export interface WriterDirectory {
 	values(): AsyncIterable<WriterFile | { readonly kind: 'directory'; readonly name: string }>;

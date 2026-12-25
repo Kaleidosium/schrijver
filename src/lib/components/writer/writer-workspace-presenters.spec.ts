@@ -44,6 +44,10 @@ describe('save and recovery notices', () => {
 			`Schrijver could not write the manuscript file, and the copy in the folder may have changed. It broke. ${OPEN_HERE}`
 		],
 		[
+			{ kind: 'write-failed', file: 'markdown', step: 'check', change: 'none', issue },
+			`Schrijver could not finish saving the manuscript file. It broke. ${OPEN_HERE}`
+		],
+		[
 			{
 				kind: 'write-failed',
 				file: 'notes',

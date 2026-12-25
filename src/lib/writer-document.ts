@@ -16,8 +16,16 @@ export function manuscriptTitle(fileName: string): string {
 	return fileName.replace(MANUSCRIPT_EXTENSION, '');
 }
 
+/** Only `.md` is left out of the name, so `novel.md` and `novel.txt` keep separate notes. */
 export function sidecarName(markdownFile: string): string {
-	return `${manuscriptTitle(markdownFile)}.schrijver.json`;
+	const stem = markdownFile.replace(/\.md$/i, '');
+	return `${isManuscriptFileName(stem) ? markdownFile : stem}.schrijver.json`;
+}
+
+/** Where notes may be: `sidecarName` first, then the older name that left out every extension. */
+export function sidecarNames(markdownFile: string): readonly string[] {
+	const older = `${manuscriptTitle(markdownFile)}.schrijver.json`;
+	return [...new Set([sidecarName(markdownFile), older])];
 }
 
 const MarkdownFileName = Schema.String.check(

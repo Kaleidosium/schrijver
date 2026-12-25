@@ -64,7 +64,9 @@ function disk() {
 	const committed = new Map<string, string>();
 	const failures = new Map<string, unknown>();
 	const waits = new Map<string, Promise<void>>();
+	const hooks = { before: (_label: string): void => {} };
 	const point = async (label: string): Promise<void> => {
+		hooks.before(label);
 		calls.push(label);
 		await waits.get(label);
 		if (failures.has(label)) {
@@ -77,7 +79,8 @@ function disk() {
 			name,
 			async getFile() {
 				await point(`${name}:read`);
-				return { lastModified: 1, text: async () => committed.get(name) ?? '' };
+				const text = committed.get(name) ?? '';
+				return { lastModified: 1, size: text.length, text: async () => text };
 			},
 			async createWritable() {
 				await point(`${name}:acquire`);
@@ -121,7 +124,7 @@ function disk() {
 			return 'granted';
 		}
 	};
-	return { calls, committed, failures, waits, directory };
+	return { calls, committed, failures, waits, hooks, directory };
 }
 function fixture(
 	options: { bound?: boolean; raw?: string | null; work?: PersistenceWork; picker?: boolean } = {}
@@ -258,6 +261,11 @@ function openAction(controller: WriterController) {
 function edit(controller: WriterController, text: string): void {
 	const current = controller.getView().work;
 	value(controller.edit(value(editText(current.manuscript, text, [])), current.revision + 1));
+}
+/** Notes saved for `name`, with one note that carries the same ID. */
+function notesOf(name: string): string {
+	const note = { id: name, body: '', createdAt: now, updatedAt: now, resolved: false };
+	return JSON.stringify({ version: 1, projectId: name, markdownFile: name, notes: [note] });
 }
 function recoveryBytes(id = 'other', text = 'other work', counter = 1): string {
 	return value(
@@ -526,13 +534,12 @@ describe('files this session has not seen', () => {
 	}
 
 	it.each([
-		['novel', ['novel.md', 'novel.schrijver.json']],
-		// Same stem, so only the notes file of novel.md is in the way.
-		['novel.txt', ['novel.schrijver.json']]
-	])('asks before saving a new manuscript as %s over existing files', async (name, names) => {
+		['novel', 'novel.md', 'novel.schrijver.json'],
+		['novel.txt', 'novel.txt', 'novel.txt.schrijver.json']
+	])('asks before saving a new manuscript as %s over existing files', async (name, ...names) => {
 		const f = fixture();
-		f.target.committed.set('novel.md', 'finished novel');
-		f.target.committed.set('novel.schrijver.json', 'novel notes');
+		f.target.committed.set(names[0], 'finished novel');
+		f.target.committed.set(names[1], 'novel notes');
 		const before = new Map(f.target.committed);
 		edit(f.controller, 'scratch');
 
@@ -551,8 +558,56 @@ describe('files this session has not seen', () => {
 		await f.answer('name', name);
 		await f.answer('overwrite', 'replace');
 		expect(await accepted).toEqual({ kind: 'saved' });
-		expect(f.target.committed.get(name === 'novel' ? 'novel.md' : name)).toBe('scratch');
+		expect(f.target.committed.get(names[0])).toBe('scratch');
 	});
+
+	it.each([
+		['novel.md:', 'novel.md', 'outside text'],
+		['novel.schrijver.json:', 'novel.schrijver.json', 'outside notes'],
+		['novel.md:', 'novel.schrijver.json', 'outside notes'],
+		['novel.schrijver.json:', 'novel.md', 'outside text']
+	])(
+		'never replaces a change made during the save, at any %s step, to %s',
+		async (at, name, outside) => {
+			const save = async (step: number) => {
+				const f = await opened({
+					'novel.md': 'novel',
+					'novel.schrijver.json': notesOf('novel.md')
+				});
+				edit(f.controller, 'novel, edited');
+				let steps = 0;
+				let last = '';
+				let late = false;
+				let closing = false;
+				f.target.hooks.before = (label) => {
+					closing ||= label === `${name}:close`;
+					if (label.startsWith(at) && steps++ === step) {
+						last = label;
+						late = closing;
+						f.target.committed.set(name, outside);
+					}
+				};
+				const saving = f.controller.save();
+				// The first check asks about a change it sees; the later ones stop the save.
+				void f.answer('overwrite', null).catch(() => {});
+				return { f, result: await saving, last, late };
+			};
+			let step = 0;
+			for (; ; step += 1) {
+				const { f, result, last, late } = await save(step);
+				if (!last) {
+					break;
+				}
+				// Once close() is called for the file, the browser alone decides; nothing can check later.
+				if (!late) {
+					expect(f.target.committed.get(name), `outside change before ${last}`).toBe(outside);
+					expect(result.kind, `outside change before ${last}`).not.toBe('saved');
+					expect(f.controller.getView().dirty).toBe(true);
+				}
+			}
+			expect(step).toBeGreaterThan(5);
+		}
+	);
 
 	it.each([
 		['novel.md', 'text from another program'],
@@ -577,6 +632,33 @@ describe('files this session has not seen', () => {
 		edit(f.controller, 'novel, edited once more');
 		expect(await f.controller.save()).toEqual({ kind: 'saved' });
 		expect(f.target.committed.get('novel.md')).toBe('novel, edited once more');
+	});
+
+	it('says which file changed during the save, and asks about it on the next one', async () => {
+		const f = await opened({ 'novel.md': 'novel' });
+		edit(f.controller, 'novel, edited');
+		f.target.hooks.before = (label) => {
+			if (label === 'novel.md:write') {
+				f.target.committed.set('novel.md', 'outside change');
+			}
+		};
+		expect(await f.controller.save()).toMatchObject({
+			kind: 'write-failed',
+			file: 'markdown',
+			step: 'check',
+			change: 'none',
+			issue: {
+				message: 'novel.md changed in the folder during this save, so Schrijver did not replace it.'
+			}
+		});
+		expect(f.target.calls).toContain('novel.md:abort');
+		f.target.hooks.before = () => {};
+		const next = f.controller.save();
+		await vi.waitUntil(() => overwrites(f).length === 1);
+		expect(overwrites(f)).toEqual([{ kind: 'overwrite', reason: 'changed', names: ['novel.md'] }]);
+		await f.answer('overwrite', 'replace');
+		expect(await next).toEqual({ kind: 'saved' });
+		expect(f.target.committed.get('novel.md')).toBe('novel, edited');
 	});
 
 	it('saves over missing and empty files without asking', async () => {
@@ -643,6 +725,86 @@ describe('files this session has not seen', () => {
 		expect(await f.controller.save()).toMatchObject({ kind: 'failed', stage: 'read' });
 		expect(writes(f)).toEqual([]);
 		expect(f.controller.getView().dirty).toBe(true);
+	});
+});
+
+describe('manuscripts whose names differ only in the extension', () => {
+	async function choose(f: ReturnType<typeof fixture>, name: string) {
+		const opening = openAction(f.controller);
+		await vi.waitUntil(() => f.pending.some(({ request }) => request.kind === 'manuscript'));
+		const listed = f.pending.flatMap(({ request }) =>
+			request.kind === 'manuscript' ? request.candidates : []
+		);
+		await f.answer('manuscript', name);
+		expect(await opening).toEqual({ kind: 'replaced' });
+		return Object.fromEntries(listed.map((candidate) => [candidate.name, candidate.hasNotes]));
+	}
+	const noteIds = (f: ReturnType<typeof fixture>) =>
+		f.controller.getView().work.manuscript.notes.map((note) => note.id);
+
+	it.each([
+		['novel.md', 'novel.txt'],
+		['novel.txt', 'novel.md']
+	])('gives an older shared notes file to %s, which it names, not to %s', async (owner, other) => {
+		const f = fixture();
+		f.target.committed.set('novel.md', 'markdown text');
+		f.target.committed.set('novel.txt', 'plain text');
+		f.target.committed.set('novel.schrijver.json', notesOf(owner));
+
+		expect(await choose(f, other)).toEqual({ [owner]: true, [other]: false });
+		expect(noteIds(f)).toEqual([]);
+		await choose(f, owner);
+		expect(noteIds(f)).toEqual([owner]);
+	});
+
+	it('saves notes from an older shared file under the name of their own manuscript', async () => {
+		const f = fixture();
+		f.target.committed.set('novel.txt', 'plain text');
+		f.target.committed.set('novel.schrijver.json', notesOf('novel.txt'));
+		expect(await openAction(f.controller)).toEqual({ kind: 'replaced' });
+		edit(f.controller, 'plain text, edited');
+		expect(await f.controller.save()).toEqual({ kind: 'saved' });
+		expect(f.target.committed.get('novel.txt.schrijver.json')).toContain('"id": "novel.txt"');
+		expect(f.target.committed.get('novel.schrijver.json')).toBe(notesOf('novel.txt'));
+
+		// The older file stays, and the newer one is read from now on.
+		f.target.committed.set('novel.schrijver.json', '{damaged');
+		expect(await openAction(f.controller)).toEqual({ kind: 'replaced' });
+		expect(noteIds(f)).toEqual(['novel.txt']);
+	});
+
+	it('reads the older notes when a failed save left an empty file under the new name', async () => {
+		const f = fixture();
+		f.target.committed.set('novel.txt', 'plain text');
+		f.target.committed.set('novel.schrijver.json', notesOf('novel.txt'));
+		f.target.committed.set('novel.txt.schrijver.json', '');
+		expect(await openAction(f.controller)).toEqual({ kind: 'replaced' });
+		expect(noteIds(f)).toEqual(['novel.txt']);
+	});
+
+	it('still opens a renamed pair, whose notes file names a manuscript that is gone', async () => {
+		const f = fixture();
+		f.target.committed.set('tale.txt', 'plain text');
+		f.target.committed.set('tale.schrijver.json', notesOf('novel.txt'));
+		expect(await openAction(f.controller)).toEqual({ kind: 'replaced' });
+		expect(noteIds(f)).toEqual(['novel.txt']);
+	});
+
+	it('asks before replacing notes that belong to the other manuscript, without calling them changed', async () => {
+		const f = fixture();
+		f.target.committed.set('novel.md', 'markdown text');
+		f.target.committed.set('novel.txt', 'plain text');
+		f.target.committed.set('novel.schrijver.json', notesOf('novel.txt'));
+		await choose(f, 'novel.md');
+		edit(f.controller, 'markdown text, edited');
+		const saving = f.controller.save();
+		await vi.waitUntil(() => f.pending.some(({ request }) => request.kind === 'overwrite'));
+		expect(f.pending.map(({ request }) => request)).toEqual([
+			{ kind: 'overwrite', reason: 'exists', names: ['novel.schrijver.json'] }
+		]);
+		await f.answer('overwrite', null);
+		await saving;
+		expect(f.target.committed.get('novel.schrijver.json')).toBe(notesOf('novel.txt'));
 	});
 });
 

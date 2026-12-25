@@ -1,6 +1,6 @@
 // The v1 notes sidecar and recovery journal: the only persisted manuscript format.
 // A note with a `selection` is an annotation; the selection must be a valid saved anchor.
-import { Result, Schema } from 'effect';
+import { Option, Result, Schema } from 'effect';
 import type { TextSelector } from '../writer-anchor';
 import {
 	acceptNote,
@@ -110,6 +110,12 @@ export function decodeSidecar(
 			fileName: openedFileName
 		})
 	);
+}
+
+const SidecarOwner = Schema.fromJsonString(Schema.Struct({ markdownFile: Schema.String }));
+/** The manuscript file a notes file was last saved with; `undefined` when it names none. */
+export function sidecarOwner(bytes: string): string | undefined {
+	return Option.getOrUndefined(Schema.decodeUnknownOption(SidecarOwner)(bytes))?.markdownFile;
 }
 
 export function decodeSidecarJson(

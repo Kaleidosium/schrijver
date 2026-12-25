@@ -101,6 +101,15 @@ export type SaveOutcome =
 	| {
 			readonly kind: 'write-failed';
 			readonly file: 'markdown' | 'notes';
+			/** The last look at the folder, before close() replaces the file. */
+			readonly step: 'check';
+			readonly change: 'none';
+			readonly issue: PersistenceIssue;
+			readonly cleanupIssue?: PersistenceIssue;
+	  }
+	| {
+			readonly kind: 'write-failed';
+			readonly file: 'markdown' | 'notes';
 			readonly step: 'write' | 'close';
 			readonly change: 'unconfirmed';
 			readonly issue: PersistenceIssue;
@@ -298,10 +307,16 @@ export function captureSave(
 	);
 }
 
+/** Content hashes of the two files in a folder; `null` when a file is missing or empty. */
+export interface DiskPair {
+	readonly markdown: string | null;
+	readonly notes: string | null;
+}
+
 /** Names of files whose content on disk is in none of the `known` versions, so a save would lose it. */
 export function unknownFiles(
 	location: PairLocation,
-	disk: { readonly markdown: string | null; readonly notes: string | null },
+	disk: DiskPair,
 	known: readonly FileEvidence[]
 ): readonly string[] {
 	const markdownKnown =

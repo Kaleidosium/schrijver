@@ -36,6 +36,7 @@ function writeProblem(result: Extract<SaveOutcome, { kind: 'write-failed' }>): s
 	const step = {
 		open: `open the ${file} for saving`,
 		write: `write the ${file}`,
+		check: `finish saving the ${file}`,
 		close: `finish saving the ${file}`
 	}[result.step];
 	const change = {

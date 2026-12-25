@@ -8,7 +8,8 @@ import {
 	hashText,
 	parseMarkdownFileName,
 	outlineItems,
-	sidecarName
+	sidecarName,
+	sidecarNames
 } from './writer-document';
 
 describe('writer document helpers', () => {
@@ -173,6 +174,25 @@ describe('writer document helpers', () => {
 	it('returns undefined for collapsed selections', () => {
 		const document = 'Some document text.';
 		expect(resolveTextSelector({ from: 5, to: 5, quote: 'deleted' }, document)).toBeUndefined();
+	});
+
+	it.each([
+		['novel.md', ['novel.schrijver.json']],
+		['novel.MD', ['novel.schrijver.json']],
+		['novel.txt', ['novel.txt.schrijver.json', 'novel.schrijver.json']],
+		['novel.markdown', ['novel.markdown.schrijver.json', 'novel.schrijver.json']],
+		// Without the exception, this would take the notes file of novel.txt.
+		['novel.txt.md', ['novel.txt.md.schrijver.json', 'novel.txt.schrijver.json']]
+	])('names the notes file of %s, then the older shared name', (name, names) => {
+		expect(sidecarNames(name)).toEqual(names);
+		expect(sidecarName(name)).toBe(names[0]);
+	});
+
+	it('never gives two manuscripts the same notes file', () => {
+		const extensions = ['.md', '.markdown', '.txt'];
+		const once = extensions.map((extension) => `novel${extension}`);
+		const names = [...once, ...once.flatMap((name) => extensions.map((more) => name + more))];
+		expect(new Set(names.map(sidecarName)).size).toBe(names.length);
 	});
 
 	it('creates matching, collision-resistant fallback file names', () => {

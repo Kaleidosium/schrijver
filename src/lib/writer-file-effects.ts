@@ -6,13 +6,34 @@ import {
 	type WriterDirectory,
 	type WriterStream
 } from './writer-browser';
-import type { PairLocation, PersistenceIssue, SaveOutcome } from './writer-persistence';
+import type { DiskPair, PairLocation, PersistenceIssue, SaveOutcome } from './writer-persistence';
+import { hashText } from './writer-document';
 
 const INTERRUPTED: PersistenceIssue = Object.freeze({
 	kind: 'expected',
 	reason: 'interrupted',
 	message: 'Owner closed; native work may still complete.'
 });
+
+/** Resolves `undefined` when the folder has no such file. */
+export async function existingFile(directory: WriterDirectory, name: string) {
+	try {
+		return await (await directory.getFileHandle(name)).getFile();
+	} catch (error) {
+		if (error instanceof Error && error.name === 'NotFoundError') {
+			return undefined;
+		}
+		throw error;
+	}
+}
+/** An empty file has nothing to lose, so it counts as absent. */
+export async function contentHash(
+	directory: WriterDirectory,
+	name: string
+): Promise<string | null> {
+	const text = await (await existingFile(directory, name))?.text();
+	return text ? hashText(text) : null;
+}
 
 const nativeCall = (
 	call: () => Promise<void>,
@@ -36,6 +57,8 @@ export const writeManuscriptPair = Effect.fnUntraced(function* (
 	directory: WriterDirectory,
 	location: PairLocation,
 	bytes: { readonly markdown: string; readonly notes: string },
+	/** What the folder held when this save was allowed. Anything else stops it. */
+	allowed: DiskPair,
 	progress: (outcome: SaveOutcome) => void,
 	lateIssue: (issue: PersistenceIssue) => void
 ): Effect.fn.Return<SaveOutcome> {
@@ -49,21 +72,23 @@ export const writeManuscriptPair = Effect.fnUntraced(function* (
 	): Effect.fn.Return<SaveOutcome | undefined> {
 		const name = file === 'markdown' ? location.markdownName : location.notesName;
 		let committed = false;
-		let step: 'open' | 'write' | 'close' = 'open';
+		let step: 'open' | 'write' | 'check' | 'close' = 'open';
 		let primary: PersistenceIssue | undefined;
 		let cleanupIssue: PersistenceIssue | undefined;
 		function failure(): SaveOutcome {
 			const issue = primary ?? INTERRUPTED;
-			return step === 'open'
-				? { kind: 'write-failed', file, step, change: 'entry-unconfirmed', issue }
-				: {
-						kind: 'write-failed',
-						file,
-						step,
-						change: 'unconfirmed',
-						issue,
-						...(cleanupIssue ? { cleanupIssue } : {})
-					};
+			if (step === 'open') {
+				return { kind: 'write-failed', file, step, change: 'entry-unconfirmed', issue };
+			}
+			const failed = {
+				kind: 'write-failed' as const,
+				file,
+				issue,
+				...(cleanupIssue ? { cleanupIssue } : {})
+			};
+			return step === 'check'
+				? { ...failed, step, change: 'none' }
+				: { ...failed, step, change: 'unconfirmed' };
 		}
 		report(failure());
 		const result = yield* Effect.scoped(
@@ -76,7 +101,7 @@ export const writeManuscriptPair = Effect.fnUntraced(function* (
 						if (!interested) {
 							return null;
 						}
-						return await handle.createWritable();
+						return await handle.createWritable({ mode: 'exclusive' });
 					}).then(async (result) => {
 						if (!interested) {
 							if (Result.isFailure(result)) {
@@ -122,6 +147,29 @@ export const writeManuscriptPair = Effect.fnUntraced(function* (
 					primary = written.failure;
 					return false;
 				}
+				step = 'check';
+				report(failure());
+				// The text is replaced only if the notes can follow. The file about to be replaced is read last.
+				for (const each of file === 'markdown' ? (['notes', 'markdown'] as const) : [file]) {
+					const checked = each === 'markdown' ? location.markdownName : location.notesName;
+					const found = yield* Effect.promise(() =>
+						browserPromise(() => contentHash(directory, checked))
+					);
+					if (Result.isFailure(found)) {
+						primary = found.failure;
+						return false;
+					}
+					if (found.success !== allowed[each]) {
+						primary = {
+							kind: 'expected',
+							reason: 'io',
+							message: `${checked} changed in the folder during this save, so Schrijver did not replace it.`
+						};
+						return false;
+					}
+				}
+				// shortcut: another program can still write between this check and close(), because browsers
+				// offer no compare-and-replace; upgrade when they do. Other tabs are held off by the lock.
 				step = 'close';
 				report(failure());
 				const closed = yield* nativeCall(() => stream.close(), lateIssue);

@@ -13,6 +13,7 @@ import {
 	createManuscript,
 	decodeSidecarJson,
 	encodeSidecar,
+	sidecarOwner,
 	type Manuscript,
 	type RecoveryContext
 } from './writer-manuscript';
@@ -30,6 +31,7 @@ import {
 	requestAction,
 	startPersistence,
 	unknownFiles,
+	type DiskPair,
 	type FileEvidence,
 	type PersistenceIssue,
 	type PersistenceState,
@@ -62,14 +64,15 @@ import {
 	type WriterLifecycle,
 	type WriterRecoveryAccess
 } from './writer-browser';
-import { writeManuscriptPair } from './writer-file-effects';
+import { contentHash, existingFile, writeManuscriptPair } from './writer-file-effects';
 import {
 	fallbackFileNames,
 	hashText,
 	isManuscriptFileName,
 	manuscriptTitle,
 	parseMarkdownFileName,
-	sidecarName
+	sidecarName,
+	sidecarNames
 } from './writer-document';
 
 export type WriterActionOutcome =
@@ -189,23 +192,6 @@ function recoveryCall<A>(
 ): Result.Result<A, PersistenceIssue> {
 	const attempted = browserCall(call);
 	return Result.isFailure(attempted) ? Result.fail(attempted.failure) : attempted.success;
-}
-
-/** Resolves `undefined` when the folder has no such file. */
-async function existingFile(directory: WriterDirectory, name: string) {
-	try {
-		return await (await directory.getFileHandle(name)).getFile();
-	} catch (error) {
-		if (error instanceof Error && error.name === 'NotFoundError') {
-			return undefined;
-		}
-		throw error;
-	}
-}
-/** An empty file has nothing to lose, so it counts as absent. */
-async function contentHash(directory: WriterDirectory, name: string): Promise<string | null> {
-	const text = await (await existingFile(directory, name))?.text();
-	return text ? hashText(text) : null;
 }
 
 type PendingPick = Promise<Result.Result<WriterDirectory, PickerFailure>>;
@@ -551,11 +537,12 @@ export function createWriterController(
 				);
 			}
 		}
+		let disk: DiskPair = { markdown: null, notes: null };
 		if (target) {
 			const folder = target;
 			const pair = location;
 			const bound = pair === current.work.location;
-			const disk = yield* attempt('read', async () => ({
+			disk = yield* attempt('read', async () => ({
 				markdown: await contentHash(folder, pair.markdownName),
 				notes: await contentHash(folder, pair.notesName)
 			}));
@@ -564,10 +551,13 @@ export function createWriterController(
 				...unfinishedWrites
 			]);
 			if (names.length > 0) {
+				// Work opened without notes never saw a notes file, so finding one is not a change to it.
+				const changed =
+					bound && (current.work.original.kind !== 'text' || names.includes(pair.markdownName));
 				const answer = yield* Effect.promise(() =>
 					capabilities.dialogs.ask({
 						kind: 'overwrite',
-						reason: bound ? 'changed' : 'exists',
+						reason: changed ? 'changed' : 'exists',
 						names
 					})
 				);
@@ -590,6 +580,7 @@ export function createWriterController(
 				target,
 				location,
 				bytes,
+				disk,
 				(value) => {
 					lastSave = Object.freeze(value);
 				},
@@ -715,7 +706,7 @@ export function createWriterController(
 			);
 		}
 		const notesName = sidecarName(markdown.name);
-		const companion = notes?.name === notesName ? notes : undefined;
+		const companion = notes && sidecarNames(markdown.name).includes(notes.name) ? notes : undefined;
 		const bytes = yield* attempt('read', async () => ({
 			markdown: await markdown.text(),
 			notes: companion ? await companion.text() : null
@@ -755,14 +746,31 @@ export function createWriterController(
 		pick: PendingPick
 	): Effect.fn.Return<WriterActionOutcome, StoppedAction> {
 		const target = yield* pickedDirectory(pick);
+		/** The manuscripts that may use each notes file. Only older notes files can have several. */
+		const claims = new Map<string, readonly string[]>();
+		const findNotes = async (name: string): Promise<WriterInputFile | undefined> => {
+			for (const notesName of sidecarNames(name)) {
+				const file = await existingFile(target, notesName);
+				// A failed save can leave an empty file, which must not hide older notes.
+				if (!file || file.size === 0) {
+					continue;
+				}
+				// A shared notes file belongs to the manuscript it names, if that one is still here.
+				const rivals = claims.get(notesName)?.filter((other) => other !== name) ?? [];
+				const owner = rivals.length > 0 ? sidecarOwner(await file.text()) : undefined;
+				if (owner === undefined || !rivals.includes(owner)) {
+					return { name: notesName, text: () => file.text() };
+				}
+			}
+			return undefined;
+		};
 		const listed = yield* attempt('read', async () => {
 			const files: WriterFile[] = [];
-			const existingNames = new Set<string>();
 			for await (const file of target.values()) {
-				if (file.kind === 'file') {
-					existingNames.add(file.name);
-					if (isManuscriptFileName(file.name)) {
-						files.push(file);
+				if (file.kind === 'file' && isManuscriptFileName(file.name)) {
+					files.push(file);
+					for (const notesName of sidecarNames(file.name)) {
+						claims.set(notesName, [...(claims.get(notesName) ?? []), file.name]);
 					}
 				}
 			}
@@ -770,7 +778,7 @@ export function createWriterController(
 				files.map(async (file) => ({
 					name: file.name,
 					modifiedAt: (await file.getFile()).lastModified,
-					hasNotes: existingNames.has(sidecarName(file.name))
+					hasNotes: (await findNotes(file.name)) !== undefined
 				}))
 			);
 			return candidates.sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name));
@@ -795,10 +803,7 @@ export function createWriterController(
 		}
 		const loaded = yield* attempt('read', async () => {
 			const file = await (await target.getFileHandle(name)).getFile();
-			const notesName = sidecarName(name);
-			const noteFile = await existingFile(target, notesName);
-			const notes = noteFile && { name: notesName, text: () => noteFile.text() };
-			return { file, notes };
+			return { file, notes: await findNotes(name) };
 		});
 		const candidate = yield* readCandidate(
 			{ name, text: () => loaded.file.text() },
