@@ -73,13 +73,17 @@
 		<Dialog.Content
 			onOpenAutoFocus={focusStart}
 			onCloseAutoFocus={(event) => onCloseAutoFocus?.(event)}
-			class="fixed top-1/2 left-1/2 z-51 max-h-[min(38rem,calc(100svh-2rem))] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-auto overscroll-contain rounded-surface border border-rule bg-paper p-m font-sans text-ink shadow-modal outline-none [scroll-padding-block-end:calc(var(--dialog-footer-size,0px)+3px)]"
+			class="fixed top-1/2 left-1/2 z-51 max-h-[min(38rem,calc(100svh-2rem))] w-[min(38rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 [scroll-padding-block-end:calc(var(--dialog-footer-size,0px)+3px)] overflow-auto overscroll-contain rounded-surface border border-rule bg-paper p-m font-sans text-ink shadow-modal outline-none"
 		>
 			<div>
-				<Dialog.Title class="m-0 flex min-h-(--size-control) items-center text-step-2 font-bold text-pretty text-ink">
+				<Dialog.Title
+					class="m-0 flex min-h-(--size-control) items-center text-step-2 font-bold text-pretty text-ink"
+				>
 					{title}
 				</Dialog.Title>
-				<Dialog.Description class={descriptionHidden ? 'sr-only' : 'mt-2xs text-step-0 leading-relaxed text-muted'}>
+				<Dialog.Description
+					class={descriptionHidden ? 'sr-only' : 'mt-2xs text-step-0 leading-relaxed text-muted'}
+				>
 					{@render description()}
 				</Dialog.Description>
 			</div>

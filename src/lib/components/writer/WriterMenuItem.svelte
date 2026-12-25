@@ -13,7 +13,10 @@
 	type Plain = Shared &
 		Omit<DropdownMenu.ItemProps, 'children' | 'child' | 'class'> & { readonly kind?: 'plain' };
 	type Checkbox = Shared &
-		Omit<DropdownMenu.CheckboxItemProps, 'children' | 'child' | 'class' | 'checked' | 'onCheckedChange'> & {
+		Omit<
+			DropdownMenu.CheckboxItemProps,
+			'children' | 'child' | 'class' | 'checked' | 'onCheckedChange'
+		> & {
 			readonly kind: 'checkbox';
 			readonly checked: boolean;
 			readonly onCheckedChange?: (checked: boolean) => void;
@@ -42,8 +45,10 @@
 {#snippet row(checked: boolean)}
 	<span
 		class="hidden w-4 shrink-0 text-center font-bold text-ink group-has-[[role=menuitemcheckbox],[role=menuitemradio]]/menu:block"
-		aria-hidden="true">{checked ? '✓' : ''}</span
+		aria-hidden="true"
 	>
+		{checked ? '✓' : ''}
+	</span>
 	<!-- The label keeps 16px clear of the shortcut: the row's gap plus its own end margin. -->
 	<span class={['min-w-0 flex-1', kbd && 'me-2']}>{@render children()}</span>
 	{#if kbd}

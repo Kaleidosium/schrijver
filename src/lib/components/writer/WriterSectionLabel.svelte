@@ -20,5 +20,6 @@
 <svelte:element
 	this={as}
 	class={['text-step--1 font-bold tracking-wider text-muted uppercase', className]}
-	>{@render children()}</svelte:element
 >
+	{@render children()}
+</svelte:element>

@@ -11,5 +11,6 @@
 <kbd
 	translate="no"
 	class="inline-flex min-w-6 items-center justify-center rounded-control border border-rule/80 bg-page px-1.5 py-0.5 font-mono text-step--1 font-medium text-muted shadow-resting"
-	>{@render children()}</kbd
 >
+	{@render children()}
+</kbd>

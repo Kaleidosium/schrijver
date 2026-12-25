@@ -77,14 +77,14 @@
 </script>
 
 <footer
-	class="flex print:hidden items-center justify-between gap-x-s border-t border-rule bg-page pt-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pb-[calc(var(--spacing-3xs)+env(safe-area-inset-bottom))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-step--1 text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
+	class="flex items-center justify-between gap-x-s border-t border-rule bg-page pt-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pb-[calc(var(--spacing-3xs)+env(safe-area-inset-bottom))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-step--1 text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:focus-within:opacity-100 group-data-[focused=true]:hover:opacity-100 print:hidden"
 	aria-label="Formatting and manuscript statistics"
 >
 	<Tooltip.Provider delayDuration={400} skipDelayDuration={200}>
 		<div
 			class={[
-				"fade-inline -m-3xs flex items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden",
-				disabled && "opacity-40"
+				'fade-inline -m-3xs flex items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden',
+				disabled && 'opacity-40'
 			]}
 			inert={disabled}
 		>
@@ -105,14 +105,30 @@
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<WriterMenuContent compact side="top">
-						<WriterMenuItem onclick={() => onToggleHeading(1)} kbd="#"><span class="text-[1.0732em] font-bold">Heading 1</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(2)} kbd="##"><span class="text-[1em] font-semibold">Heading 2</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(3)} kbd="###"><span class="text-[0.9512em] font-medium">Heading 3</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(4)} kbd="####"><span class="text-[0.9268em]">Heading 4</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(5)} kbd="#####"><span class="text-[0.9024em]">Heading 5</span></WriterMenuItem>
-						<WriterMenuItem onclick={() => onToggleHeading(6)} kbd="######"><span class="text-[0.878em]">Heading 6</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(1)} kbd="#">
+							<span class="text-[1.0732em] font-bold">Heading 1</span>
+						</WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(2)} kbd="##">
+							<span class="text-[1em] font-semibold">Heading 2</span>
+						</WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(3)} kbd="###">
+							<span class="text-[0.9512em] font-medium">Heading 3</span>
+						</WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(4)} kbd="####">
+							<span class="text-[0.9268em]">Heading 4</span>
+						</WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(5)} kbd="#####">
+							<span class="text-[0.9024em]">Heading 5</span>
+						</WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(6)} kbd="######">
+							<span class="text-[0.878em]">Heading 6</span>
+						</WriterMenuItem>
 						<WriterSeparator kind="menu" />
-						<WriterMenuItem onclick={() => onToggleHeading(0)}><span class="text-[0.9268em] text-muted group-data-highlighted/item:text-ink">Body text</span></WriterMenuItem>
+						<WriterMenuItem onclick={() => onToggleHeading(0)}>
+							<span class="text-[0.9268em] text-muted group-data-highlighted/item:text-ink">
+								Body text
+							</span>
+						</WriterMenuItem>
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
 			</DropdownMenu.Root>
@@ -137,7 +153,8 @@
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						{#snippet child({ props: tooltipProps })}
-							<WriterButton variant="quiet"
+							<WriterButton
+								variant="quiet"
 								{...tooltipProps}
 								size={btnLabel ? 'control' : 'icon'}
 								class={extraClass}
@@ -285,23 +302,33 @@
 					<div class="grid grid-cols-2 gap-x-xs gap-y-2xs text-step--1">
 						<div class="flex items-baseline justify-between">
 							<span class="text-muted">Words</span>
-							<span class="font-mono font-medium tabular-nums">{manuscriptStats.words.toLocaleString()}</span>
+							<span class="font-mono font-medium tabular-nums">
+								{manuscriptStats.words.toLocaleString()}
+							</span>
 						</div>
 						<div class="flex items-baseline justify-between">
 							<span class="text-muted">Sentences</span>
-							<span class="font-mono font-medium tabular-nums">{manuscriptStats.sentences.toLocaleString()}</span>
+							<span class="font-mono font-medium tabular-nums">
+								{manuscriptStats.sentences.toLocaleString()}
+							</span>
 						</div>
 						<div class="flex items-baseline justify-between">
 							<span class="text-muted">Characters</span>
-							<span class="font-mono font-medium tabular-nums">{manuscriptStats.characters.toLocaleString()}</span>
+							<span class="font-mono font-medium tabular-nums">
+								{manuscriptStats.characters.toLocaleString()}
+							</span>
 						</div>
 						<div class="flex items-baseline justify-between">
 							<span class="text-muted">Without spaces</span>
-							<span class="font-mono font-medium tabular-nums">{manuscriptStats.charactersWithoutSpaces.toLocaleString()}</span>
+							<span class="font-mono font-medium tabular-nums">
+								{manuscriptStats.charactersWithoutSpaces.toLocaleString()}
+							</span>
 						</div>
 						<div class="flex items-baseline justify-between">
 							<span class="text-muted">Paragraphs</span>
-							<span class="font-mono font-medium tabular-nums">{manuscriptStats.paragraphs.toLocaleString()}</span>
+							<span class="font-mono font-medium tabular-nums">
+								{manuscriptStats.paragraphs.toLocaleString()}
+							</span>
 						</div>
 						<div class="flex items-baseline justify-between">
 							<span class="text-muted">Tasks</span>
@@ -322,19 +349,27 @@
 						<div class="grid grid-cols-2 gap-x-xs gap-y-2xs text-step--1">
 							<div class="flex items-baseline justify-between">
 								<span class="text-muted">Words</span>
-								<span class="font-mono font-medium tabular-nums">{selectionStats.words.toLocaleString()}</span>
+								<span class="font-mono font-medium tabular-nums">
+									{selectionStats.words.toLocaleString()}
+								</span>
 							</div>
 							<div class="flex items-baseline justify-between">
 								<span class="text-muted">Sentences</span>
-								<span class="font-mono font-medium tabular-nums">{selectionStats.sentences.toLocaleString()}</span>
+								<span class="font-mono font-medium tabular-nums">
+									{selectionStats.sentences.toLocaleString()}
+								</span>
 							</div>
 							<div class="flex items-baseline justify-between">
 								<span class="text-muted">Characters</span>
-								<span class="font-mono font-medium tabular-nums">{selectionStats.characters.toLocaleString()}</span>
+								<span class="font-mono font-medium tabular-nums">
+									{selectionStats.characters.toLocaleString()}
+								</span>
 							</div>
 							<div class="flex items-baseline justify-between">
 								<span class="text-muted">Without spaces</span>
-								<span class="font-mono font-medium tabular-nums">{selectionStats.charactersWithoutSpaces.toLocaleString()}</span>
+								<span class="font-mono font-medium tabular-nums">
+									{selectionStats.charactersWithoutSpaces.toLocaleString()}
+								</span>
 							</div>
 						</div>
 					</div>
@@ -343,4 +378,3 @@
 		</Popover.Portal>
 	</Popover.Root>
 </footer>
-

@@ -101,7 +101,9 @@
 		aria-label="Outline"
 		data-rail="outline"
 	>
-		<WriterSectionLabel as="h2" class="mb-xs flex min-h-(--size-control) items-center">Outline</WriterSectionLabel>
+		<WriterSectionLabel as="h2" class="mb-xs flex min-h-(--size-control) items-center">
+			Outline
+		</WriterSectionLabel>
 		{#if outline.length === 0}
 			<p class="m-0 leading-relaxed">Headings appear here as you write.</p>
 		{:else}
@@ -110,7 +112,10 @@
 				{#each outline as item}
 					<button
 						aria-label={`${item.label}: jump to heading`}
-						class={['w-full truncate rounded-control border-0 bg-transparent px-2 py-1.5 text-left text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors', focusRing]}
+						class={[
+							'w-full truncate rounded-control border-0 bg-transparent px-2 py-1.5 text-left text-muted cursor-pointer hover:bg-wash hover:text-ink transition-colors',
+							focusRing
+						]}
 						style:padding-left={`calc(0.5rem + ${item.level - 1} * var(--spacing-2xs))`}
 						type="button"
 						onclick={() => onJumpToHeading(item)}
@@ -133,19 +138,20 @@
 		data-rail="notes"
 	>
 		<div class="mb-xs flex flex-wrap items-center justify-between gap-x-xs gap-y-3xs">
-			<WriterSectionLabel as="h2" class="flex min-h-(--size-control) shrink-0 items-center">Notes</WriterSectionLabel>
+			<WriterSectionLabel as="h2" class="flex min-h-(--size-control) shrink-0 items-center">
+				Notes
+			</WriterSectionLabel>
 			{#if onAddNote}
-				<WriterButton
-					type="button"
-					onclick={onAddNote}
-				>
+				<WriterButton type="button" onclick={onAddNote}>
 					<WriterIcon icon={NotebookPen} kind="inline" />
 					<span>Add manuscript note</span>
 				</WriterButton>
 			{/if}
 		</div>
 		<!-- Only the cards scroll, so the heading and "Add manuscript note" stay in reach. -->
-		<div class="-mx-s -mt-3xs -mb-s min-h-0 flex-1 overflow-auto overscroll-contain px-s pt-3xs pb-s">
+		<div
+			class="-mx-s -mt-3xs -mb-s min-h-0 flex-1 overflow-auto overscroll-contain px-s pt-3xs pb-s"
+		>
 			{#if noteViews.length === 0}
 				<p class="m-0 leading-relaxed">Add a manuscript note or select text to annotate.</p>
 			{:else}
@@ -156,7 +162,7 @@
 				>
 					{#each noteViews as view (view.note.id)}
 						<article
-							class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,box-shadow] data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 data-resolved:bg-transparent data-resolved:shadow-none lg:absolute lg:right-0 lg:left-0 lg:top-(--note-top) lg:mb-0"
+							class="mb-2xs grid min-h-36 gap-3xs rounded-surface border border-rule bg-paper p-2xs shadow-resting transition-[border-color,background-color,box-shadow] data-resolved:bg-transparent data-resolved:shadow-none data-[note=active]:border-accent data-[note=orphaned]:border-mark/60 lg:absolute lg:top-(--note-top) lg:right-0 lg:left-0 lg:mb-0"
 							data-note-id={view.note.id}
 							data-note={noteState(view)}
 							data-resolved={view.note.resolved || undefined}
@@ -216,7 +222,8 @@
 										{view.note.resolved ? 'Reopen' : 'Resolve'}
 									</WriterButton>
 								{/if}
-								<WriterButton destructive
+								<WriterButton
+									destructive
 									aria-label={controlName('Delete', view)}
 									type="button"
 									onclick={() => onDeleteNote(view.note.id)}
@@ -236,7 +243,9 @@
 
 <WriterDialog
 	open={guideOpen}
-	onOpenChange={(open) => { if (!open) onCloseGuide(); }}
+	onOpenChange={(open) => {
+		if (!open) onCloseGuide();
+	}}
 	title="Keyboard shortcuts"
 	description={guideDescription}
 	descriptionHidden
@@ -250,7 +259,9 @@
 				<div
 					class={[
 						'flex flex-wrap items-center justify-between gap-x-s gap-y-3xs border-b border-rule py-2xs',
-						s === guideScopes.length - 1 && r === rows.length - 1 && 'in-data-overflowing:border-transparent'
+						s === guideScopes.length - 1 &&
+							r === rows.length - 1 &&
+							'in-data-overflowing:border-transparent'
 					]}
 				>
 					<dt class="m-0 text-step-0 text-ink">{command.label}</dt>
@@ -264,6 +275,13 @@
 		</dl>
 	{/each}
 	{#snippet footer()}
-		<WriterButton size="action" type="button" aria-label="Close keyboard shortcuts" onclick={onCloseGuide}>Close</WriterButton>
+		<WriterButton
+			size="action"
+			type="button"
+			aria-label="Close keyboard shortcuts"
+			onclick={onCloseGuide}
+		>
+			Close
+		</WriterButton>
 	{/snippet}
 </WriterDialog>

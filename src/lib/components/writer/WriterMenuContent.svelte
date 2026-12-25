@@ -23,7 +23,13 @@
 		{@render children()}
 	</Popover.Content>
 {:else}
-	<DropdownMenu.Content align="start" collisionPadding={8} sideOffset={12} {...props} class={classes}>
+	<DropdownMenu.Content
+		align="start"
+		collisionPadding={8}
+		sideOffset={12}
+		{...props}
+		class={classes}
+	>
 		{@render children()}
 	</DropdownMenu.Content>
 {/if}

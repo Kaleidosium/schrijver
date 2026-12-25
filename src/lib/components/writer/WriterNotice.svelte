@@ -21,13 +21,17 @@
 
 <p class="ps-label-edge font-sans text-step--1 font-normal text-ink">
 	{message}
-	{#each actions as action, index (action.label)}{#if index > 0}<span class="text-muted">&#32;·&#32;</span>{/if}<button
+	{#each actions as action, index (action.label)}
+		{#if index > 0}<span class="text-muted">&#32;·&#32;</span>{/if}<button
 			type="button"
 			class={[
 				'cursor-pointer rounded-control px-0.5 font-normal text-accent-ink underline decoration-1 underline-offset-[0.2em] hover:bg-wash',
 				index === 0 ? 'ms-2xs -me-0.5' : '-mx-0.5',
 				focusRing
 			]}
-			onclick={action.onclick}>{action.label}</button
-		>{/each}
+			onclick={action.onclick}
+		>
+			{action.label}
+		</button>
+	{/each}
 </p>

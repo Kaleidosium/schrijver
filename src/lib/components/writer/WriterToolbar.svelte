@@ -203,7 +203,7 @@
 </script>
 
 <header
-	class="flex items-center justify-between border-b border-rule bg-page py-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:hover:opacity-100 group-data-[focused=true]:focus-within:opacity-100"
+	class="flex items-center justify-between border-b border-rule bg-page py-3xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))] font-sans text-muted transition-opacity group-data-[focused=true]:opacity-35 group-data-[focused=true]:focus-within:opacity-100 group-data-[focused=true]:hover:opacity-100"
 	aria-label="Writing controls"
 	style:opacity={feedbackIssue ? 1 : undefined}
 	style:transition={feedbackIssue ? 'none' : undefined}
@@ -212,11 +212,18 @@
 	<Tooltip.Provider
 		delayDuration={400}
 		skipDelayDuration={200}
-		disabled={fileMenuOpen || editMenuOpen || viewMenuOpen || focusMenuOpen || syntaxMenuOpen || styleMenuOpen}
+		disabled={
+			fileMenuOpen ||
+			editMenuOpen ||
+			viewMenuOpen ||
+			focusMenuOpen ||
+			syntaxMenuOpen ||
+			styleMenuOpen
+		}
 	>
 		<!-- Keep keyboard focus rings inside the scroller without changing the toolbar bounds. -->
 		<Toolbar.Root
-			class="fade-inline -m-3xs flex w-[calc(100%+2*var(--spacing-3xs))] flex-nowrap items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs scrollbar-none [&::-webkit-scrollbar]:hidden"
+			class="fade-inline -m-3xs flex w-[calc(100%+2*var(--spacing-3xs))] scrollbar-none flex-nowrap items-center gap-3xs overflow-x-auto overscroll-x-contain p-3xs [&::-webkit-scrollbar]:hidden"
 			loop={false}
 		>
 			<!-- LEFT CLUSTER: File, Edit, View, Outline, Notes -->
@@ -238,14 +245,33 @@
 				<DropdownMenu.Portal>
 					<WriterMenuContent sticky="always">
 						{#if actionStatus}
-							<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{actionStatus}</p>
+							<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">
+								{actionStatus}
+							</p>
 							<WriterSeparator kind="menu" />
 						{/if}
-						<WriterMenuItem onSelect={onNew} kbd={formatForDisplay(APP_SHORTCUTS.newManuscript)}>New manuscript</WriterMenuItem>
-						<WriterMenuItem onSelect={() => void onOpen()} kbd={formatForDisplay(APP_SHORTCUTS.open)}>{fileActions.open}</WriterMenuItem>
-						<WriterMenuItem onSelect={() => void onSave()} kbd={formatForDisplay(APP_SHORTCUTS.save)}>{fileActions.save}</WriterMenuItem>
+						<WriterMenuItem onSelect={onNew} kbd={formatForDisplay(APP_SHORTCUTS.newManuscript)}>
+							New manuscript
+						</WriterMenuItem>
+						<WriterMenuItem
+							onSelect={() => void onOpen()}
+							kbd={formatForDisplay(APP_SHORTCUTS.open)}
+						>
+							{fileActions.open}
+						</WriterMenuItem>
+						<WriterMenuItem
+							onSelect={() => void onSave()}
+							kbd={formatForDisplay(APP_SHORTCUTS.save)}
+						>
+							{fileActions.save}
+						</WriterMenuItem>
 						{#if fileActions.saveAs}
-							<WriterMenuItem onSelect={() => void onSaveAs()} kbd={formatForDisplay(APP_SHORTCUTS.saveAs)}>{fileActions.saveAs}</WriterMenuItem>
+							<WriterMenuItem
+								onSelect={() => void onSaveAs()}
+								kbd={formatForDisplay(APP_SHORTCUTS.saveAs)}
+							>
+								{fileActions.saveAs}
+							</WriterMenuItem>
 						{/if}
 					</WriterMenuContent>
 				</DropdownMenu.Portal>
@@ -264,33 +290,96 @@
 								type="button"
 							>
 								<span>Edit</span>
-								<span id="writer-edit-status" data-testid="clipboard-status" aria-live="polite" class="sr-only">{clipboard.message}</span>
+								<span
+									id="writer-edit-status"
+									data-testid="clipboard-status"
+									aria-live="polite"
+									class="sr-only"
+								>
+									{clipboard.message}
+								</span>
 							</WriterMenuTrigger>
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Portal>
 						<WriterMenuContent sticky="always">
 							{#if clipboard.message}
-								<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">{clipboard.message}</p>
+								<p class="max-w-64 px-2 py-1 text-step--1 leading-relaxed text-muted">
+									{clipboard.message}
+								</p>
 								<WriterSeparator kind="menu" />
 							{/if}
-							<WriterMenuItem disabled={!canUndo} onSelect={onUndo} kbd={formatForDisplay('Mod+Z')}>Undo</WriterMenuItem>
-							<WriterMenuItem disabled={!canRedo} onSelect={onRedo} kbd={formatForDisplay('Mod+Shift+Z')}>Redo</WriterMenuItem>
+							<WriterMenuItem disabled={!canUndo} onSelect={onUndo} kbd={formatForDisplay('Mod+Z')}>
+								Undo
+							</WriterMenuItem>
+							<WriterMenuItem
+								disabled={!canRedo}
+								onSelect={onRedo}
+								kbd={formatForDisplay('Mod+Shift+Z')}
+							>
+								Redo
+							</WriterMenuItem>
 							<WriterSeparator kind="menu" />
-							<WriterMenuItem disabled={!hasSelection} onSelect={onCut} kbd={formatForDisplay('Mod+X')}>Cut</WriterMenuItem>
-							<WriterMenuItem disabled={!hasSelection} onSelect={onCopy} kbd={formatForDisplay('Mod+C')}>Copy</WriterMenuItem>
-							<WriterMenuItem onSelect={onPaste} kbd={formatForDisplay('Mod+V')}>Paste</WriterMenuItem>
-							<WriterMenuItem disabled={!hasSelection} onSelect={onDelete} kbd={formatForDisplay('Delete')}>Delete</WriterMenuItem>
-							<WriterMenuItem disabled={!hasSelection} onSelect={onClearFormatting}>Clear formatting</WriterMenuItem>
+							<WriterMenuItem
+								disabled={!hasSelection}
+								onSelect={onCut}
+								kbd={formatForDisplay('Mod+X')}
+							>
+								Cut
+							</WriterMenuItem>
+							<WriterMenuItem
+								disabled={!hasSelection}
+								onSelect={onCopy}
+								kbd={formatForDisplay('Mod+C')}
+							>
+								Copy
+							</WriterMenuItem>
+							<WriterMenuItem onSelect={onPaste} kbd={formatForDisplay('Mod+V')}>
+								Paste
+							</WriterMenuItem>
+							<WriterMenuItem
+								disabled={!hasSelection}
+								onSelect={onDelete}
+								kbd={formatForDisplay('Delete')}
+							>
+								Delete
+							</WriterMenuItem>
+							<WriterMenuItem disabled={!hasSelection} onSelect={onClearFormatting}>
+								Clear formatting
+							</WriterMenuItem>
 							<WriterSeparator kind="menu" />
-							<WriterMenuItem disabled={!canJumpToTop} onSelect={onJumpToTop} kbd={formatForDisplay('Mod+Home')}>Jump to beginning</WriterMenuItem>
-							<WriterMenuItem disabled={!canJumpToEnd} onSelect={onJumpToEnd} kbd={formatForDisplay('Mod+End')}>Jump to end</WriterMenuItem>
-							<WriterMenuItem disabled={!canSelectAll} onSelect={onSelectAll} kbd={formatForDisplay('Mod+A')}>Select all</WriterMenuItem>
+							<WriterMenuItem
+								disabled={!canJumpToTop}
+								onSelect={onJumpToTop}
+								kbd={formatForDisplay('Mod+Home')}
+							>
+								Jump to beginning
+							</WriterMenuItem>
+							<WriterMenuItem
+								disabled={!canJumpToEnd}
+								onSelect={onJumpToEnd}
+								kbd={formatForDisplay('Mod+End')}
+							>
+								Jump to end
+							</WriterMenuItem>
+							<WriterMenuItem
+								disabled={!canSelectAll}
+								onSelect={onSelectAll}
+								kbd={formatForDisplay('Mod+A')}
+							>
+								Select all
+							</WriterMenuItem>
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
 				{#if clipboard.label}
-					<span class="shrink-0 text-step--1 leading-none text-muted" title={clipboard.message} aria-hidden="true">{clipboard.label}</span>
+					<span
+						class="shrink-0 text-step--1 leading-none text-muted"
+						title={clipboard.message}
+						aria-hidden="true"
+					>
+						{clipboard.label}
+					</span>
 				{/if}
 			</div>
 
@@ -298,19 +387,22 @@
 			<DropdownMenu.Root bind:open={viewMenuOpen}>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props: triggerProps })}
-						<WriterMenuTrigger
-							{...triggerProps}
-							type="button"
-						>
+						<WriterMenuTrigger {...triggerProps} type="button">
 							<span>View</span>
 						</WriterMenuTrigger>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<WriterMenuContent sticky="always">
-						<WriterMenuItem onSelect={onZoomIn} kbd={formatForDisplay(APP_SHORTCUTS.zoomIn)}>Zoom in</WriterMenuItem>
-						<WriterMenuItem onSelect={onZoomOut} kbd={formatForDisplay(APP_SHORTCUTS.zoomOut)}>Zoom out</WriterMenuItem>
-						<WriterMenuItem onSelect={onZoomReset} kbd={formatForDisplay(APP_SHORTCUTS.zoomReset)}>Restore default zoom</WriterMenuItem>
+						<WriterMenuItem onSelect={onZoomIn} kbd={formatForDisplay(APP_SHORTCUTS.zoomIn)}>
+							Zoom in
+						</WriterMenuItem>
+						<WriterMenuItem onSelect={onZoomOut} kbd={formatForDisplay(APP_SHORTCUTS.zoomOut)}>
+							Zoom out
+						</WriterMenuItem>
+						<WriterMenuItem onSelect={onZoomReset} kbd={formatForDisplay(APP_SHORTCUTS.zoomReset)}>
+							Restore default zoom
+						</WriterMenuItem>
 						<WriterSeparator kind="menu" />
 						<WriterMenuItem
 							kind="checkbox"
@@ -337,7 +429,9 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<WriterButton toolbar variant="quiet"
+						<WriterButton
+							toolbar
+							variant="quiet"
 							{...tooltipProps}
 							aria-pressed={outlineOpen}
 							active={outlineOpen}
@@ -349,7 +443,11 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<WriterTooltipContent side="bottom" label="Manuscript outline" kbd={formatForDisplay(APP_SHORTCUTS.outline)} />
+					<WriterTooltipContent
+						side="bottom"
+						label="Manuscript outline"
+						kbd={formatForDisplay(APP_SHORTCUTS.outline)}
+					/>
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -357,7 +455,9 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<WriterButton toolbar variant="quiet"
+						<WriterButton
+							toolbar
+							variant="quiet"
 							{...tooltipProps}
 							aria-pressed={notesOpen}
 							disabled={readerMode}
@@ -370,7 +470,11 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<WriterTooltipContent side="bottom" label="Manuscript notes and annotations" kbd={formatForDisplay(APP_SHORTCUTS.notes)} />
+					<WriterTooltipContent
+						side="bottom"
+						label="Manuscript notes and annotations"
+						kbd={formatForDisplay(APP_SHORTCUTS.notes)}
+					/>
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -405,7 +509,9 @@
 							}}
 						>
 							{#each FOCUS_OPTIONS as { scope, label } (scope)}
-								<WriterMenuItem kind="radio" closeOnSelect={false} value={scope}>{label}</WriterMenuItem>
+								<WriterMenuItem kind="radio" closeOnSelect={false} value={scope}>
+									{label}
+								</WriterMenuItem>
 							{/each}
 						</DropdownMenu.RadioGroup>
 						<WriterSeparator kind="menu" />
@@ -425,7 +531,9 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<WriterButton toolbar variant="quiet"
+						<WriterButton
+							toolbar
+							variant="quiet"
 							{...tooltipProps}
 							aria-pressed={hemingwayMode}
 							disabled={readerMode}
@@ -438,13 +546,19 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<WriterTooltipContent side="bottom" label="Hemingway mode, forward-only writing" kbd={formatForDisplay(APP_SHORTCUTS.hemingway)} />
+					<WriterTooltipContent
+						side="bottom"
+						label="Hemingway mode, forward-only writing"
+						kbd={formatForDisplay(APP_SHORTCUTS.hemingway)}
+					/>
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
 			<!-- 7. Syntax (Dropdown Menu) -->
 			<div class="flex shrink-0 items-center" role="group" aria-label="Syntax controls">
-				<DropdownMenu.Root bind:open={() => syntaxMenuOpen && syntaxStatus.kind !== 'failed', setSyntaxMenuOpen}>
+				<DropdownMenu.Root
+					bind:open={() => syntaxMenuOpen && syntaxStatus.kind !== 'failed', setSyntaxMenuOpen}
+				>
 					<DropdownMenu.Trigger disabled={readerMode && syntaxStatus.kind !== 'failed'}>
 						{#snippet child({ props: triggerProps })}
 							<WriterMenuTrigger
@@ -453,7 +567,11 @@
 								aria-label={syntaxStatus.kind === 'failed' ? 'Retry syntax' : 'Syntax'}
 								aria-haspopup={syntaxStatus.kind === 'failed' ? undefined : 'menu'}
 								aria-expanded={syntaxStatus.kind === 'failed' ? undefined : syntaxMenuOpen}
-								title={syntaxStatus.kind === 'failed' ? `${toolStatusText('syntax', syntaxStatus)} Select to try again.` : undefined}
+								title={
+									syntaxStatus.kind === 'failed'
+										? `${toolStatusText('syntax', syntaxStatus)} Select to try again.`
+										: undefined
+								}
 								aria-describedby="writer-syntax-status"
 								aria-pressed={syntaxStatus.kind === 'failed' ? undefined : syntaxMode}
 								disabled={readerMode && syntaxStatus.kind !== 'failed'}
@@ -500,14 +618,21 @@
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span id="writer-syntax-status" data-testid="syntax-status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only">
-				{toolStatusText('syntax', syntaxStatus)}
-			</span>
+				<span
+					id="writer-syntax-status"
+					data-testid="syntax-status"
+					aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'}
+					class="sr-only"
+				>
+					{toolStatusText('syntax', syntaxStatus)}
+				</span>
 			</div>
 
 			<!-- 8. Style (Dropdown Menu, formerly Review) -->
 			<div class="flex shrink-0 items-center" role="group" aria-label="Style controls">
-				<DropdownMenu.Root bind:open={() => styleMenuOpen && styleStatus.kind !== 'failed', setStyleMenuOpen}>
+				<DropdownMenu.Root
+					bind:open={() => styleMenuOpen && styleStatus.kind !== 'failed', setStyleMenuOpen}
+				>
 					<DropdownMenu.Trigger disabled={readerMode && styleStatus.kind !== 'failed'}>
 						{#snippet child({ props: triggerProps })}
 							<WriterMenuTrigger
@@ -516,7 +641,11 @@
 								aria-label={styleStatus.kind === 'failed' ? 'Retry style' : 'Style'}
 								aria-haspopup={styleStatus.kind === 'failed' ? undefined : 'menu'}
 								aria-expanded={styleStatus.kind === 'failed' ? undefined : styleMenuOpen}
-								title={styleStatus.kind === 'failed' ? `${toolStatusText('style', styleStatus)} Select to try again.` : undefined}
+								title={
+									styleStatus.kind === 'failed'
+										? `${toolStatusText('style', styleStatus)} Select to try again.`
+										: undefined
+								}
 								aria-describedby="writer-style-status"
 								aria-pressed={styleStatus.kind === 'failed' ? undefined : reviewMode}
 								disabled={readerMode && styleStatus.kind !== 'failed'}
@@ -563,16 +692,23 @@
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span id="writer-style-status" data-testid="style-status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only">
-				{toolStatusText('style', styleStatus)}
-			</span>
+				<span
+					id="writer-style-status"
+					data-testid="style-status"
+					aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'}
+					class="sr-only"
+				>
+					{toolStatusText('style', styleStatus)}
+				</span>
 			</div>
 
 			<!-- 9. Find (Toggle Action Button) -->
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<WriterButton toolbar variant="quiet"
+						<WriterButton
+							toolbar
+							variant="quiet"
 							{...tooltipProps}
 							aria-pressed={searchOpen}
 							disabled={readerMode}
@@ -585,7 +721,11 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<WriterTooltipContent side="bottom" label="Find in manuscript" kbd={formatForDisplay('Mod+F')} />
+					<WriterTooltipContent
+						side="bottom"
+						label="Find in manuscript"
+						kbd={formatForDisplay('Mod+F')}
+					/>
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -593,7 +733,9 @@
 			<Tooltip.Root>
 				<Tooltip.Trigger>
 					{#snippet child({ props: tooltipProps })}
-						<WriterButton toolbar variant="quiet"
+						<WriterButton
+							toolbar
+							variant="quiet"
 							{...tooltipProps}
 							type="button"
 							onclick={onGuideOpen}
@@ -603,10 +745,13 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<WriterTooltipContent side="bottom" label="Keyboard shortcuts" kbd={formatForDisplay(APP_SHORTCUTS.guide)} />
+					<WriterTooltipContent
+						side="bottom"
+						label="Keyboard shortcuts"
+						kbd={formatForDisplay(APP_SHORTCUTS.guide)}
+					/>
 				</Tooltip.Portal>
 			</Tooltip.Root>
 		</Toolbar.Root>
 	</Tooltip.Provider>
 </header>
-

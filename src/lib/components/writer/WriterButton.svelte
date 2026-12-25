@@ -26,8 +26,10 @@
 	}: Props = $props();
 
 	const sizes = {
-		control: 'h-(--size-control) min-h-(--size-control) gap-1.5 px-control-inline leading-none whitespace-nowrap',
-		compact: 'h-(--size-control) min-h-(--size-control) gap-1 px-1.5 leading-none whitespace-nowrap',
+		control:
+			'h-(--size-control) min-h-(--size-control) gap-1.5 px-control-inline leading-none whitespace-nowrap',
+		compact:
+			'h-(--size-control) min-h-(--size-control) gap-1 px-1.5 leading-none whitespace-nowrap',
 		icon: 'size-control min-h-(--size-control) leading-none whitespace-nowrap',
 		action: 'min-h-8 max-w-full gap-1.5 px-3.5 py-1.5 text-center leading-tight'
 	};
@@ -45,12 +47,14 @@
 		focusRing,
 		sizes[size],
 		variant === 'quiet' && quiet,
-		variant === 'primary' && (destructive
-			? 'border-mark bg-mark text-paper hover:opacity-90'
-			: 'border-accent bg-accent text-paper hover:border-accent-ink hover:bg-accent-ink'),
-		variant === 'secondary' && (destructive
-			? 'border-rule bg-paper text-mark hover:border-mark/40 hover:bg-mark/5'
-			: 'border-rule bg-paper text-muted hover:border-accent hover:text-ink'),
+		variant === 'primary' &&
+			(destructive
+				? 'border-mark bg-mark text-paper hover:opacity-90'
+				: 'border-accent bg-accent text-paper hover:border-accent-ink hover:bg-accent-ink'),
+		variant === 'secondary' &&
+			(destructive
+				? 'border-rule bg-paper text-mark hover:border-mark/40 hover:bg-mark/5'
+				: 'border-rule bg-paper text-muted hover:border-accent hover:text-ink'),
 		className
 	]);
 </script>

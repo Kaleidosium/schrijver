@@ -942,10 +942,7 @@
 	function setFocusModeValue(nextFocusMode: boolean): void {
 		focusMode = nextFocusMode;
 		editor?.dispatch({
-			effects: [
-				setFocusScope.of(activeFocusScope),
-				setTypewriterMode.of(typewriterMode)
-			]
+			effects: [setFocusScope.of(activeFocusScope), setTypewriterMode.of(typewriterMode)]
 		});
 		scheduleRecovery();
 		editor?.focus();
@@ -1236,7 +1233,10 @@
 		const selection = editor?.state.selection.main;
 
 		if (!editor || !note || !selection || selection.empty) {
-			showAlert('Select a passage in the manuscript first to reattach this annotation.', 'Select text');
+			showAlert(
+				'Select a passage in the manuscript first to reattach this annotation.',
+				'Select text'
+			);
 			return;
 		}
 
@@ -1301,9 +1301,8 @@
 		});
 		scrollPositionIntoView(editor, item.from, { y: 'center' });
 		// `outline` empties once the rail closes, so find the heading first.
-		const heading = readerElement?.querySelectorAll<HTMLElement>('[data-heading]')[
-			outline.indexOf(item)
-		];
+		const heading =
+			readerElement?.querySelectorAll<HTMLElement>('[data-heading]')[outline.indexOf(item)];
 		if (!railsDock()) {
 			setOutlineOpen(false);
 		}
@@ -1419,13 +1418,15 @@
 		const text = editor.state.doc.toString();
 		const entries: DockedNoteAnchor[] = notes.map((note) => {
 			const range = note.selection && resolveTextSelector(note.selection, text);
-			const pos = range ? range.from : note.selection ? Math.min(note.selection.from, docLength) : -1;
+			const pos = range
+				? range.from
+				: note.selection
+					? Math.min(note.selection.from, docLength)
+					: -1;
 			// A manuscript note belongs to the start of the text.
 			const visiblePos = Math.max(0, pos);
 			const coordinates = view.coordsAtPos(visiblePos);
-			const passed = coordinates
-				? coordinates.bottom <= textTop
-				: visiblePos < view.viewport.from;
+			const passed = coordinates ? coordinates.bottom <= textTop : visiblePos < view.viewport.from;
 			const anchorTop =
 				pos === -1 ? 0 : coordinates ? Math.max(0, coordinates.top - listTop) : undefined;
 			return {
@@ -1479,7 +1480,6 @@
 		syntax.reset();
 		style.reset();
 	}
-
 </script>
 
 <svelte:head>
@@ -1499,7 +1499,7 @@
 </a>
 
 <div
-	class="group grid h-dvh min-h-dvh print:block print:h-auto print:min-h-0 print:overflow-visible print:bg-transparent grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-page font-mono text-ink"
+	class="group grid h-dvh min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden bg-page font-mono text-ink print:block print:h-auto print:min-h-0 print:overflow-visible print:bg-transparent"
 	data-focused={focusMode}
 	style:--editor-zoom-factor={zoomLevel / 100}
 >
@@ -1516,18 +1516,24 @@
 					class={statusView.saveStatus ? 'shrink-0 text-ink' : 'sr-only'}
 					data-testid="save-status"
 					role="status"
-					aria-live="polite">{statusView.saveStatus}</span
+					aria-live="polite"
 				>
+					{statusView.saveStatus}
+				</span>
 				{#if statusView.actionLabel}<span aria-hidden="true">·</span>{/if}
 				<span
 					class={statusView.actionLabel ? 'shrink-0' : 'sr-only'}
 					aria-live="polite"
 					title={statusView.actionStatus || undefined}
-					><span aria-hidden="true">{statusView.actionLabel}</span
-					><span id="writer-file-status" data-testid="file-status" class="sr-only"
-						>{statusView.actionStatus}</span
-					></span
 				>
+					<span aria-hidden="true">{statusView.actionLabel}</span><span
+						id="writer-file-status"
+						data-testid="file-status"
+						class="sr-only"
+					>
+						{statusView.actionStatus}
+					</span>
+				</span>
 			</div>
 		</div>
 		<WriterToolbar
@@ -1593,14 +1599,12 @@
 				class="flex flex-col gap-2xs border-b border-rule bg-page py-2xs pr-[max(var(--spacing-bar-inset),env(safe-area-inset-right))] pl-[max(var(--spacing-bar-inset),env(safe-area-inset-left))]"
 				aria-label="Save and recovery notices"
 			>
-				{#if statusView.actionProblem}<WriterNotice
-						message={statusView.actionProblem}
-						actions={actionNoticeActions}
-					/>{/if}
-				{#if statusView.recoveryProblem}<WriterNotice
-						message={statusView.recoveryProblem}
-						actions={recoveryNoticeActions}
-					/>{/if}
+				{#if statusView.actionProblem}
+					<WriterNotice message={statusView.actionProblem} actions={actionNoticeActions} />
+				{/if}
+				{#if statusView.recoveryProblem}
+					<WriterNotice message={statusView.recoveryProblem} actions={recoveryNoticeActions} />
+				{/if}
 			</aside>
 		{/if}
 	</div>
@@ -1649,7 +1653,7 @@
 				{@attach readerNav.attach}
 			>
 				<article
-					class="prose prose-headings:scroll-mt-s prose-headings:outline-none mx-auto max-w-[70ch] print:max-w-none print:p-0 px-(--editor-inline-space) py-(--editor-block-space) font-serif leading-relaxed"
+					class="mx-auto prose max-w-[70ch] px-(--editor-inline-space) py-(--editor-block-space) font-serif leading-relaxed print:max-w-none print:p-0 prose-headings:scroll-mt-s prose-headings:outline-none"
 					style:font-size="calc(1.2rem * var(--editor-zoom-factor, 1))"
 					{@attach sanitizedHtml(renderedHtml)}
 				></article>
@@ -1762,7 +1766,8 @@
 							editorState.sliceDoc(selection.from, selection.to),
 							sentenceSegmenter
 						)
-					: undefined}
+					: undefined
+			}
 			onAddAnnotation={addAnnotation}
 			onToggleFormat={(format) => editor && toggleInlineFormat(editor, format)}
 			onToggleHeading={(level) => editor && toggleHeading(editor, level)}
