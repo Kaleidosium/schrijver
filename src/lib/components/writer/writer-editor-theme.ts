@@ -240,7 +240,7 @@ export const writerTheme = EditorView.theme({
 		boxShadow: 'var(--shadow-floating)',
 		overflow: 'auto'
 	},
-	// Where anchor positioning is supported, hang below "Search options", right edges
+	// Where anchor positioning is supported, hang below "Find options", right edges
 	// aligned, and flip if close to a viewport edge.
 	'@supports (position-area: block-end)': {
 		'.cm-search-input-toggles:popover-open': {
@@ -290,7 +290,7 @@ export const writerTheme = EditorView.theme({
 		borderBottom: '1.5px solid currentColor',
 		lineHeight: '1.1'
 	},
-	// "Search options": shown only while the Find box is under 13rem.
+	// "Find options": shown only while the Find box is under 13rem.
 	'.cm-search-options-btn': {
 		display: 'none',
 		width: 'var(--size-control)',

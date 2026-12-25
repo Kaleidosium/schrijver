@@ -99,9 +99,21 @@ function parseDialogAnswer<K extends WriterDialogKind>(
 		: Schema.decodeUnknownOption(DialogAnswers[request.kind as K])(answer);
 }
 
+/** Browser wording names APIs, not files. Other errors keep their own message, the only clue to them. */
+const PLAIN_MESSAGES: Readonly<Record<string, string>> = {
+	NotAllowedError: 'The browser blocked access.',
+	SecurityError: 'The browser blocked access.',
+	NotFoundError: 'The file or folder could not be found.',
+	NotReadableError: 'The browser could not read the file.',
+	NoModificationAllowedError: 'The file is read-only or locked.',
+	QuotaExceededError: 'There is not enough storage space.'
+};
+const TOOL_LOAD_FAILURE = /dynamically imported module|importing a module script failed/i;
+
 /** Known platform failures remain expected values; programming errors remain defects. */
 export function browserIssue(error: unknown): PersistenceIssue {
 	const name = error instanceof Error ? error.name : '';
+	const message = error instanceof Error ? error.message : String(error);
 	const expected = [
 		'AbortError',
 		'NotAllowedError',
@@ -125,7 +137,9 @@ export function browserIssue(error: unknown): PersistenceIssue {
 					: name === 'NotSupportedError'
 						? 'unavailable'
 						: 'io',
-		message: error instanceof Error ? error.message : String(error)
+		message: TOOL_LOAD_FAILURE.test(message)
+			? 'The browser could not load this tool. Check your connection.'
+			: (PLAIN_MESSAGES[name] ?? message)
 	});
 }
 export function browserCall<A>(call: () => A): Result.Result<A, PersistenceIssue> {

@@ -17,6 +17,7 @@ import {
 	type getFormatForDisplay,
 	type HotkeyRegistrationHandle
 } from '@tanstack/svelte-hotkeys';
+import { sentence } from './writer-workspace-presenters';
 
 // The workspace's `getFormatForDisplay()` result, so panel labels follow its platform and layout.
 export type FormatForDisplay = ReturnType<typeof getFormatForDisplay>;
@@ -79,10 +80,10 @@ function getSearchPanelHtml(formatForDisplay: FormatForDisplay): string {
 <div class="cm-search-row">
 	<div class="cm-search-input-box">
 		<input class="cm-textfield cm-search-input-field" name="search" placeholder="Find…" aria-label="Find" main-field="true" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
-		<button type="button" class="cm-search-toggle-btn cm-search-options-btn" title="Search options" aria-label="Search options">
+		<button type="button" class="cm-search-toggle-btn cm-search-options-btn" title="Find options" aria-label="Find options">
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle vector-effect="non-scaling-stroke" cx="12" cy="12" r="1"/><circle vector-effect="non-scaling-stroke" cx="19" cy="12" r="1"/><circle vector-effect="non-scaling-stroke" cx="5" cy="12" r="1"/></svg>
 		</button>
-		<div class="cm-search-input-toggles" role="group" aria-label="Search options" popover>
+		<div class="cm-search-input-toggles" role="group" aria-label="Find options" popover>
 			<button type="button" class="cm-search-toggle-btn" name="case" title="Match case (${formatForDisplay('Mod+Alt+C')})" aria-label="Match case" aria-pressed="false"><span aria-hidden="true">Aa</span></button>
 			<button type="button" class="cm-search-toggle-btn cm-search-toggle-word" name="word" title="Match whole word (${formatForDisplay('Mod+Alt+W')})" aria-label="Match whole word" aria-pressed="false"><span class="cm-search-word-label" aria-hidden="true">wd</span></button>
 			<button type="button" class="cm-search-toggle-btn" name="re" title="Use regular expression (${formatForDisplay('Mod+Alt+R')})" aria-label="Use regular expression" aria-pressed="false"><span aria-hidden="true">.*</span></button>
@@ -161,7 +162,7 @@ export class ZedSearchPanel implements Panel {
 		this.wordBtn = part(this.dom, 'button[name="word"]', HTMLButtonElement);
 		this.reBtn = part(this.dom, 'button[name="re"]', HTMLButtonElement);
 		// One set of options: in the Find box while it is wide, and in this popover
-		// behind "Search options" while it is narrow (the editor theme's container query).
+		// behind "Find options" while it is narrow (the editor theme's container query).
 		this.optionsBtn = part(this.dom, '.cm-search-options-btn', HTMLButtonElement);
 		this.optionsGroup = part(this.dom, '.cm-search-input-toggles', HTMLElement);
 		this.optionsBtn.popoverTargetElement = this.optionsGroup;
@@ -258,7 +259,7 @@ export class ZedSearchPanel implements Panel {
 		if (result.kind === 'failed') {
 			this.countBadge.textContent = '—';
 			this.countBadge.setAttribute('aria-label', 'Match count unavailable');
-			this.countBadge.title = `Match count unavailable: ${result.message}`;
+			this.countBadge.title = `Match count unavailable. ${sentence(result.message)}`;
 			return;
 		}
 		const stats = result.kind === 'matches' ? result.stats : { current: 0, total: 0 };

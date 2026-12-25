@@ -243,7 +243,7 @@ const kinds = {
 		}
 	},
 	overwrite: {
-		title: 'Replace existing files',
+		title: 'Replace existing file',
 		dismissal: 'Cancel',
 		start: 'Cancel',
 		open: async () => {
@@ -639,15 +639,15 @@ async function failOpen(): Promise<void> {
 	]);
 	await expect
 		.poll(() => notices().element().textContent)
-		.toContain('Could not complete the parse step');
+		.toContain('Schrijver could not open the manuscript. Two of the saved notes have the same ID.');
 }
 
 /** Storage that throws on reading the recovery copy: the recovery-unavailable notice. */
-function denyStorage(): void {
+function denyStorage(name = 'SecurityError'): void {
 	const get = Storage.prototype.getItem.bind(localStorage);
 	vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
 		if (key === scratch.key) {
-			throw new DOMException('Injected storage denial', 'SecurityError');
+			throw new DOMException('Injected storage denial', name);
 		}
 		return get(key);
 	});
@@ -692,7 +692,9 @@ test('recovery notices name their actions', async () => {
 	await render(WriterWorkspace);
 	await expect
 		.poll(() => notices().element().textContent)
-		.toContain('Unreadable recovery is retained');
+		.toContain(
+			'Schrijver kept an unreadable recovery copy and paused automatic recovery. The stored recovery data is damaged and cannot be read.'
+		);
 	expect(noticeLinks(noticeParagraph(0))).toEqual([
 		'Discard unreadable recovery copy',
 		'Retry recovery'
@@ -714,7 +716,7 @@ test('recovery notices name their actions', async () => {
 	window.dispatchEvent(new StorageEvent('storage', { key: scratch.key, newValue: other }));
 	await expect
 		.poll(() => notices().element().textContent)
-		.toContain('shared recovery copy changed');
+		.toContain('The recovery copy holds work from another tab or an earlier session');
 	expect(noticeLinks(noticeParagraph(0))).toEqual([
 		'Restore other recovery copy',
 		'Keep this tab’s work',
@@ -723,11 +725,11 @@ test('recovery notices name their actions', async () => {
 });
 
 test('an issue message without closing punctuation gets a full stop before the next sentence', async () => {
-	denyStorage();
+	denyStorage('UnknownError');
 	await render(WriterWorkspace);
 	await expect
 		.poll(() => noticeParagraphs()[0]?.textContent ?? '')
-		.toContain('Injected storage denial. Editing and ');
+		.toContain('Injected storage denial. You can still edit and ');
 	expect(noticeLinks(noticeParagraph(0))).toEqual(['Keep this tab’s work', 'Retry recovery']);
 });
 

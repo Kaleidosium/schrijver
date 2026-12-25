@@ -92,9 +92,9 @@ test('search hotkeys navigate and select matches while search buttons retain nat
 		[11, 15]
 	]);
 
-	// Below a 13rem Find box the options sit behind Search options, opened by Enter too.
+	// Below a 13rem Find box the options sit behind Find options, opened by Enter too.
 	if (document.querySelector('.cm-search-options-btn')?.checkVisibility()) {
-		page.getByRole('button', { name: 'Search options', exact: true }).element().focus();
+		page.getByRole('button', { name: 'Find options', exact: true }).element().focus();
 		await userEvent.keyboard('{Enter}');
 	}
 	const matchCase = page.getByRole('button', { name: 'Match case', exact: true });

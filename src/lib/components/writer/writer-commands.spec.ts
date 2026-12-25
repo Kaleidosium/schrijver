@@ -364,7 +364,7 @@ describe('formatting commands', () => {
 
 		const view2 = createEditorContext('Visit https://example.com', { anchor: 6, head: 25 });
 		insertLink(view2);
-		expect(view2.doc).toBe('Visit [title](https://example.com)');
+		expect(view2.doc).toBe('Visit [link text](https://example.com)');
 	});
 
 	it('inserts code blocks and horizontal rules', () => {
@@ -479,15 +479,15 @@ describe('formatting commands', () => {
 			);
 
 		expect(rows(true).slice(0, 4)).toEqual([
-			'App New manuscript Mod+Alt+N',
-			'App Open folder… Mod+O',
-			'App Save manuscript Mod+S',
-			'App Save manuscript as… Mod+Shift+S'
+			'Application New manuscript Mod+Alt+N',
+			'Application Open folder… Mod+O',
+			'Application Save manuscript Mod+S',
+			'Application Save manuscript as… Mod+Shift+S'
 		]);
 		expect(rows(false).slice(0, 3)).toEqual([
-			'App New manuscript Mod+Alt+N',
-			'App Open files… Mod+O',
-			'App Download manuscript… Mod+S'
+			'Application New manuscript Mod+Alt+N',
+			'Application Open files… Mod+O',
+			'Application Download manuscript… Mod+S'
 		]);
 		expect(rows(false).filter((row) => row.endsWith(' Mod+Shift+S'))).toEqual([]);
 		// Every other row is the same in both modes.
@@ -504,7 +504,7 @@ describe('formatting commands', () => {
 		expect(shortcutsByLabel.get('Body text')).toBe('Mod+Alt+0');
 		expect(shortcutsByLabel.get('Bullet list')).toBe('Mod+Shift+8');
 		expect(shortcutsByLabel.get('Numbered list')).toBe('Mod+Shift+7');
-		expect(shortcutsByLabel.get('Task checklist')).toBe('Mod+Shift+C');
+		expect(shortcutsByLabel.get('Task list')).toBe('Mod+Shift+C');
 		expect(shortcutsByLabel.get('Clear formatting')).toBe('Mod+\\');
 	});
 

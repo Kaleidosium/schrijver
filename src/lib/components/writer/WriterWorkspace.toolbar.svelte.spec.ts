@@ -128,7 +128,7 @@ test('ordinary toolbar hover hints remain available without an open menu', async
 	for (const [label, hint] of [
 		['Outline', 'Manuscript outline'],
 		['Notes', 'Manuscript notes and annotations'],
-		['Hemingway', 'Hemingway mode (forward-only writing)'],
+		['Hemingway', 'Hemingway mode, forward-only writing'],
 		['Find', 'Find in manuscript'],
 		['Shortcuts', 'Keyboard shortcuts']
 	] as const) {
@@ -154,7 +154,7 @@ test('formatting tooltips preserve Markdown hints and usable checklist controls'
 	const editor = page.getByRole('textbox', { name: 'Markdown manuscript' });
 	await userEvent.type(editor, 'Draft');
 	for (const [label, hint] of [
-		['Task checklist', '[ ]'],
+		['Task list', '[ ]'],
 		['Footnote', '[^1]'],
 		['Bullet list', '-'],
 		['Numbered list', '1.'],
@@ -174,7 +174,7 @@ test('formatting tooltips preserve Markdown hints and usable checklist controls'
 		await page.getByLabelText('Manuscript header').hover();
 		await expect.element(tooltip).not.toBeInTheDocument();
 	}
-	await page.getByRole('button', { name: 'Task checklist', exact: true }).click();
+	await page.getByRole('button', { name: 'Task list', exact: true }).click();
 	await expect.element(editor).toHaveTextContent('- [ ] Draft');
 	await expect.element(editor).toHaveFocus();
 	const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';

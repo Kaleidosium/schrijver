@@ -1,6 +1,7 @@
 import type { WriterView } from '#lib/writer-controller.js';
 import { projectNoteAnchor } from '#lib/writer-editor-rules.js';
 import type { WriterNote } from '#lib/writer-manuscript.js';
+import type { SaveOutcome } from '#lib/writer-persistence.js';
 import { quotePassage } from './writer-commands';
 import type { NoteView } from './writer-types';
 
@@ -23,6 +24,28 @@ export function sentence(message: string): string {
 	return /[.!?…]["'”’)\]]*$/.test(message.trimEnd()) ? message : `${message.trimEnd()}.`;
 }
 
+const FAILED_STAGES = {
+	prepare: 'complete that action',
+	permission: 'save to this folder',
+	read: 'read the saved work',
+	parse: 'open the manuscript'
+} as const satisfies Record<Extract<SaveOutcome, { kind: 'failed' }>['stage'], string>;
+
+function writeProblem(result: Extract<SaveOutcome, { kind: 'write-failed' }>): string {
+	const file = result.file === 'notes' ? 'notes file' : 'manuscript file';
+	const step = {
+		open: `open the ${file} for saving`,
+		write: `write the ${file}`,
+		close: `finish saving the ${file}`
+	}[result.step];
+	const change = {
+		none: '',
+		'entry-unconfirmed': ' and may have left an empty one in the folder',
+		unconfirmed: ', and the copy in the folder may have changed'
+	}[result.change];
+	return `${result.file === 'notes' ? 'Your text was saved, but ' : ''}Schrijver could not ${step}${change}.`;
+}
+
 export function formatWorkspaceStatus(
 	writer: WriterView | null,
 	pickerAvailable: boolean,
@@ -35,9 +58,9 @@ export function formatWorkspaceStatus(
 	const saveStatus = newerEdits ? 'Newer edits are unsaved' : dirty ? 'Unsaved' : '';
 	const actionStatus =
 		writer?.action.kind === 'saving'
-			? 'Saving snapshot…'
+			? 'Saving manuscript…'
 			: writer?.outcome?.kind === 'downloads-requested'
-				? 'Downloads requested · work remains unsaved'
+				? 'Schrijver asked your browser to download both files. Your draft stays marked unsaved because Schrijver cannot check that they arrived.'
 				: writer && writer.action.kind !== 'idle'
 					? 'File action in progress…'
 					: writer?.work.recoveredFrom && dirty && !writer.work.location
@@ -57,38 +80,32 @@ export function formatWorkspaceStatus(
 	let actionProblem = '';
 	const result = writer?.outcome;
 	if (result?.kind === 'failed') {
-		actionProblem = `Could not complete the ${result.stage} step. ${
+		actionProblem = `Schrijver could not ${FAILED_STAGES[result.stage]}. ${sentence(result.issue.message)}${
 			result.cleanupIssue
-				? `${sentence(result.issue.message)} Cleanup also failed: ${result.cleanupIssue.message}`
-				: result.issue.message
+				? ` Cleaning up after the error also failed. ${sentence(result.cleanupIssue.message)}`
+				: ''
 		}`;
 	} else if (result?.kind === 'write-failed') {
-		actionProblem = `${result.file === 'notes' ? 'Markdown committed. ' : ''}${
-			result.file === 'notes' ? 'Notes' : 'Markdown'
-		} ${result.step} failed. ${
-			result.change === 'entry-unconfirmed'
-				? 'An empty file entry may have been created. '
-				: result.change === 'unconfirmed'
-					? 'This file may have changed. '
-					: ''
-		}${sentence(result.issue.message)}${
+		actionProblem = `${writeProblem(result)} ${sentence(result.issue.message)}${
 			'cleanupIssue' in result && result.cleanupIssue
-				? ` Cleanup also failed: ${sentence(result.cleanupIssue.message)}`
+				? ` Cancelling the unfinished save also failed. ${sentence(result.cleanupIssue.message)}`
 				: ''
-		} Your current work is retained; retry saving when ready.`;
+		} Your current text and notes are still open here. Try saving again when you are ready.`;
 	}
 
 	const recoveryProblem =
 		writer?.recovery.access === 'unavailable'
-			? `Recovery unavailable. ${sentence(writer.recovery.issue.message)} Editing and ${pickerAvailable ? 'file saving' : 'downloads'} remain available.`
+			? `Schrijver cannot access the recovery copy. ${sentence(writer.recovery.issue.message)} You can still edit and ${pickerAvailable ? 'save' : 'download'} your work.`
 			: writer?.recovery.observed?.kind === 'unreadable'
-				? `Unreadable recovery is retained. ${writer.recovery.observed.message}`
+				? `Schrijver kept an unreadable recovery copy and paused automatic recovery. ${sentence(writer.recovery.observed.message)}`
 				: writer?.recovery.permission === 'choice-required' &&
 					  !(
 							writer.recovery.observed?.kind === 'readable' &&
 							writer.work.recoveredFrom?.record === writer.recovery.observed.record
 					  )
-					? 'The shared recovery copy changed. Choose which work to keep.'
+					? writer.recovery.observed?.kind === 'absent'
+						? 'The recovery copy was cleared outside this tab, and automatic recovery is paused here. Keep this tab’s work to start it again.'
+						: 'The recovery copy holds work from another tab or an earlier session, and automatic recovery is paused here. Restore that copy or keep this tab’s work.'
 					: '';
 
 	return {

@@ -10,7 +10,24 @@
 	import WriterTooltipContent from './WriterTooltipContent.svelte';
 	import type { ClipboardStatusView } from './writer-clipboard';
 	import type { FocusScope, PartOfSpeech, ReviewCheck, ToolStatus } from './writer-types';
+	import { sentence } from './writer-workspace-presenters';
 	const formatForDisplay = getFormatForDisplay();
+	const TOOLS = {
+		syntax: { name: 'Syntax highlighting', ready: 'Syntax highlighting is ready.' },
+		style: { name: 'Style checks', ready: 'Style checks are ready.' }
+	} as const;
+	function toolStatusText(tool: keyof typeof TOOLS, status: ToolStatus): string {
+		switch (status.kind) {
+			case 'off':
+				return '';
+			case 'loading':
+				return `Loading ${TOOLS[tool].name.toLowerCase()}…`;
+			case 'ready':
+				return TOOLS[tool].ready;
+			case 'failed':
+				return `${TOOLS[tool].name} failed. ${sentence(status.message)}`;
+		}
+	}
 
 	interface Props {
 		readonly actionBarOpen: boolean;
@@ -91,7 +108,7 @@
 		{ check: 'adverb', label: 'Weak adverbs' },
 		{ check: 'tooWordy', label: 'Wordy phrases' },
 		{ check: 'cliches', label: 'Clichés' },
-		{ check: 'eprime', label: 'E-Prime' }
+		{ check: 'eprime', label: 'E-Prime, forms of “to be”' }
 	] as const satisfies readonly { check: ReviewCheck; label: string }[];
 
 	const {
@@ -421,7 +438,7 @@
 					{/snippet}
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
-					<WriterTooltipContent side="bottom" label="Hemingway mode (forward-only writing)" kbd={formatForDisplay(APP_SHORTCUTS.hemingway)} />
+					<WriterTooltipContent side="bottom" label="Hemingway mode, forward-only writing" kbd={formatForDisplay(APP_SHORTCUTS.hemingway)} />
 				</Tooltip.Portal>
 			</Tooltip.Root>
 
@@ -436,7 +453,7 @@
 								aria-label={syntaxStatus.kind === 'failed' ? 'Retry syntax' : 'Syntax'}
 								aria-haspopup={syntaxStatus.kind === 'failed' ? undefined : 'menu'}
 								aria-expanded={syntaxStatus.kind === 'failed' ? undefined : syntaxMenuOpen}
-								title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}
+								title={syntaxStatus.kind === 'failed' ? `${toolStatusText('syntax', syntaxStatus)} Select to try again.` : undefined}
 								aria-describedby="writer-syntax-status"
 								aria-pressed={syntaxStatus.kind === 'failed' ? undefined : syntaxMode}
 								disabled={readerMode && syntaxStatus.kind !== 'failed'}
@@ -483,9 +500,8 @@
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span id="writer-syntax-status" data-testid="syntax-status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={syntaxStatus.kind === 'failed' ? syntaxStatus.message : undefined}>
-				{#if syntaxStatus.kind !== 'off'}Syntax: {syntaxStatus.kind}{/if}
-				{#if syntaxStatus.kind === 'failed'}. {syntaxStatus.message}{/if}
+			<span id="writer-syntax-status" data-testid="syntax-status" aria-live={syntaxStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only">
+				{toolStatusText('syntax', syntaxStatus)}
 			</span>
 			</div>
 
@@ -500,7 +516,7 @@
 								aria-label={styleStatus.kind === 'failed' ? 'Retry style' : 'Style'}
 								aria-haspopup={styleStatus.kind === 'failed' ? undefined : 'menu'}
 								aria-expanded={styleStatus.kind === 'failed' ? undefined : styleMenuOpen}
-								title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}
+								title={styleStatus.kind === 'failed' ? `${toolStatusText('style', styleStatus)} Select to try again.` : undefined}
 								aria-describedby="writer-style-status"
 								aria-pressed={styleStatus.kind === 'failed' ? undefined : reviewMode}
 								disabled={readerMode && styleStatus.kind !== 'failed'}
@@ -547,9 +563,8 @@
 						</WriterMenuContent>
 					</DropdownMenu.Portal>
 				</DropdownMenu.Root>
-			<span id="writer-style-status" data-testid="style-status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only" title={styleStatus.kind === 'failed' ? styleStatus.message : undefined}>
-				{#if styleStatus.kind !== 'off'}Style: {styleStatus.kind}{/if}
-				{#if styleStatus.kind === 'failed'}. {styleStatus.message}{/if}
+			<span id="writer-style-status" data-testid="style-status" aria-live={styleStatus.kind === 'failed' ? 'polite' : 'off'} class="sr-only">
+				{toolStatusText('style', styleStatus)}
 			</span>
 			</div>
 

@@ -77,11 +77,15 @@ export function decodeSidecar(
 ): Result.Result<OpenedManuscript, ManuscriptError> {
 	const parsed = Schema.decodeUnknownResult(WireSidecar)(value);
 	if (Result.isFailure(parsed)) {
-		return failure('invalid-input', 'Unsupported or incomplete notes file.', value);
+		return failure(
+			'invalid-input',
+			'The notes data is incomplete or from a version Schrijver does not recognize.',
+			value
+		);
 	}
 	const raw = parsed.success;
 	if (new Set(raw.notes.map((note) => note.id)).size !== raw.notes.length) {
-		return failure('duplicate-id', 'Duplicate note IDs in notes file.', value);
+		return failure('duplicate-id', 'Two of the saved notes have the same ID.', value);
 	}
 	const notes: WriterNote[] = [];
 	for (const note of raw.notes) {
@@ -91,7 +95,11 @@ export function decodeSidecar(
 		});
 		// Fields and identities are checked above, so only an annotation's selection can fail here.
 		if (Result.isFailure(accepted)) {
-			return failure('invalid-input', 'Invalid note text selection.', value);
+			return failure(
+				'invalid-input',
+				'Schrijver cannot read the passage saved with one of the annotations.',
+				value
+			);
 		}
 		notes.push(accepted.success);
 	}
@@ -113,7 +121,7 @@ export function decodeSidecarJson(
 	try {
 		value = JSON.parse(bytes);
 	} catch {
-		return failure('invalid-input', 'Malformed notes JSON.', bytes);
+		return failure('invalid-input', 'The notes file is damaged and cannot be read.', bytes);
 	}
 	const decoded = decodeSidecar(value, text, openedFileName);
 	return Result.isFailure(decoded) ? Result.fail({ ...decoded.failure, input: bytes }) : decoded;
@@ -154,11 +162,19 @@ export function decodeRecovery(
 	try {
 		value = JSON.parse(bytes);
 	} catch {
-		return failure('invalid-input', 'Malformed recovery JSON.', bytes);
+		return failure(
+			'invalid-input',
+			'The stored recovery data is damaged and cannot be read.',
+			bytes
+		);
 	}
 	const parsed = Schema.decodeUnknownResult(Journal)(value);
 	if (Result.isFailure(parsed)) {
-		return failure('invalid-input', 'Invalid recovery data or revision.', bytes);
+		return failure(
+			'invalid-input',
+			'The stored recovery data is incomplete or unrecognized.',
+			bytes
+		);
 	}
 	const raw = parsed.success;
 	const manuscript = decodeSidecar(raw.sidecar, raw.markdown, raw.fileName);
@@ -205,7 +221,11 @@ export function encodeRecovery(
 	snapshot: RecoverySnapshot
 ): Result.Result<EncodedRecovery, ManuscriptError> {
 	if (!Schema.is(Offset)(snapshot.revision)) {
-		return failure('invalid-input', 'Invalid recovery data or revision.', snapshot.revision);
+		return failure(
+			'invalid-input',
+			'The stored recovery data is incomplete or unrecognized.',
+			snapshot.revision
+		);
 	}
 	const record = recoveryRecord(manuscript, snapshot);
 	const { manuscript: _, ...journal } = record;

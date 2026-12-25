@@ -51,13 +51,13 @@ describe('formatClipboardStatus', () => {
 		// A reason that reads like another status stays a failure.
 		[
 			{ kind: 'failed', operation: 'copy', reason: 'context changed' },
-			'Copy failed: context changed',
+			'Copy failed. context changed.',
 			'Failed',
 			true
 		],
 		[
 			{ kind: 'cancelled', operation: 'cut', copied: true },
-			'Copied; deletion cancelled because the editing context changed.',
+			'Your earlier selection was copied, but Schrijver did not delete it because the text, selection or editing mode changed.',
 			'Cancelled',
 			true
 		]

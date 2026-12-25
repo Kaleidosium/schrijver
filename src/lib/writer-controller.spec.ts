@@ -364,7 +364,7 @@ describe('workspace controller document actions (controlled capabilities)', () =
 		expect(await f.controller.save()).toMatchObject({
 			kind: 'write-failed',
 			file: 'notes',
-			issue: { kind: 'expected', message: 'write denied' },
+			issue: { kind: 'expected', message: 'The browser blocked access.' },
 			cleanupIssue: { kind: 'defect', message: 'cleanup defect' }
 		});
 		expect(f.target.committed.get('a.md')).toBe('draft');
@@ -624,6 +624,18 @@ describe('files this session has not seen', () => {
 		expect(f.target.committed.get('novel.md')).toBe('outside change');
 	});
 
+	it('replaces the folder files on the next save after keeping recovered work, as the dialog says', async () => {
+		const f = fixture({ raw: recoveryBytes() });
+		f.target.committed.set('novel.md', 'novel');
+		expect(await f.controller.restoreRecovery()).toEqual({ kind: 'replaced' });
+		const opening = openAction(f.controller);
+		await f.answer('reconnect', 'keep-recovered');
+		expect(await opening).toEqual({ kind: 'reconnected' });
+		expect(f.target.committed.get('novel.md')).toBe('novel');
+		expect(await f.controller.save()).toEqual({ kind: 'saved' });
+		expect(f.target.committed.get('novel.md')).toBe('other work');
+	});
+
 	it('writes nothing when the existing files cannot be read', async () => {
 		const f = await opened({ 'novel.md': 'novel' });
 		edit(f.controller, 'draft');
@@ -859,7 +871,11 @@ describe('workspace editor task lifetime (controlled capabilities)', () => {
 			};
 			expect(await f.controller.runEditorTask(operation)).toEqual({
 				kind: 'failed',
-				issue: { kind: 'expected', reason: 'permission-denied', message: 'Clipboard denied' }
+				issue: {
+					kind: 'expected',
+					reason: 'permission-denied',
+					message: 'The browser blocked access.'
+				}
 			});
 			expect(f.controller.getView().outcome).toBeNull();
 		}
@@ -1151,8 +1167,8 @@ it('preserves read-only Open and zero/one/multiple manuscript selection', async 
 	const empty = fixture();
 	expect(await openAction(empty.controller)).toMatchObject({
 		kind: 'failed',
-		stage: 'read',
-		issue: { message: 'No manuscripts found in this folder.' }
+		stage: 'prepare',
+		issue: { message: 'This folder has no .md, .markdown or .txt manuscripts.' }
 	});
 	expect(empty.pick).toHaveBeenCalledWith('read');
 	expect(empty.pending).toEqual([]);

@@ -174,7 +174,7 @@
 			})}
 
 			{@render toolBtn({
-				label: 'Task checklist',
+				label: 'Task list',
 				hint: '[ ]',
 				onclick: onToggleTaskList,
 				icon: ListTodo

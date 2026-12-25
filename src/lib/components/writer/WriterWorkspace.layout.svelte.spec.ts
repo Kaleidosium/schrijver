@@ -46,10 +46,10 @@ afterEach(async () => {
 const toolbar = () => page.getByLabelText('Writing controls', { exact: true });
 const toolbarButton = (name: string) => toolbar().getByRole('button', { name, exact: true });
 const SEARCH_OPTIONS = ['Match case', 'Match whole word', 'Use regular expression'] as const;
-const searchOptionsButton = () => page.getByRole('button', { name: 'Search options', exact: true });
+const searchOptionsButton = () => page.getByRole('button', { name: 'Find options', exact: true });
 // The options group, which is the popover below a 13rem Find box.
-const searchOptionsPopover = () => page.getByRole('group', { name: 'Search options', exact: true });
-/** Whether the Find box is under 13rem, so the options sit behind "Search options". */
+const searchOptionsPopover = () => page.getByRole('group', { name: 'Find options', exact: true });
+/** Whether the Find box is under 13rem, so the options sit behind "Find options". */
 const optionsNarrow = () =>
 	document.querySelector('.cm-search-options-btn')?.checkVisibility() ?? false;
 const popoverOpen = () =>
@@ -120,7 +120,7 @@ for (const view of WINDOWS) {
 		}
 		expect(geometry(controls), 'toolbar').toEqual(off);
 
-		// Below a 13rem Find box the options sit in the popover behind "Search options",
+		// Below a 13rem Find box the options sit in the popover behind "Find options",
 		// which takes the chip once one is on.
 		const optionsButton = document.querySelector('.cm-search-options-btn') as HTMLElement;
 		const narrow = optionsNarrow();
@@ -142,7 +142,7 @@ for (const view of WINDOWS) {
 		if (narrow) {
 			await userEvent.keyboard('{Escape}');
 			await expect.poll(popoverOpen).toBe(false);
-			expect(geometry([optionsButton]), 'Search options').toEqual(optionsButtonOff);
+			expect(geometry([optionsButton]), 'Find options').toEqual(optionsButtonOff);
 		}
 	});
 }
@@ -366,7 +366,7 @@ for (const width of [360, 850, 1032, 1280]) {
 }
 
 // The Find options switch: Aa, wd and .* sit in the Find box while it is at least
-// 13rem wide (from 406px), and in a popover behind "Search options" below that.
+// 13rem wide (from 406px), and in a popover behind "Find options" below that.
 const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
 
 /** Each option's name, pressed state and shortcut, in order. */
@@ -439,7 +439,7 @@ for (const view of [
 	{ name: '360px', width: 360, height: 760 },
 	{ name: '200% zoom on 360px', ...browserZoom(360, 760) }
 ]) {
-	test(`the Search options popover opens below its button, right edges aligned, at ${view.name}`, async () => {
+	test(`the Find options popover opens below its button, right edges aligned, at ${view.name}`, async () => {
 		await setViewport(view.width, view.height);
 		await openFind();
 		// At 200% zoom the page lays out at 320px, and a pointer click scrolls it sideways.
@@ -461,7 +461,7 @@ for (const view of [
 	});
 }
 
-test('Escape closes the Search options popover with focus on its button', async () => {
+test('Escape closes the Find options popover with focus on its button', async () => {
 	await setViewport(360, 760);
 	await openFind();
 	await searchOptionsButton().click();
@@ -480,7 +480,7 @@ test('Escape closes the Search options popover with focus on its button', async 
 		.not.toBeInTheDocument();
 });
 
-test('an outside click closes the Search options popover and keeps the focus it gave', async () => {
+test('an outside click closes the Find options popover and keeps the focus it gave', async () => {
 	await setViewport(360, 760);
 	await openFind();
 	await searchOptionsButton().click();
@@ -562,7 +562,7 @@ for (const view of [
 			select.right > options.left &&
 			options.bottom > select.top &&
 			select.bottom > options.top;
-		expect(overlap, 'Search options clear of Select all').toBe(false);
+		expect(overlap, 'Find options clear of Select all').toBe(false);
 		await searchOptionsButton().click();
 		await expect.element(searchOptionsPopover()).toBeVisible();
 	});

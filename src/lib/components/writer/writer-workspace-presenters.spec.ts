@@ -1,13 +1,78 @@
 import { Result } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
+import type { WriterView } from '#lib/writer-controller.js';
 import { addNote, createManuscript } from '#lib/writer-manuscript.js';
 import {
 	buildNoteViews,
+	formatWorkspaceStatus,
 	layoutDockedNotes,
 	DEFAULT_NOTE_CARD_STRIDE,
 	NOTE_CARD_GAP,
 	sentence
 } from './writer-workspace-presenters';
+
+const issue = { kind: 'expected', reason: 'io', message: 'It broke' } as const;
+const OPEN_HERE =
+	'Your current text and notes are still open here. Try saving again when you are ready.';
+/** Only the parts of a view that the notices read. */
+function notices(view: { outcome?: WriterView['outcome']; recovery?: object }) {
+	return formatWorkspaceStatus(
+		{
+			dirty: true,
+			action: { kind: 'idle' },
+			outcome: view.outcome ?? null,
+			work: { baseline: null, recoveredFrom: null, location: null },
+			recovery: { access: 'available', permission: 'automatic', observed: null, ...view.recovery }
+		} as unknown as WriterView,
+		true,
+		false
+	);
+}
+
+describe('save and recovery notices', () => {
+	it.each<[WriterView['outcome'], string]>([
+		[
+			{ kind: 'write-failed', file: 'markdown', step: 'open', change: 'none', issue },
+			`Schrijver could not open the manuscript file for saving. It broke. ${OPEN_HERE}`
+		],
+		[
+			{ kind: 'write-failed', file: 'notes', step: 'open', change: 'entry-unconfirmed', issue },
+			`Your text was saved, but Schrijver could not open the notes file for saving and may have left an empty one in the folder. It broke. ${OPEN_HERE}`
+		],
+		[
+			{ kind: 'write-failed', file: 'markdown', step: 'write', change: 'unconfirmed', issue },
+			`Schrijver could not write the manuscript file, and the copy in the folder may have changed. It broke. ${OPEN_HERE}`
+		],
+		[
+			{
+				kind: 'write-failed',
+				file: 'notes',
+				step: 'close',
+				change: 'unconfirmed',
+				issue,
+				cleanupIssue: { ...issue, message: 'That broke too' }
+			},
+			`Your text was saved, but Schrijver could not finish saving the notes file, and the copy in the folder may have changed. It broke. Cancelling the unfinished save also failed. That broke too. ${OPEN_HERE}`
+		],
+		[
+			{ kind: 'failed', stage: 'read', issue, cleanupIssue: { ...issue, message: 'So did this' } },
+			'Schrijver could not read the saved work. It broke. Cleaning up after the error also failed. So did this.'
+		]
+	])('names what was saved and what may have changed for %j', (outcome, message) => {
+		expect(notices({ outcome }).actionProblem).toBe(message);
+	});
+
+	it('offers to restore the recovery copy only while there is one', () => {
+		const paused = (observed: object) =>
+			notices({ recovery: { permission: 'choice-required', observed } }).recoveryProblem;
+		expect(paused({ kind: 'readable', record: {} })).toBe(
+			'The recovery copy holds work from another tab or an earlier session, and automatic recovery is paused here. Restore that copy or keep this tab’s work.'
+		);
+		expect(paused({ kind: 'absent' })).toBe(
+			'The recovery copy was cleared outside this tab, and automatic recovery is paused here. Keep this tab’s work to start it again.'
+		);
+	});
+});
 
 describe('writer workspace presenters', () => {
 	it('appends a full stop only when a message lacks closing punctuation', () => {

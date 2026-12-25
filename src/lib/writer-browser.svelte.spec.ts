@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { Result } from 'effect';
 import {
+	browserIssue,
 	createWriterBrowser,
 	createWriterDialogs,
 	type WriterBrowserHost,
@@ -62,6 +63,19 @@ function controller(adapters: ReturnType<typeof createWriterBrowser>, directory?
 	controllers.push(owner);
 	return owner;
 }
+
+it.each([
+	[new DOMException('Quota hit', 'QuotaExceededError'), 'There is not enough storage space.'],
+	[new DOMException('Denied', 'NotAllowedError'), 'The browser blocked access.'],
+	[
+		new TypeError('Failed to fetch dynamically imported module: https://x.test/a.js'),
+		'The browser could not load this tool. Check your connection.'
+	],
+	// Nothing plainer is known, so the original message stays.
+	[new Error('Clipboard access is unavailable.'), 'Clipboard access is unavailable.']
+])('explains %s without API names', (error, message) => {
+	expect(browserIssue(error).message).toBe(message);
+});
 
 describe('browser adapter contracts', () => {
 	it('reads back a real OPFS scratch pair committed through the scoped controller writer', async () => {

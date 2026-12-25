@@ -63,7 +63,7 @@
 		searchOpen = false
 	}: Props = $props();
 	const help = $derived(commandHelp(pickerAvailable));
-	const guideScopes = ['App', 'Editor'] as const;
+	const guideScopes = ['Application', 'Editor'] as const;
 
 	function parseShortcutKeys(shortcut: HotkeyChord): string[] {
 		return formatForDisplay(shortcut, { separatorToken: '|' }).split('|');

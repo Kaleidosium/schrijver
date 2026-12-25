@@ -145,7 +145,7 @@ export function restoreOtherCopy(
 		return Result.fail({
 			kind: 'expected',
 			reason: 'invalid-input',
-			message: 'Read and reconcile the selected recovery copy before restoring it.'
+			message: 'The recovery copy changed or became unavailable before Schrijver could restore it.'
 		});
 	}
 	// Candidate only. Recheck actual bytes again after any awaited replacement dialog, before installing.

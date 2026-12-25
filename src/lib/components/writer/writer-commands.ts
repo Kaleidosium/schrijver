@@ -78,17 +78,17 @@ export function fileActionNames(pickerAvailable: boolean): FileActionNames {
 export interface CommandHelpRow {
 	readonly label: string;
 	readonly shortcut: HotkeyChord;
-	readonly scope: 'App' | 'Editor';
+	readonly scope: 'Application' | 'Editor';
 }
 
 export function commandHelp(pickerAvailable: boolean): readonly CommandHelpRow[] {
 	const file = fileActionNames(pickerAvailable);
 	return [
-		{ label: 'New manuscript', shortcut: APP_SHORTCUTS.newManuscript, scope: 'App' },
-		{ label: file.open, shortcut: APP_SHORTCUTS.open, scope: 'App' },
-		{ label: file.save, shortcut: APP_SHORTCUTS.save, scope: 'App' },
+		{ label: 'New manuscript', shortcut: APP_SHORTCUTS.newManuscript, scope: 'Application' },
+		{ label: file.open, shortcut: APP_SHORTCUTS.open, scope: 'Application' },
+		{ label: file.save, shortcut: APP_SHORTCUTS.save, scope: 'Application' },
 		...(file.saveAs
-			? [{ label: file.saveAs, shortcut: APP_SHORTCUTS.saveAs, scope: 'App' } as const]
+			? [{ label: file.saveAs, shortcut: APP_SHORTCUTS.saveAs, scope: 'Application' } as const]
 			: []),
 		...SHARED_COMMAND_HELP
 	];
@@ -96,17 +96,21 @@ export function commandHelp(pickerAvailable: boolean): readonly CommandHelpRow[]
 
 // The rows that read the same with and without folder access.
 const SHARED_COMMAND_HELP = [
-	{ label: 'Toggle focus', shortcut: APP_SHORTCUTS.focus, scope: 'App' },
-	{ label: 'Toggle reader mode', shortcut: APP_SHORTCUTS.preview, scope: 'App' },
-	{ label: 'Add manuscript note or annotation', shortcut: APP_SHORTCUTS.addNote, scope: 'App' },
-	{ label: 'Toggle outline', shortcut: APP_SHORTCUTS.outline, scope: 'App' },
-	{ label: 'Toggle notes', shortcut: APP_SHORTCUTS.notes, scope: 'App' },
-	{ label: 'Toggle style checks', shortcut: APP_SHORTCUTS.review, scope: 'App' },
-	{ label: 'Toggle Hemingway mode', shortcut: APP_SHORTCUTS.hemingway, scope: 'App' },
-	{ label: 'Keyboard shortcuts', shortcut: APP_SHORTCUTS.guide, scope: 'App' },
-	{ label: 'Zoom in', shortcut: APP_SHORTCUTS.zoomIn, scope: 'App' },
-	{ label: 'Zoom out', shortcut: APP_SHORTCUTS.zoomOut, scope: 'App' },
-	{ label: 'Restore default zoom', shortcut: APP_SHORTCUTS.zoomReset, scope: 'App' },
+	{ label: 'Toggle focus', shortcut: APP_SHORTCUTS.focus, scope: 'Application' },
+	{ label: 'Toggle reader mode', shortcut: APP_SHORTCUTS.preview, scope: 'Application' },
+	{
+		label: 'Add manuscript note or annotation',
+		shortcut: APP_SHORTCUTS.addNote,
+		scope: 'Application'
+	},
+	{ label: 'Toggle outline', shortcut: APP_SHORTCUTS.outline, scope: 'Application' },
+	{ label: 'Toggle notes', shortcut: APP_SHORTCUTS.notes, scope: 'Application' },
+	{ label: 'Toggle style checks', shortcut: APP_SHORTCUTS.review, scope: 'Application' },
+	{ label: 'Toggle Hemingway mode', shortcut: APP_SHORTCUTS.hemingway, scope: 'Application' },
+	{ label: 'Keyboard shortcuts', shortcut: APP_SHORTCUTS.guide, scope: 'Application' },
+	{ label: 'Zoom in', shortcut: APP_SHORTCUTS.zoomIn, scope: 'Application' },
+	{ label: 'Zoom out', shortcut: APP_SHORTCUTS.zoomOut, scope: 'Application' },
+	{ label: 'Restore default zoom', shortcut: APP_SHORTCUTS.zoomReset, scope: 'Application' },
 	{ label: 'Undo', shortcut: 'Mod+Z', scope: 'Editor' },
 	{ label: 'Redo', shortcut: 'Mod+Shift+Z', scope: 'Editor' },
 	{ label: 'Cut', shortcut: 'Mod+X', scope: 'Editor' },
@@ -127,7 +131,7 @@ const SHARED_COMMAND_HELP = [
 	{ label: 'Body text', shortcut: 'Mod+Alt+0', scope: 'Editor' },
 	{ label: 'Bullet list', shortcut: 'Mod+Shift+8', scope: 'Editor' },
 	{ label: 'Numbered list', shortcut: 'Mod+Shift+7', scope: 'Editor' },
-	{ label: 'Task checklist', shortcut: 'Mod+Shift+C', scope: 'Editor' },
+	{ label: 'Task list', shortcut: 'Mod+Shift+C', scope: 'Editor' },
 	{ label: 'Clear formatting', shortcut: 'Mod+\\', scope: 'Editor' },
 	{ label: 'Indent line', shortcut: 'Tab', scope: 'Editor' },
 	{ label: 'Unindent line', shortcut: 'Shift+Tab', scope: 'Editor' }

@@ -425,7 +425,7 @@ export function createWriterController(
 					const issue: PersistenceIssue = {
 						kind: 'defect',
 						reason: 'io',
-						message: Cause.pretty(exit.cause)
+						message: browserIssue(Cause.squash(exit.cause)).message
 					};
 					const failure: SaveOutcome =
 						current.action.kind === 'saving' && lastSave?.kind === 'write-failed'
@@ -546,7 +546,7 @@ export function createWriterController(
 					failed('permission', {
 						kind: 'expected',
 						reason: 'permission-denied',
-						message: 'Folder edit permission denied.'
+						message: 'The browser did not grant permission to change files in this folder.'
 					})
 				);
 			}
@@ -777,7 +777,9 @@ export function createWriterController(
 		});
 		const [first] = listed;
 		if (!first) {
-			return yield* Effect.fail(failed('read', invalid('No manuscripts found in this folder.')));
+			return yield* Effect.fail(
+				failed('prepare', invalid('This folder has no .md, .markdown or .txt manuscripts.'))
+			);
 		}
 		const name =
 			listed.length === 1
@@ -905,7 +907,7 @@ export function createWriterController(
 							issue: Object.freeze({
 								kind: 'defect',
 								reason: 'io',
-								message: Cause.pretty(exit.cause)
+								message: browserIssue(Cause.squash(exit.cause)).message
 							})
 						});
 					}

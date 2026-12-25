@@ -529,6 +529,12 @@
 				head: context.head
 			},
 			extensions: [
+				EditorState.phrases.of({
+					'current match': 'Current match',
+					'replaced match on line $': 'Replaced match on line $',
+					'replaced $ matches': 'Matches replaced: $',
+					go: 'Go'
+				}),
 				history(),
 				markdown({
 					base: markdownLanguage,
@@ -1194,9 +1200,11 @@
 		}
 		const isAnnotation = note.kind === 'annotation';
 		const passage = quotePassage(note.selection?.quote ?? '');
-		const description = passage
-			? `Delete annotation on ${passage}?`
-			: 'Delete this manuscript note?';
+		const description = !isAnnotation
+			? 'Delete this manuscript note?'
+			: passage
+				? `Delete annotation on ${passage}?`
+				: 'Delete this annotation?';
 
 		const confirmed = await confirmDelete(
 			isAnnotation ? 'Delete annotation' : 'Delete manuscript note',
@@ -1226,7 +1234,7 @@
 		const selection = editor?.state.selection.main;
 
 		if (!editor || !note || !selection || selection.empty) {
-			showAlert('Select text in the editor first to reattach this annotation.', 'Select text');
+			showAlert('Select a passage in the manuscript first to reattach this annotation.', 'Select text');
 			return;
 		}
 

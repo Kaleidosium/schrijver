@@ -194,7 +194,7 @@ describe('writer document helpers', () => {
 		'returns an expected filename failure for %j without throwing',
 		(name) => {
 			expect(parseMarkdownFileName(name)).toEqual(
-				Result.fail({ message: 'Enter a valid file name.' })
+				Result.fail({ message: 'Enter a file name without / or \\.' })
 			);
 		}
 	);

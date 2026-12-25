@@ -31,7 +31,7 @@ export function parseMarkdownFileName(
 	const trimmed = name.trim();
 	const normalized = trimmed && !isManuscriptFileName(trimmed) ? `${trimmed}.md` : trimmed;
 	return Schema.decodeUnknownResult(MarkdownFileName)(normalized).pipe(
-		Result.mapError(() => ({ message: 'Enter a valid file name.' }))
+		Result.mapError(() => ({ message: 'Enter a file name without / or \\.' }))
 	);
 }
 

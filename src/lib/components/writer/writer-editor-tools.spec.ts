@@ -6,6 +6,36 @@ afterEach(() => {
 	vi.resetModules();
 });
 
+test('style reasons use the app’s typography, also when two checks share a phrase', async () => {
+	const { analyzeStyle } = await import('./writer-editor-tools');
+	const checks = {
+		weasel: true,
+		illusion: true,
+		so: true,
+		thereIs: true,
+		passive: true,
+		adverb: true,
+		tooWordy: true,
+		cliches: true,
+		eprime: true
+	};
+	const messages = async (text: string) =>
+		(await analyzeStyle(text, checks)).map(({ message }) => message);
+	expect(await messages('There is a very good cat.')).toEqual(
+		expect.arrayContaining([
+			expect.stringMatching(/^“There is” may be unnecessary/),
+			expect.stringMatching(/^“very” is a weasel word( and .+)?\.$/),
+			expect.stringMatching(/“is” is a form of “to be”\.$/)
+		])
+	);
+	expect(await messages('It is as easy as pie.')).toContainEqual(
+		expect.stringMatching(/^“easy as pie” is a cliché/)
+	);
+	for (const message of await messages('So there is a very, very good cat, easy as pie.')) {
+		expect(message).toMatch(/^“[^"]+[^"]*\.$/);
+	}
+});
+
 test('syntax import stays lazy and its injected import rejection reaches the lifetime adapter', async () => {
 	let loads = 0;
 	vi.doMock('compromise', () => {

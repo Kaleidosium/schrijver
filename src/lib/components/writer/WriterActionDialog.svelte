@@ -14,10 +14,14 @@
 		readonly onClose: () => void;
 	} = $props();
 	const request = $derived(pending?.request);
+	const several = $derived(request?.kind === 'overwrite' && request.names.length > 1);
 	const title = $derived(request?.kind === 'replacement' ? 'Unsaved changes' :
 		request?.kind === 'reconnect' ? 'Reconnect recovered work' :
 		request?.kind === 'manuscript' ? 'Open manuscript' :
-		request?.kind === 'overwrite' ? (request.reason === 'changed' ? 'Files changed on disk' : 'Replace existing files') :
+		request?.kind === 'overwrite'
+			? request.reason === 'changed'
+				? `${several ? 'Files' : 'File'} changed elsewhere`
+				: `Replace existing ${several ? 'files' : 'file'}` :
 		request?.kind === 'name'
 			? request.download
 				? 'Download manuscript'
@@ -55,14 +59,14 @@
 
 {#snippet descriptionText()}
 	{#if request?.kind === 'replacement'}{pickerAvailable ? 'Save' : 'Download'} unsaved text and notes before {request.intent === 'new' ? 'creating a new manuscript' : request.intent === 'restore' ? 'restoring the other recovery copy' : 'opening another manuscript'}?
-	{:else if request?.kind === 'reconnect'}The original file pair cannot be confirmed. Keep recovered work and attach this folder, use the disk copy, or cancel.
+	{:else if request?.kind === 'reconnect'}Schrijver cannot tell whether your recovered work came from the files in this folder. If you keep the recovered work, your next save replaces those files. If you use the folder’s files, they open instead.
 	{:else if request?.kind === 'overwrite'}
-		<span class="wrap-anywhere">{request.reason === 'changed'
-			? `Changed since you opened or last saved: ${request.names.join(', ')}. Saving replaces those changes. To keep them, cancel and save under another name.`
-			: `Already in this folder: ${request.names.join(', ')}. Saving replaces what is there. To keep it, cancel and save under another name.`}</span>
+		<span class="wrap-anywhere">{request.names.join(' and ')} {request.reason === 'changed'
+			? 'changed after you opened or last saved this manuscript. Saving now will permanently replace those changes. To keep them, cancel and save under another name.'
+			: `${several ? 'are' : 'is'} already in this folder. Saving now will permanently replace ${several ? 'them' : 'it'}. To keep ${several ? 'them' : 'it'}, cancel and save under another name.`}</span>
 	{:else if request?.kind === 'manuscript'}Select a manuscript to open. Matching notes load automatically.
-	{:else if request?.kind === 'name' && request.intent === 'save-as' && !request.download}Enter a file name for the new manuscript and notes pair.
-	{:else}Enter a file name for the manuscript and notes pair.{/if}
+	{:else if request?.kind === 'name' && request.intent === 'save-as' && !request.download}Enter a new file name for your manuscript and its notes.
+	{:else}Enter a file name for your manuscript and its notes.{/if}
 {/snippet}
 
 {#snippet nameForm()}
@@ -142,7 +146,7 @@
 			{:else if request.kind === 'overwrite'}
 				<WriterButton variant="primary" destructive size="action" type="button" onclick={() => answer('replace')}>Replace</WriterButton>
 			{:else}
-				<WriterButton size="action" type="button" onclick={() => answer('use-disk')}>Use disk copy</WriterButton>
+				<WriterButton size="action" type="button" onclick={() => answer('use-disk')}>Use folder’s files</WriterButton>
 				<WriterButton variant="primary" size="action" type="button" onclick={() => answer('keep-recovered')}>
 					Keep recovered work
 				</WriterButton>

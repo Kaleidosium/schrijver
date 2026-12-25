@@ -172,10 +172,10 @@ for (const [width, access, picker, saveName] of [360, 1280].flatMap((width) => [
 			await userEvent.keyboard('{Escape}');
 			await expect.element(menu).not.toBeInTheDocument();
 		}
-		// Below a 13rem Find box the search options sit in the Search options popover.
+		// Below a 13rem Find box the search options sit in the Find options popover.
 		if (width === 360) {
 			await searchOptionsButton().click();
-			const options = page.getByRole('group', { name: 'Search options', exact: true });
+			const options = page.getByRole('group', { name: 'Find options', exact: true });
 			await expect.element(options).toBeVisible();
 			await expectLabelsInNames(options, labels, iconNames);
 		}
@@ -451,11 +451,11 @@ const toolbarButton = (name: string) =>
 		.getByLabelText('Writing controls', { exact: true })
 		.getByRole('button', { name, exact: true });
 const searchOption = (name: string) => page.getByRole('button', { name, exact: true });
-const searchOptionsButton = () => page.getByRole('button', { name: 'Search options', exact: true });
+const searchOptionsButton = () => page.getByRole('button', { name: 'Find options', exact: true });
 const searchOptionsOpen = () =>
 	document.querySelector('.cm-search-input-toggles')?.matches(':popover-open') ?? false;
 
-/** Open the Search options popover, where the options sit below a 13rem Find box. */
+/** Open the Find options popover, where the options sit below a 13rem Find box. */
 async function openSearchOptions(): Promise<void> {
 	await searchOptionsButton().click();
 	await expect.poll(searchOptionsOpen).toBe(true);
@@ -511,7 +511,7 @@ async function turnEverythingOn(narrow: boolean): Promise<void> {
 }
 
 for (const width of [360, 1280]) {
-	// At 360px the Find box is under 13rem, so the options sit behind Search options.
+	// At 360px the Find box is under 13rem, so the options sit behind Find options.
 	const narrow = width === 360;
 	test(`every on control is the solid chip at rest, focused, hovered and open at ${width}px`, async () => {
 		await page.viewport(width, 800);
@@ -550,12 +550,12 @@ for (const width of [360, 1280]) {
 			await expectChip(name, toolbarButton(name).element());
 		}
 		if (narrow) {
-			// Search options takes the chip while any option is on; open, it keeps the wash.
+			// Find options takes the chip while any option is on; open, it keeps the wash.
 			const button = searchOptionsButton().element();
-			await expectChip('Search options', button);
+			await expectChip('Find options', button);
 			await openSearchOptions();
 			await rest();
-			await expect.poll(() => paint(button), { message: 'Search options open' }).toEqual(washed);
+			await expect.poll(() => paint(button), { message: 'Find options open' }).toEqual(washed);
 		}
 		for (const name of SEARCH_OPTIONS) {
 			await expectChip(name, searchOption(name).element());
@@ -611,10 +611,10 @@ for (const width of [360, 1280]) {
 		}
 		if (narrow) {
 			const button = searchOptionsButton().element();
-			await expectQuiet('Search options', button);
+			await expectQuiet('Find options', button);
 			await openSearchOptions();
 			await rest();
-			await expect.poll(() => paint(button), { message: 'Search options open' }).toEqual(washed);
+			await expect.poll(() => paint(button), { message: 'Find options open' }).toEqual(washed);
 		}
 		await expectQuiet('Match whole word', searchOption('Match whole word').element());
 
@@ -1096,7 +1096,10 @@ for (const width of [360, 1280] as const) {
 			'+2',
 			'dialog title'
 		);
-		expectSectionLabel(guide.getByRole('heading', { name: 'App' }).element(), 'guide group label');
+		expectSectionLabel(
+			guide.getByRole('heading', { name: 'Application' }).element(),
+			'guide group label'
+		);
 		expectKbd(guide.element().querySelector('dd kbd'), 'guide kbd');
 		await userEvent.keyboard('{Escape}');
 	});
@@ -1148,7 +1151,7 @@ for (const width of [360, 1280]) {
 			]
 		];
 		if (width === 360) {
-			icons.push(['Search options', searchOptionsButton().element(), '16px']);
+			icons.push(['Find options', searchOptionsButton().element(), '16px']);
 		}
 		for (const [name, control, size] of icons) {
 			const style = getComputedStyle(iconOf(control, name));

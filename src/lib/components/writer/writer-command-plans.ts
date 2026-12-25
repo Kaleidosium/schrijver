@@ -212,11 +212,11 @@ export function planInsertLink(state: EditorState): EditorCommandPlan {
 	let selectionOffset: { anchor: number; head: number };
 
 	if (main.empty) {
-		replacement = '[title](url)';
-		selectionOffset = { anchor: main.from + 1, head: main.from + 6 };
+		replacement = '[link text](url)';
+		selectionOffset = { anchor: main.from + 1, head: main.from + 10 };
 	} else if (isUrl) {
-		replacement = `[title](${selected})`;
-		selectionOffset = { anchor: main.from + 1, head: main.from + 6 };
+		replacement = `[link text](${selected})`;
+		selectionOffset = { anchor: main.from + 1, head: main.from + 10 };
 	} else {
 		replacement = `[${selected}](url)`;
 		const urlStart = main.from + selected.length + 3;

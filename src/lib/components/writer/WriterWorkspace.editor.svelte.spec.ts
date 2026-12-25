@@ -102,9 +102,10 @@ async function readerMode(): Promise<void> {
 	await userEvent.keyboard('{Escape}');
 	await expect.element(page.getByRole('article')).toBeVisible();
 }
+const TOOL_NAMES = { Syntax: 'Syntax highlighting', Style: 'Style checks' } as const;
 async function expectToolLoading(tool: 'Syntax' | 'Style'): Promise<void> {
 	const status = page.getByTestId(`${tool.toLowerCase()}-status`);
-	await expect.element(status).toHaveTextContent(`${tool}: loading`);
+	await expect.element(status).toHaveTextContent(`Loading ${TOOL_NAMES[tool].toLowerCase()}…`);
 	expect(status.element().classList.contains('sr-only')).toBe(true);
 }
 
@@ -113,7 +114,7 @@ async function expectToolFailure(tool: 'Syntax' | 'Style'): Promise<void> {
 		.poll(() => page.getByTestId(`${tool.toLowerCase()}-status`).element().textContent, {
 			timeout: 3000
 		})
-		.toContain(`${tool}: failed`);
+		.toContain(`${TOOL_NAMES[tool]} failed. `);
 	await expect
 		.element(page.getByRole('button', { name: `Retry ${tool.toLowerCase()}`, exact: true }))
 		.toBeVisible();
@@ -121,7 +122,9 @@ async function expectToolFailure(tool: 'Syntax' | 'Style'): Promise<void> {
 
 async function expectToolReady(tool: 'Syntax' | 'Style'): Promise<void> {
 	const status = page.getByTestId(`${tool.toLowerCase()}-status`);
-	await expect.element(status).toHaveTextContent(`${tool}: ready`);
+	await expect
+		.element(status)
+		.toHaveTextContent(`${TOOL_NAMES[tool]} ${tool === 'Syntax' ? 'is' : 'are'} ready.`);
 	expect(status.element().classList.contains('sr-only')).toBe(true);
 	expect(page.getByRole('button', { name: tool, exact: true }).element().textContent?.trim()).toBe(
 		tool
@@ -156,18 +159,18 @@ test('injected failed Cut keeps text; failed Paste is distinct from an empty cli
 	await userEvent.type(editorBox(), 'Keep this draft');
 	await userEvent.keyboard(shortcut('a'));
 	await editAction('Cut');
-	await expect.element(clipboardStatus()).toHaveTextContent('Cut failed: Injected copy denial');
+	await expect.element(clipboardStatus()).toHaveTextContent('Cut failed. Injected copy denial.');
 	expect(clipboardStatus().element().closest('button')?.getAttribute('aria-label')).toBe('Edit');
 	expect(page.getByLabelText('Manuscript header').element().textContent).not.toContain('failed');
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	await expect
-		.element(page.getByRole('menu').getByText('Cut failed: Injected copy denial', { exact: true }))
+		.element(page.getByRole('menu').getByText('Cut failed. Injected copy denial.', { exact: true }))
 		.toBeVisible();
 	await userEvent.keyboard('{Escape}');
 	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
 	expect(clipboard.writeText).toHaveBeenCalledWith('Keep this draft');
 	await editAction('Paste');
-	await expect.element(clipboardStatus()).toHaveTextContent('Paste failed: Injected paste denial');
+	await expect.element(clipboardStatus()).toHaveTextContent('Paste failed. Injected paste denial.');
 	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
 	await editAction('Paste');
 	await expect.element(clipboardStatus()).toHaveTextContent('Clipboard is empty.');
@@ -192,7 +195,9 @@ test('injected successful copy never lets stale Cut delete after selection or re
 	selectionPause.resolve();
 	await expect
 		.element(clipboardStatus())
-		.toHaveTextContent('Copied; deletion cancelled because the editing context changed.');
+		.toHaveTextContent(
+			'Your earlier selection was copied, but Schrijver did not delete it because the text, selection or editing mode changed.'
+		);
 	await expect.element(editorBox()).toHaveTextContent('Keep this draft');
 	expect(focus).not.toHaveBeenCalled();
 
@@ -204,7 +209,9 @@ test('injected successful copy never lets stale Cut delete after selection or re
 	revisionPause.resolve();
 	await expect
 		.element(clipboardStatus())
-		.toHaveTextContent('Copied; deletion cancelled because the editing context changed.');
+		.toHaveTextContent(
+			'Your earlier selection was copied, but Schrijver did not delete it because the text, selection or editing mode changed.'
+		);
 	await expect.element(editorBox()).toHaveTextContent('Keep this draft!');
 	expect(clipboard.writeText).toHaveBeenNthCalledWith(2, 'ee');
 	expect(focus).not.toHaveBeenCalled();
@@ -243,7 +250,9 @@ for (const change of ['selection', 'permission', 'replacement', 'closed'] as con
 			expect(view.state.doc.toString()).toBe('Original draft');
 			await expect
 				.element(clipboardStatus())
-				.toHaveTextContent('Clipboard action cancelled because the editing context changed.');
+				.toHaveTextContent(
+					'Paste was cancelled because the text, selection or editing mode changed.'
+				);
 		}
 	});
 }
@@ -322,7 +331,7 @@ test('optional tools remain off until enabled and actual lazy analyzers produce 
 	await userEvent.type(editorBox(), 'The writer quickly wrote a very good sentence.');
 	expect(analyzeSyntax).not.toHaveBeenCalled();
 	expect(analyzeStyle).not.toHaveBeenCalled();
-	await expect.element(page.getByText('Syntax:', { exact: false })).not.toBeInTheDocument();
+	await expect.element(page.getByText(/syntax highlighting/i)).not.toBeInTheDocument();
 	await toggleTool('Syntax');
 	await expectToolReady('Syntax');
 	await expect.poll(() => document.querySelectorAll('.cm-pos').length).toBeGreaterThan(0);
@@ -510,7 +519,7 @@ for (const change of ['settings', 'disabled', 'text', 'replacement', 'closed'] a
 			.element(page.getByRole('button', { name: 'Retry syntax', exact: true }))
 			.not.toBeInTheDocument();
 		if (change === 'disabled' || change === 'closed') {
-			await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
+			await expect.element(page.getByText(/syntax highlighting/i)).not.toBeInTheDocument();
 		} else {
 			await expectToolReady('Syntax');
 		}
@@ -555,7 +564,7 @@ test('injected confirmed Cut/Paste dispatch once and Copy remains available for 
 	await editAction('Cut');
 	await expect
 		.element(clipboardStatus())
-		.toHaveTextContent('Cut unavailable while editing is restricted.');
+		.toHaveTextContent('Cut is unavailable in this editing mode.');
 	expect(clipboard.writeText).toHaveBeenCalledTimes(2);
 	expect(view.state.doc.toString()).toBe('Replacement');
 });
@@ -570,12 +579,12 @@ test('injected unavailable clipboard and synchronous read exceptions remain fail
 	await editAction('Paste');
 	await expect
 		.element(clipboardStatus())
-		.toHaveTextContent('Paste failed: Injected synchronous denial');
+		.toHaveTextContent('Paste failed. The browser blocked access.');
 	vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(undefined as unknown as Clipboard);
 	await editAction('Paste');
 	await expect
 		.element(clipboardStatus())
-		.toHaveTextContent('Paste failed: Clipboard access is unavailable.');
+		.toHaveTextContent('Paste failed. Clipboard access is unavailable.');
 	expect(editorView().state.doc.toString()).toBe('Kept');
 });
 
@@ -590,7 +599,7 @@ test('injected obsolete successful syntax projection cannot render after disable
 	pause.resolve([{ from: 0, to: 5, part: 'Noun' }]);
 	await settleBrowser();
 	expect(document.querySelectorAll('.cm-pos')).toHaveLength(0);
-	await expect.element(page.getByText(/Syntax: /)).not.toBeInTheDocument();
+	await expect.element(page.getByText(/syntax highlighting/i)).not.toBeInTheDocument();
 });
 
 function expectAdjacentChevrons(): void {
@@ -694,7 +703,7 @@ for (const width of [1280, 850, 360] as const) {
 		await expect.poll(() => clipboard.readText.mock.calls.length).toBe(1);
 		await expect
 			.element(clipboardStatus())
-			.toHaveTextContent('Paste failed: Injected clipboard denial');
+			.toHaveTextContent('Paste failed. Injected clipboard denial.');
 		expectAdjacentChevrons();
 		expect(geometry()).toEqual(before);
 	});
@@ -732,7 +741,7 @@ test('injected search-count failure is visible in the actual panel and recovers 
 	await expect.element(unavailable).toHaveTextContent('—');
 	await expect
 		.element(unavailable)
-		.toHaveAttribute('title', 'Match count unavailable: Injected count cursor failure');
+		.toHaveAttribute('title', 'Match count unavailable. Injected count cursor failure.');
 	await expect.element(find).toHaveFocus();
 	expect(geometry()).toEqual(before);
 	cursor.mockRestore();

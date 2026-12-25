@@ -170,7 +170,7 @@
 
 			editor.contentDOM.setAttribute(
 				'aria-label',
-				passage ? `Annotation on ${passage}` : 'Manuscript note'
+				note.kind !== 'annotation' ? 'Manuscript note' : passage ? `Annotation on ${passage}` : 'Annotation'
 			);
 
 			if (body === editor.state.doc.toString()) {

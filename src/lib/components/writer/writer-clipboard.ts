@@ -1,3 +1,5 @@
+import { sentence } from './writer-workspace-presenters';
+
 export interface ClipboardContext {
 	readonly session: string;
 	readonly revision: number;
@@ -59,8 +61,8 @@ export function formatClipboardStatus(status: ClipboardStatus): ClipboardStatusV
 			return { message: 'Clipboard is empty.', label: 'Empty', needsAttention: true };
 		case 'restricted':
 			return {
-				message: `${OPERATION_NAMES[status.operation].name} unavailable while editing is restricted.`,
-				label: 'Read only',
+				message: `${OPERATION_NAMES[status.operation].name} is unavailable in this editing mode.`,
+				label: 'Unavailable',
 				needsAttention: true
 			};
 		case 'working':
@@ -71,17 +73,17 @@ export function formatClipboardStatus(status: ClipboardStatus): ClipboardStatusV
 			return { message: OPERATION_NAMES[status.operation].done, label: '', needsAttention: false };
 		case 'failed':
 			return {
-				message: `${OPERATION_NAMES[status.operation].name} failed: ${status.reason}`,
+				message: `${OPERATION_NAMES[status.operation].name} failed. ${sentence(status.reason)}`,
 				label: 'Failed',
 				needsAttention: true
 			};
 		case 'cancelled':
 			return {
 				message: !status.copied
-					? 'Clipboard action cancelled because the editing context changed.'
+					? `${OPERATION_NAMES[status.operation].name} was cancelled because the text, selection or editing mode changed.`
 					: status.operation === 'cut'
-						? 'Copied; deletion cancelled because the editing context changed.'
-						: 'Copied captured text; the editing context changed.',
+						? 'Your earlier selection was copied, but Schrijver did not delete it because the text, selection or editing mode changed.'
+						: 'Your earlier selection was copied. The text, selection or editing mode has changed since.',
 				label: 'Cancelled',
 				needsAttention: true
 			};
